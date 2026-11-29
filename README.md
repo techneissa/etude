@@ -94,7 +94,7 @@ Also: play with a USB MIDI keyboard, the on-screen keys or a microphone (experim
 
 | Part | What to get |
 | --- | --- |
-| Computer | Ideally a Raspberry Pi 5 with 4 GB or more, the official active cooler and the official 27 W USB-C power supply. A 2 GB Pi 5 and the Pi 4 are being tested. |
+| Computer | A Raspberry Pi 5 with 2 GB or more, the official active cooler and the official 27 W USB-C power supply. Etude uses about 150 MB of memory in a long practice session. A Pi 4 should work too; it is not tested yet. |
 | Screen | Ideally a touch screen of 15 inches or larger; bigger ones work too. A touch screen is recommended; a mouse also works. Controls are sized in real millimetres, so they stay easy to tap on any size. |
 | Storage | A 32 GB or larger A2 microSD card, or an NVMe drive |
 | Keyboard | Any USB MIDI keyboard. The reference is the Yamaha PSR-E383 (61 keys). No keyboard? Play the on-screen keys, with 49, 61, 76 or 88 keys. |
