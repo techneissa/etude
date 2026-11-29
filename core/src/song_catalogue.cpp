@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "etude/song_catalogue.hpp"
 
+#include "etude/song_categories.hpp"
 #include "etude/song_versions.hpp"
 
 #include "song_catalogue_internal.hpp"
@@ -227,8 +228,11 @@ std::string resolve(std::string_view base, std::string_view link) {
 }
 
 constexpr std::string_view kCacheMagic = "etude-catalogue";
-constexpr int kCacheVersion = 1;
-constexpr std::size_t kCacheFields = 9; // id title composer detail licence licence_url credit url page
+constexpr int kCacheVersion = 2;
+constexpr std::string_view kOldCacheVersion = "1"; // read, then fetched again
+// id title composer detail licence licence_url credit url page composer_born; version 1 had no
+// composer_born.
+constexpr std::size_t kCacheFields = 10;
 
 } // namespace
 
@@ -434,7 +438,9 @@ void parse_mutopia_page(std::string_view html, std::vector<CatalogueEntry>& out,
         }
         e.page = "https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=" + e.id;
         e.title = html_text(cells[0]);
-        e.composer = mutopia_composer(html_text(cells[1]));
+        const std::string by = html_text(cells[1]); // "by F. Abt (1819-1885)"
+        e.composer_born = written_born_year(by);
+        e.composer = mutopia_composer(by);
         const std::string opus = html_text(cells[2]);
         const std::string style = html_text(cells[6]);
         e.detail = opus;
@@ -576,9 +582,10 @@ std::string write_catalogue_cache(CatalogueId id, std::int64_t fetched_utc_s,
     out += std::to_string(fetched_utc_s);
     out += '\n';
     for (const CatalogueEntry& e : entries) {
+        const std::string born = std::to_string(e.composer_born);
         const std::array<const std::string*, kCacheFields> fields{
-            &e.id, &e.title, &e.composer, &e.detail, &e.licence, &e.licence_url,
-            &e.credit, &e.url, &e.page};
+            &e.id,          &e.title,  &e.composer, &e.detail, &e.licence,
+            &e.licence_url, &e.credit, &e.url,      &e.page,   &born};
         for (std::size_t f = 0; f < fields.size(); ++f) {
             if (f > 0) {
                 out += '\t';
@@ -597,8 +604,11 @@ bool read_catalogue_cache(std::string_view text, CatalogueId id, std::int64_t& f
         return false;
     }
     const std::vector<std::string_view> head = split(text.substr(0, eol), '\t');
-    if (head.size() != 4 || head[0] != kCacheMagic || head[1] != std::to_string(kCacheVersion) ||
-        head[2] != catalogue_info(id).key) {
+    if (head.size() != 4 || head[0] != kCacheMagic || head[2] != catalogue_info(id).key) {
+        return false;
+    }
+    const bool old = head[1] == kOldCacheVersion;
+    if (!old && head[1] != std::to_string(kCacheVersion)) {
         return false;
     }
     std::int64_t when = 0;
@@ -618,7 +628,7 @@ bool read_catalogue_cache(std::string_view text, CatalogueId id, std::int64_t& f
             continue;
         }
         const std::vector<std::string_view> f = split(line, '\t');
-        if (f.size() != kCacheFields) {
+        if (f.size() != (old ? kCacheFields - 1 : kCacheFields)) {
             return false;
         }
         CatalogueEntry e;
@@ -632,11 +642,15 @@ bool read_catalogue_cache(std::string_view text, CatalogueId id, std::int64_t& f
         e.credit = unescape_field(f[6]);
         e.url = unescape_field(f[7]);
         e.page = unescape_field(f[8]);
+        if (!old) {
+            std::from_chars(f[9].data(), f[9].data() + f[9].size(), e.composer_born);
+        }
         if (catalogue_file_allowed(e)) {
             entries.push_back(std::move(e));
         }
     }
-    fetched_utc_s = when;
+    // An old cache lacks what a new fetch gives (composer_born), so it counts as never fetched.
+    fetched_utc_s = old ? 0 : when;
     out = std::move(entries);
     return true;
 }

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "song_library.hpp"
 #include "crash_thread.hpp"
+#include "song_library.hpp"
 
 #include "song_library_internal.hpp"
 
@@ -21,6 +21,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <numeric>
 #include <set>
 #include <system_error>
 #include <utility>
@@ -42,6 +43,42 @@ std::string reading_threw(const std::string& relative) {
         log_printf("etude: reading %s failed\n", relative.c_str());
     }
     return "the file could not be read";
+}
+
+// Updates a sorted index vector after expand_all() replaced a few entries with their tunes:
+// surviving indices keep their relative order, and the few added tune indices are merged in.
+template <class Cmp>
+void patch_sorted_index(std::vector<std::uint32_t>& vec,
+                        const std::vector<std::uint32_t>& old_to_new,
+                        const std::vector<std::uint32_t>& added, Cmp&& cmp) {
+    constexpr std::uint32_t kExpanded = ~std::uint32_t{0};
+    std::size_t write = 0;
+    for (const std::uint32_t old_idx : vec) {
+        if (old_idx < old_to_new.size() && old_to_new[old_idx] != kExpanded) {
+            vec[write++] = old_to_new[old_idx];
+        }
+    }
+    vec.resize(write);
+    std::vector<std::uint32_t> sorted_added = added;
+    std::sort(sorted_added.begin(), sorted_added.end(), cmp);
+    std::vector<std::uint32_t> merged;
+    merged.reserve(vec.size() + sorted_added.size());
+    if (sorted_added.size() <= 64) {
+        std::size_t pos = 0;
+        for (const std::uint32_t a : sorted_added) {
+            const auto it =
+                std::lower_bound(vec.begin() + static_cast<std::ptrdiff_t>(pos), vec.end(), a, cmp);
+            const auto next = static_cast<std::size_t>(it - vec.begin());
+            merged.insert(merged.end(), vec.begin() + static_cast<std::ptrdiff_t>(pos), it);
+            merged.push_back(a);
+            pos = next;
+        }
+        merged.insert(merged.end(), vec.begin() + static_cast<std::ptrdiff_t>(pos), vec.end());
+    } else {
+        std::merge(vec.begin(), vec.end(), sorted_added.begin(), sorted_added.end(),
+                   std::back_inserter(merged), cmp);
+    }
+    vec = std::move(merged);
 }
 
 } // namespace
@@ -160,6 +197,8 @@ void SongLibrary::run_job(const Job& job, FileCache& file, const JobContext& ctx
     };
     if (file.format == SongFileFormat::Abc && job.tune.empty() && file.tunes.size() > 1) {
         // The file holds several tunes: its entry becomes one per tune, then each is parsed.
+        // A multi-tune file has no single length for the phone upload page.
+        lengths_.erase(job.path);
         Result expand;
         expand.kind = Result::Kind::Expand;
         expand.relative = job.relative;
@@ -174,12 +213,32 @@ void SongLibrary::run_job(const Job& job, FileCache& file, const JobContext& ctx
         }
         return;
     }
-    emit(with_listing(parse(job.relative, job.tune)));
+    Result r = parse(job.relative, job.tune);
+    if (!job.tune.empty() || !r.ok || !(r.entry.duration_s > 0.0)) {
+        lengths_.erase(job.path);
+    } else {
+        lengths_.put(job.path, r.entry.duration_s);
+    }
+    emit(with_listing(std::move(r)));
 }
 
 void SongLibrary::launch_worker() {
-    std::vector<Job> jobs = pending_jobs();
-    if (jobs.empty()) {
+    std::shared_ptr<const std::vector<Job>> jobs;
+    std::vector<std::uint32_t> pending;
+    if (all_jobs_ && all_jobs_->size() == state_.items.size()) {
+        jobs = all_jobs_;
+        for (std::size_t i = 0; i < state_.items.size(); ++i) {
+            if (state_.items[i].state == EntryState::Pending) {
+                pending.push_back(static_cast<std::uint32_t>(i));
+            }
+        }
+    } else {
+        auto built = std::make_shared<std::vector<Job>>(pending_jobs());
+        pending.resize(built->size());
+        std::iota(pending.begin(), pending.end(), 0u);
+        jobs = std::move(built);
+    }
+    if (pending.empty()) {
         return;
     }
     stop_ = false;
@@ -188,42 +247,45 @@ void SongLibrary::launch_worker() {
         finished_ = false;
     }
     const JobContext ctx{generation_, abc_chords_.load()};
-    worker_ = spawn_thread([this, jobs = std::move(jobs), ctx] {
+    worker_ = spawn_thread([this, jobs = std::move(jobs), pending = std::move(pending), ctx,
+                            retired = std::move(retired_)]() mutable {
+        retired.clear();
         FileCache file;
-        std::vector<bool> taken(jobs.size(), false);
+        std::vector<bool> taken(pending.size(), false);
         std::size_t cursor = 0;
         for (;;) {
             if (stop_) {
                 break;
             }
             // A file asked for first goes before the rest, which keep their order.
-            std::size_t pick = jobs.size();
+            std::size_t pick = pending.size();
             {
                 const std::lock_guard<std::mutex> lock(mutex_);
-                while (pick == jobs.size() && !priority_.empty()) {
+                while (pick == pending.size() && !priority_.empty()) {
                     const fs::path wanted = priority_.front();
                     priority_.erase(priority_.begin());
-                    for (std::size_t i = cursor; i < jobs.size(); ++i) {
-                        if (!taken[i] && jobs[i].path == wanted) {
+                    for (std::size_t i = cursor; i < pending.size(); ++i) {
+                        if (!taken[i] && (*jobs)[pending[i]].path == wanted) {
                             pick = i;
                             break;
                         }
                     }
                 }
             }
-            if (pick == jobs.size()) {
-                while (cursor < jobs.size() && taken[cursor]) {
+            if (pick == pending.size()) {
+                while (cursor < pending.size() && taken[cursor]) {
                     ++cursor;
                 }
-                if (cursor == jobs.size()) {
+                if (cursor == pending.size()) {
                     break;
                 }
                 pick = cursor;
             }
             taken[pick] = true;
-            run_job(jobs[pick], file, ctx, [this](Result&& r) {
+            run_job((*jobs)[pending[pick]], file, ctx, [this](Result&& r) {
                 const std::lock_guard<std::mutex> lock(mutex_);
-                done_.push_back(std::move(r)); wake_loop(WakeSource::Library);
+                done_.push_back(std::move(r));
+                wake_loop(WakeSource::Library);
             });
         }
         const std::lock_guard<std::mutex> lock(mutex_);
@@ -259,15 +321,15 @@ bool SongLibrary::expand_all(std::vector<Result>& batch) {
         if (r.kind != Result::Kind::Expand || r.generation != generation_) {
             continue;
         }
-        const auto found = index_.by_relative.find(r.relative);
-        if (found == index_.by_relative.end()) {
+        const std::optional<std::size_t> found = find_relative(r.relative);
+        if (!found) {
             continue;
         }
-        const LibraryItem& old = state_.items[found->second];
+        const LibraryItem& old = state_.items[*found];
         if (old.stamp != r.stamp || old.state != EntryState::Pending || r.tunes.size() < 2) {
             continue;
         }
-        at[found->second] = &r;
+        at[*found] = &r;
         std::vector<std::string> addresses;
         addresses.reserve(r.tunes.size());
         for (const AbcTune& t : r.tunes) {
@@ -280,12 +342,15 @@ bool SongLibrary::expand_all(std::vector<Result>& batch) {
                                r.relative + " are listed");
         }
         if (r.has_listing) {
-            abc_files_[file_keys_[found->second]] = AbcFile{r.file_size, r.file_mtime, r.tunes};
+            abc_files_[file_keys_[*found]] = AbcFile{r.file_size, r.file_mtime, r.tunes};
         }
     }
     if (at.empty()) {
         return false;
     }
+    constexpr std::uint32_t kExpanded = ~std::uint32_t{0};
+    std::vector<std::uint32_t> old_to_new(state_.items.size(), kExpanded);
+    std::vector<std::uint32_t> added;
     std::vector<LibraryItem> items;
     std::vector<fs::path> paths;
     std::vector<std::string> tunes;
@@ -298,6 +363,7 @@ bool SongLibrary::expand_all(std::vector<Result>& batch) {
     for (std::size_t i = 0; i < state_.items.size(); ++i) {
         const auto split = at.find(i);
         if (split == at.end()) {
+            old_to_new[i] = static_cast<std::uint32_t>(items.size());
             items.push_back(std::move(state_.items[i]));
             paths.push_back(std::move(paths_[i]));
             tunes.push_back(std::move(tunes_[i]));
@@ -306,6 +372,7 @@ bool SongLibrary::expand_all(std::vector<Result>& batch) {
         }
         const Result& r = *split->second;
         for (const AbcTune& t : r.tunes) {
+            added.push_back(static_cast<std::uint32_t>(items.size()));
             LibraryItem item;
             item.relative = join_abc_location(r.relative, t.address);
             item.stamp = r.stamp;
@@ -320,20 +387,40 @@ bool SongLibrary::expand_all(std::vector<Result>& batch) {
     paths_ = std::move(paths);
     tunes_ = std::move(tunes);
     file_keys_ = std::move(keys);
-    index_dirty_ = true;
+    all_jobs_.reset();
+    patch_sorted_index(state_.by_relative, old_to_new, added,
+                       [&](std::uint32_t a, std::uint32_t b) {
+                           return state_.items[a].relative < state_.items[b].relative;
+                       });
+    patch_sorted_index(index_.by_path, old_to_new, added, [&](std::uint32_t a, std::uint32_t b) {
+        const int c = paths_[a].native().compare(paths_[b].native());
+        return c != 0 ? c < 0 : a < b;
+    });
+    patch_sorted_index(index_.by_song, old_to_new, added, [&](std::uint32_t a, std::uint32_t b) {
+        const int c = file_keys_[a].compare(file_keys_[b]);
+        if (c != 0) {
+            return c < 0;
+        }
+        const int t = tunes_[a].compare(tunes_[b]);
+        return t != 0 ? t < 0 : a < b;
+    });
+    patch_sorted_index(index_.by_file, old_to_new, added, [&](std::uint32_t a, std::uint32_t b) {
+        const int c = file_keys_[a].compare(file_keys_[b]);
+        return c != 0 ? c < 0 : a < b;
+    });
     return true;
 }
 
 bool SongLibrary::apply(Result& r) {
-    const auto at = index_.by_relative.find(r.relative);
-    if (at == index_.by_relative.end()) {
+    const std::optional<std::size_t> at = find_relative(r.relative);
+    if (!at) {
         return false;
     }
     if (r.has_listing) {
-        abc_files_[file_keys_[at->second]] = AbcFile{r.file_size, r.file_mtime, std::move(r.tunes)};
+        abc_files_[file_keys_[*at]] = AbcFile{r.file_size, r.file_mtime, std::move(r.tunes)};
     }
-    return r.ok ? apply_loaded(state_, at->second, r.stamp, std::move(r.entry))
-                : apply_failed(state_, at->second, r.stamp, std::move(r.error));
+    return r.ok ? apply_loaded(state_, *at, r.stamp, std::move(r.entry))
+                : apply_failed(state_, *at, r.stamp, std::move(r.error));
 }
 
 bool SongLibrary::take_listing(Listing&& listed, std::vector<Result>& batch, bool again) {

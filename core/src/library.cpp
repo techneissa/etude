@@ -4,6 +4,7 @@
 #include "library_internal.hpp"
 
 #include "etude/content_hash.hpp"
+#include "etude/ear_training.hpp"
 #include "etude/hand_split.hpp"
 #include "etude/melody_shape.hpp"
 
@@ -240,7 +241,139 @@ void count_run(std::unordered_map<std::uint64_t, SongPlays>& plays, std::span<co
     }
 }
 
+std::uint64_t hash_key_fields(std::int64_t start_utc_s, std::uint64_t song_hash,
+                              std::int32_t speed_percent, std::int32_t transpose_semitones,
+                              std::uint8_t mode, std::uint8_t hands) {
+    const std::uint64_t packed =
+        (static_cast<std::uint64_t>(static_cast<std::uint32_t>(speed_percent)) << 32) |
+        (static_cast<std::uint64_t>(static_cast<std::uint16_t>(transpose_semitones)) << 16) |
+        (static_cast<std::uint64_t>(mode) << 8) | static_cast<std::uint64_t>(hands);
+    std::uint64_t h = EarRng{static_cast<std::uint64_t>(start_utc_s)}.next();
+    h ^= EarRng{song_hash + 0x517cc1b727220a95ULL}.next();
+    h ^= EarRng{packed}.next();
+    return h;
+}
+
+std::uint64_t hash_run_key(const RunRecord& r) {
+    return hash_key_fields(r.start_utc_s, r.song_hash, r.speed_percent, r.transpose_semitones,
+                           static_cast<std::uint8_t>(r.mode), static_cast<std::uint8_t>(r.hands));
+}
+
 } // namespace
+
+void PlaySummariser::KeySet::clear() {
+    slots.clear();
+    count = 0;
+}
+
+void PlaySummariser::KeySet::reserve(std::size_t expected) {
+    std::size_t cap = 16;
+    while (cap * 7 < expected * 10) {
+        cap <<= 1;
+    }
+    if (cap <= slots.size()) {
+        return;
+    }
+    std::vector<RunKey> next(cap);
+    const std::size_t mask = cap - 1;
+    for (const RunKey& k : slots) {
+        if (!k.occupied) {
+            continue;
+        }
+        std::size_t idx =
+            static_cast<std::size_t>(hash_key_fields(k.start_utc_s, k.song_hash, k.speed_percent,
+                                                     k.transpose_semitones, k.mode, k.hands)) &
+            mask;
+        while (next[idx].occupied) {
+            idx = (idx + 1) & mask;
+        }
+        next[idx] = k;
+    }
+    slots = std::move(next);
+}
+
+bool PlaySummariser::KeySet::insert(const RunRecord& r) {
+    if (slots.empty() || (count + 1) * 10 >= slots.size() * 7) {
+        reserve(std::max<std::size_t>(count + 1, 16));
+    }
+    const std::uint8_t mode = static_cast<std::uint8_t>(r.mode);
+    const std::uint8_t hands = static_cast<std::uint8_t>(r.hands);
+    const std::size_t mask = slots.size() - 1;
+    std::size_t idx = static_cast<std::size_t>(hash_run_key(r)) & mask;
+    for (;;) {
+        RunKey& slot = slots[idx];
+        if (!slot.occupied) {
+            slot = RunKey{r.start_utc_s, r.song_hash, r.speed_percent, r.transpose_semitones, mode,
+                          hands,         true};
+            ++count;
+            return true;
+        }
+        if (slot.start_utc_s == r.start_utc_s && slot.song_hash == r.song_hash &&
+            slot.mode == mode && slot.hands == hands && slot.speed_percent == r.speed_percent &&
+            slot.transpose_semitones == r.transpose_semitones) {
+            return false;
+        }
+        idx = (idx + 1) & mask;
+    }
+}
+
+void PlaySummariser::reset() {
+    rebuilding_ = true;
+    cursor_ = 0;
+    building_plays_.clear();
+    building_seen_.clear();
+}
+
+PlaySummariser::StepResult PlaySummariser::step(std::span<const RunRecord> runs,
+                                                std::size_t max_runs,
+                                                std::vector<std::uint64_t>* touched) {
+    if (!rebuilding_ && runs.size() < runs_summed_) {
+        reset();
+    } else if (rebuilding_ && runs.size() < cursor_) {
+        reset();
+    }
+    if (rebuilding_) {
+        if (cursor_ == 0 && !runs.empty()) {
+            building_seen_.reserve(runs.size());
+        }
+        const std::size_t end =
+            max_runs == 0 ? runs.size() : std::min<std::size_t>(runs.size(), cursor_ + max_runs);
+        for (std::size_t i = cursor_; i < end; ++i) {
+            if (runs[i].song_hash != 0 && building_seen_.insert(runs[i])) {
+                count_run(building_plays_, runs, i);
+            }
+        }
+        cursor_ = end;
+        if (cursor_ >= runs.size()) {
+            plays_ = std::move(building_plays_);
+            seen_ = std::move(building_seen_);
+            building_plays_.clear();
+            building_seen_.clear();
+            runs_summed_ = runs.size();
+            cursor_ = 0;
+            rebuilding_ = false;
+            return StepResult::Rebuilt;
+        }
+        return StepResult::Working;
+    }
+    if (runs_summed_ >= runs.size()) {
+        return StepResult::Idle;
+    }
+    const std::size_t end =
+        max_runs == 0 ? runs.size() : std::min<std::size_t>(runs.size(), runs_summed_ + max_runs);
+    bool changed = false;
+    for (std::size_t i = runs_summed_; i < end; ++i) {
+        if (runs[i].song_hash != 0 && seen_.insert(runs[i])) {
+            count_run(plays_, runs, i);
+            if (touched != nullptr) {
+                touched->push_back(runs[i].song_hash);
+            }
+            changed = true;
+        }
+    }
+    runs_summed_ = end;
+    return changed ? StepResult::Updated : StepResult::Idle;
+}
 
 std::unordered_map<std::uint64_t, SongPlays> summarise_plays(std::span<const RunRecord> runs) {
     std::unordered_map<std::uint64_t, SongPlays> out;
@@ -248,15 +381,6 @@ std::unordered_map<std::uint64_t, SongPlays> summarise_plays(std::span<const Run
         count_run(out, runs, i);
     }
     return out;
-}
-
-void add_play(std::unordered_map<std::uint64_t, SongPlays>& plays, std::span<const RunRecord> runs,
-              std::size_t i) {
-    const auto earlier = runs.first(i);
-    if (std::none_of(earlier.begin(), earlier.end(),
-                     [&](const RunRecord& r) { return same_run(r, runs[i]); })) {
-        count_run(plays, runs, i);
-    }
 }
 
 // ---- Browsing

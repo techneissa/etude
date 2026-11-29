@@ -49,6 +49,8 @@ struct LibraryItem {
 
 struct LibraryState {
     std::vector<LibraryItem> items; // in browsing order: by name, see list_state
+    // Indices into `items` sorted by `relative` (built by list_state, empty if made by hand).
+    std::vector<std::uint32_t> by_relative;
 
     std::size_t pending() const;
     std::size_t loaded() const;
@@ -61,10 +63,9 @@ struct LibraryState {
 LibraryState list_state(std::span<const LibraryFile> files);
 
 // Carries what an earlier listing had read into a new one: an item of `previous` that was Loaded or
-// Failed moves to the item of `next` with the same name and stamp (`by_name`: each name of `next`
-// and its place). `previous` is left with moved-from items.
-void keep_results(LibraryState& next, LibraryState& previous,
-                  const std::unordered_map<std::string, std::size_t>& by_name);
+// Failed moves its entry or error into the item of `next` with the same name and stamp. `previous`
+// keeps its own strings so the caller can free them off the frame thread.
+void keep_results(LibraryState& next, LibraryState& previous);
 
 // Records a parse. `stamp` is the stamp the worker read the file under; a result for an item that
 // has since changed (another stamp, or an index past the end) is dropped and false is returned.

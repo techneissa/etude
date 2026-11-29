@@ -160,6 +160,14 @@ int take_mode_option(int& i, int argc, char* argv[], CommandLine& cl) {
                                     std::end(etude::kAllNoteStyles));
     } else if (std::strcmp(argv[i], "--get-songs-check") == 0) {
         opt.get_songs_check = true;
+    } else if (std::strcmp(argv[i], "--files") == 0 && i + 1 < argc) {
+        char* end = nullptr;
+        const long n = std::strtol(argv[++i], &end, 10);
+        if (end == argv[i] || *end != '\0' || n < 1 || n > 100) {
+            std::fprintf(stderr, "bad file count: %s (1..100)\n", argv[i]);
+            return 2;
+        }
+        opt.get_songs_files = static_cast<int>(n);
     } else if (std::strcmp(argv[i], "--upload-serve") == 0) {
         opt.upload_serve = true;
     } else if (std::strcmp(argv[i], "--upload-port") == 0 && i + 1 < argc) {
@@ -452,6 +460,10 @@ std::optional<int> parse_command_line(int argc, char* argv[], CommandLine& cl) {
         if (taken != kTaken) {
             return taken;
         }
+    }
+    if (cl.opt.get_songs_files > 0 && !cl.opt.get_songs_check) {
+        std::fprintf(stderr, "--files needs --get-songs-check\n");
+        return 2;
     }
     if (cl.opt.octaves != nullptr) {
         cl.log_look.octave_numbering = std::strcmp(cl.opt.octaves, "yamaha") == 0

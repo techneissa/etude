@@ -12,6 +12,7 @@
 // (`update_view`), and a keystroke allocates nothing.
 #pragma once
 
+#include "library_view_worker.hpp"
 #include "version_grouper.hpp"
 
 #include "etude/library.hpp"
@@ -52,10 +53,10 @@ struct CatalogueSong {
     int half_stars = 0;        // the song's rating in half stars, 2 to 10 (rate_song); 0 until read
     bool left = false;         // has notes for the left hand (after the hand split)
     bool right = false;
-    int left_keys = 0;  // the keys each hand covers (the Melodies row's step sort), 0 until read
+    int left_keys = 0; // the keys each hand covers (the Melodies row's step sort), 0 until read
     int right_keys = 0;
     int bars = 0;
-    int notes = 0;      // the notes the player plays
+    int notes = 0; // the notes the player plays
     int runs = 0;
     int best_permille = -1;
     std::int32_t recency = -1; // the latest run's place in the history; -1 never played
@@ -64,40 +65,9 @@ struct CatalogueSong {
     bool piece_favourite = false; // it or any other version of its piece is a favourite (#215)
     std::int64_t added_s = 0;
     std::int64_t chosen_s = 0; // when the player last chose it as the version to open; 0 never
-    bool renamed = false; // the player gave it a name of their own
-    bool grouped = false; // in at least one of the player's groups
-    bool inbox = false;   // a new import (is_new_import)
-};
-
-// What part of the library the screen shows: all of it, one collection (a folder and those inside
-// it), the Inbox, or one of the player's groups.
-struct LibraryScope {
-    enum class Kind : std::uint8_t { All, Folder, Inbox, Group };
-    Kind kind = Kind::All;
-    std::string path;        // Folder
-    std::uint64_t group = 0; // Group
-
-    friend bool operator==(const LibraryScope&, const LibraryScope&) = default;
-};
-
-// One shelf of the Shelves view: a row of songs shown[begin, end) of shelf_order(), `total` songs
-// in it in all (a shelf shows at most kShelfSongs).
-struct LibraryShelf {
-    enum class Kind : std::uint8_t {
-        Recent, // played lately, the latest first
-        Favourites,
-        InProgress,
-        Inbox,
-        Collection, // key: into collections()
-        Group,      // key: into the groups' order
-        Section,    // grouped or searching: key into sections()
-        Here,       // the songs right in the folder shown (the whole of a group or the Inbox)
-    };
-    Kind kind = Kind::Section;
-    std::uint32_t key = 0;
-    std::uint32_t begin = 0;
-    std::uint32_t end = 0;
-    std::uint32_t total = 0;
+    bool renamed = false;      // the player gave it a name of their own
+    bool grouped = false;      // in at least one of the player's groups
+    bool inbox = false;        // a new import (is_new_import)
 };
 
 class LibraryCatalogue {
@@ -122,18 +92,22 @@ class LibraryCatalogue {
     bool sync(const LibraryState& library, std::span<const RunRecord> runs, const Prefs& prefs,
               std::int64_t budget_ns = 0);
     bool caught_up() const {
-        return dirty_.empty() && !library_dirty_ && !history_dirty_ && !prefs_dirty_;
+        return dirty_.empty() && !library_dirty_ && !history_dirty_ && !prefs_dirty_ &&
+               !plays_.rebuilding() && !plays_applying_;
     }
 
     // Read songs whose settings have no date added yet, by hash, each reported once after the
     // settings changed (the caller stores the date once the history is loaded).
     std::vector<std::uint64_t> take_unseen();
 
-    std::size_t size() const { return songs_.size(); }
-    const CatalogueSong& song(std::size_t i) const { return songs_[i]; }
+    std::size_t size() const { return row_of_.size(); }
+    const CatalogueSong& song(std::size_t i) const { return pool_[row_of_[i]].song; }
     // The folded title the library sorts and searches by (fold_for_search of the shown title).
-    const std::string& title_key(std::size_t i) const { return title_keys_[i]; }
+    const std::string& title_key(std::size_t i) const;
     std::optional<std::size_t> index_of(std::string_view relative) const;
+    // Optional worker thread for ranking, sorting and building shelves off the frame thread.
+    // Null (default): update_view runs synchronously (tests, bench, scripted runs).
+    void set_view_worker(LibraryViewWorker* worker) { view_worker_ = worker; }
 
     // The view: the search text, the sort, grouping and filter.
     void set_query(std::string_view query);
@@ -149,7 +123,7 @@ class LibraryCatalogue {
     // The shown list must be worked out again before it is read: the query, the order or the list
     // of songs changed. (Songs that only filled in can wait: the screen holds the cards still
     // under a finger.)
-    bool view_stale() const { return view_dirty_; }
+    bool view_stale() const { return view_dirty_ || view_pending_; }
     // The songs to show, in order, and their sections. While searching, one section in the
     // search's ranked order.
     const std::vector<std::uint32_t>& shown() const { return browser_.order(); }
@@ -201,9 +175,10 @@ class LibraryCatalogue {
     bool group_versions() const { return group_versions_; }
     // A pass's groups. A song the pass did not know is on its own.
     void set_versions(std::shared_ptr<const VersionIndex> index);
-    // Bumped whenever a pass's groups (or the setting) changed what `versions_of` answers. The answer is
-    // laid over the songs when the shown list is made again; `refresh_versions` does that without the
-    // list, for whoever reads `versions_of` while the library screen is not drawn (the Melodies row).
+    // Bumped whenever a pass's groups (or the setting) changed what `versions_of` answers. The
+    // answer is laid over the songs when the shown list is made again; `refresh_versions` does that
+    // without the list, for whoever reads `versions_of` while the library screen is not drawn (the
+    // Melodies row).
     std::uint64_t versions_serial() const { return versions_serial_; }
     void refresh_versions() {
         if (versions_dirty_ || versions_built_for_ != songs_version_) {
@@ -213,7 +188,7 @@ class LibraryCatalogue {
     // What grouping reads of song `i`, made when the song is built and never written again, so a
     // pass can hold it on its thread; null while the song is not read.
     const std::shared_ptr<const VersionInput>& version_input(std::size_t i) const {
-        return version_inputs_[i];
+        return pool_[row_of_[i]].version_input;
     }
     // Bumped when something grouping reads changed (a song's hash, title, composer, file name or
     // rating), so the binding asks for a new pass.
@@ -242,19 +217,43 @@ class LibraryCatalogue {
     // The list is made again at most this often while songs keep arriving.
     static constexpr double kRankEveryS = 0.3;
     // The most songs a shelf shows (its header opens the rest).
-    static constexpr std::uint32_t kShelfSongs = 40;
+    static constexpr std::uint32_t kShelfSongs = kLibraryShelfSongs;
 
   private:
+    struct SongRow {
+        CatalogueSong song;
+        std::shared_ptr<const LibraryRankKey> rank_key;
+        std::shared_ptr<const VersionInput> version_input;
+    };
+    SongRow& row_mut(std::size_t i) { return pool_[row_of_[i]]; }
+    const SongRow& row(std::size_t i) const { return pool_[row_of_[i]]; }
+    CatalogueSong& song_mut(std::size_t i) { return pool_[row_of_[i]].song; }
+
     void remap(const LibraryState& library);
-    void rearrange(const std::vector<LibraryItem>& items);
+    void rearrange(const LibraryState& library);
+    void remap_view_indices(std::span<const std::uint32_t> to);
     void build_song(std::size_t i, const LibraryItem& item, const Prefs& prefs);
     void apply_plays(std::size_t i);
+    void collect_rank_keys(std::vector<std::shared_ptr<const LibraryRankKey>>& out) const;
     void rank();
+    void prepare_browse(std::int32_t today, bool search);
     void browse(std::int32_t today);
+    void submit_view_job(std::int32_t today, double now_s, bool need_rank);
+    bool take_view_result();
+    void mark_ranks_dirty() {
+        ranks_dirty_ = true;
+        ++rank_serial_;
+    }
+    void mark_collections_dirty() {
+        collections_dirty_ = true;
+        ++collections_serial_;
+    }
+    void mark_songs_dirty() {
+        songs_dirty_ = true;
+        ++songs_dirty_serial_;
+    }
     void rebuild_members();
     void build_shelves();
-    void add_collection_shelves(const std::vector<std::uint32_t>& shown);
-    void add_group_shelves(const std::vector<std::uint32_t>& shown);
     // The collections inside the scope's folder, and which of them each song is in.
     void rebuild_collections();
     void rebuild_versions();
@@ -265,8 +264,12 @@ class LibraryCatalogue {
     void card_groups();
     void collapse_hits(const std::vector<SearchHit>& hits);
 
-    std::vector<CatalogueSong> songs_;
-    std::vector<std::shared_ptr<const VersionInput>> version_inputs_; // by song
+    // Song storage indexed via row_of_: index shifts on rearrange never move existing songs unless
+    // pool_ grows for newly added songs (reserved once per rearrange).
+    std::vector<SongRow> pool_;
+    std::vector<std::uint32_t> row_of_;      // library index -> slot in pool_
+    std::vector<std::uint32_t> free_slots_;  // unused slots in pool_
+    std::vector<std::uint32_t> by_relative_; // indices into 0..size()-1 sorted by relative
     static constexpr std::uint8_t kDirty = 1;
     static constexpr std::uint8_t kDirtyEdit = 2; // the player's own edit
     void mark_dirty(std::size_t i, std::uint8_t why);
@@ -277,20 +280,26 @@ class LibraryCatalogue {
     bool library_dirty_ = true;
     bool history_dirty_ = true;
     bool prefs_dirty_ = true;
-    std::unordered_map<std::uint64_t, SongPlays> plays_;
-    std::size_t runs_summed_ = 0; // the history's runs that are in plays_
+    PlaySummariser plays_;
+    std::size_t plays_apply_cursor_ = 0;
+    bool plays_applying_ = false;
+    std::vector<std::uint64_t> plays_touched_;
     std::vector<std::uint64_t> unseen_;
 
     SearchIndex index_;
     std::vector<std::int32_t> recency_; // by song, for the search's ties
     std::vector<std::uint8_t> favourite_;
-    std::vector<std::uint8_t> include_; // by song: passes the filter
+    std::vector<std::uint8_t> include_;       // by song: passes the filter
+    std::vector<std::uint8_t> alpha_slots_;   // by song: alpha_slot(title_key)
+    std::vector<std::uint8_t> inbox_flags_;   // by song: s.inbox
+    std::vector<std::uint8_t> in_here_flags_; // by song: in the scope's Here shelf
     std::vector<BrowseSong> facts_;
-    std::vector<std::string> title_keys_;
-    std::vector<std::string> composer_keys_;  // composer_sort_key of the shown composer
-    std::vector<std::string> genre_keys_;     // the shown genre, folded
     std::vector<std::string> composer_names_; // by composer rank
     std::vector<std::string> genre_names_;    // by genre rank
+    std::vector<std::shared_ptr<const LibraryRankKey>> rank_keys_scratch_;
+    std::vector<std::uint32_t> rank_name_scratch_;
+    std::vector<std::uint32_t> rank_composer_scratch_;
+    std::vector<std::uint32_t> rank_genre_scratch_;
     LibraryBrowser browser_;
     std::vector<std::uint32_t> near_;
 
@@ -303,19 +312,16 @@ class LibraryCatalogue {
     std::vector<std::uint8_t> scope_mask_; // Group scope: by song
     bool members_dirty_ = true;            // the groups or the songs' hashes
     bool collections_dirty_ = true;
+    std::uint64_t collections_serial_ = 0;
     std::int64_t now_utc_s_ = 0;
-    std::vector<std::string> folders_; // by song
     std::vector<Collection> collections_;
     std::size_t inbox_count_ = 0;
     std::vector<LibraryShelf> shelves_;
     std::vector<std::uint32_t> shelf_order_;
-    std::vector<std::uint32_t> shelf_scratch_;
-    static constexpr std::uint32_t kNoCollection = ~std::uint32_t{0};
+    ShelfScratch shelf_scratch_;
+    static constexpr std::uint32_t kNoCollection = kNoLibraryCollection;
     static constexpr std::uint32_t kNoPlace = ~std::uint32_t{0};
     std::vector<std::uint32_t> song_collection_; // by song: into collections_, or kNoCollection
-    std::vector<std::uint32_t> shelf_total_;     // by collection, for its shelf
-    std::vector<std::uint32_t> shelf_at_;        // by collection: where its shelf starts
-    std::vector<std::uint32_t> shelf_place_;     // by song: its place in the shown list
     bool has_alpha_ = false;
     AlphaIndex alpha_{};
 
@@ -331,25 +337,38 @@ class LibraryCatalogue {
     std::vector<std::uint32_t> ver_group_;
     std::vector<std::uint32_t> ver_offsets_;
     std::vector<std::uint32_t> ver_songs_;
-    std::vector<std::uint32_t> ver_card_;     // by group: the song its card shows; kNoGroup for none
-    std::vector<std::uint32_t> ver_member_;   // by song: its place among the group's members
-    std::vector<std::string> ver_name_;       // by song: its chip's word
-    std::vector<std::string> ver_scored_;     // by song: the word with its best score
-    std::vector<std::string> ver_piece_;      // by group: the piece's name
+    std::vector<std::uint32_t> ver_card_;   // by group: the song its card shows; kNoGroup for none
+    std::vector<std::uint32_t> ver_member_; // by song: its place among the group's members
+    std::vector<std::string> ver_name_;     // by song: its chip's word
+    std::vector<std::string> ver_scored_;   // by song: the word with its best score
+    std::vector<std::string> ver_piece_;    // by group: the piece's name
     bool version_words_dirty_ = true;
     std::uint64_t version_words_version_ = 0;
-    std::vector<std::uint8_t> ver_mark_;      // by song: a hit of this search
-    std::vector<std::uint8_t> ver_emitted_;   // by group: its card is in the hits already
-    std::vector<std::uint32_t> ver_stamp_;    // by song: the last of the player's groups it was put in
+    std::vector<std::uint8_t> ver_mark_;    // by song: a hit of this search
+    std::vector<std::uint8_t> ver_emitted_; // by group: its card is in the hits already
+    std::vector<std::uint32_t> ver_stamp_; // by song: the last of the player's groups it was put in
     std::vector<std::uint32_t> view_offsets_; // the player's groups as the list shows them (CSR)
     std::vector<std::uint32_t> view_songs_;
-    bool view_groups_cards_ = false;          // view_* hold them by card, not by file
+    bool view_groups_cards_ = false; // view_* hold them by card, not by file
     std::vector<SearchHit> collapsed_;
     std::uint64_t facts_version_ = 0;
     std::uint64_t versions_serial_ = 0;
 
+    LibraryViewWorker* view_worker_ = nullptr;
+    std::uint64_t view_request_serial_ = 0;
+    std::uint64_t view_floor_serial_ = 0;
+    std::uint64_t rank_serial_ = 0;
+    std::uint64_t songs_dirty_serial_ = 0;
+    std::uint64_t submitted_songs_serial_ = 0;
+    bool view_in_flight_ = false;
+    bool view_pending_ = false;
+
     std::string query_;
     BrowseOrder order_;
+    BrowseGroup shown_group_ = BrowseGroup::None;
+    LibraryScope shown_scope_;
+    std::vector<std::uint64_t> shown_group_ids_;
+    std::vector<std::string> shown_group_names_;
     bool searching_ = false;
     bool view_dirty_ = true;  // the query or the order changed
     bool songs_dirty_ = true; // a song's facts changed since the last browse

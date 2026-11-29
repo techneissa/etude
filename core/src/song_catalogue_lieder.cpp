@@ -4,6 +4,9 @@
 #include "song_catalogue_internal.hpp"
 
 #include <algorithm>
+#include <cctype>
+#include <unordered_set>
+#include <utility>
 
 namespace etude {
 
@@ -13,6 +16,27 @@ using catalogue_detail::split;
 
 std::string_view openscore_lieder_index_url() {
     return "https://raw.githubusercontent.com/OpenScore/Lieder/main/data/scores.yaml";
+}
+
+std::string_view openscore_lieder_files_url() {
+    return "https://raw.githubusercontent.com/OpenScore/Lieder/main/data/corpus_conversion.json";
+}
+
+void keep_openscore_lieder_files(std::string_view files, std::vector<CatalogueEntry>& entries) {
+    std::unordered_set<std::string_view> ids;
+    for (std::size_t at = files.find("/lc"); at != std::string_view::npos;
+         at = files.find("/lc", at + 3)) {
+        std::size_t end = at + 3;
+        while (end < files.size() && std::isdigit(static_cast<unsigned char>(files[end]))) {
+            ++end;
+        }
+        if (files.substr(end, 5) == ".mscx") {
+            ids.insert(files.substr(at + 3, end - at - 3));
+        }
+    }
+    if (!ids.empty()) {
+        std::erase_if(entries, [&](const CatalogueEntry& e) { return !ids.contains(e.id); });
+    }
 }
 
 namespace {
@@ -64,6 +88,21 @@ std::string yaml_value(std::string_view v) {
     return std::string(v);
 }
 
+// A score's folder as the server has it: the corpus renamed these composers' folders, and its lists
+// still give the old names.
+std::string lieder_folder(std::string_view path) {
+    static constexpr std::pair<std::string_view, std::string_view> kRenamed[] = {
+        {"Barnard,_Charlotte_Alington_-_aka_Claribel/", "Barnard,_Charlotte_Alington/"},
+        {"Hensel,_Fanny_(Mendelssohn)/", "Hensel,_Fanny/"},
+    };
+    for (const auto& [was, now] : kRenamed) {
+        if (path.starts_with(was)) {
+            return std::string(now) + std::string(path.substr(was.size()));
+        }
+    }
+    return std::string(path);
+}
+
 void finish_lieder(CatalogueEntry& e, std::string_view path, std::string_view name) {
     if (e.id.empty() || path.empty()) {
         return;
@@ -96,9 +135,10 @@ void finish_lieder(CatalogueEntry& e, std::string_view path, std::string_view na
         e.title = std::string(song);
         std::replace(e.title.begin(), e.title.end(), '_', ' ');
     }
-    e.url = "https://raw.githubusercontent.com/OpenScore/Lieder/main/scores/" + url_path(path) +
-            "/lc" + e.id + ".mscx";
-    e.page = "https://github.com/OpenScore/Lieder/tree/main/scores/" + url_path(path);
+    const std::string folder = url_path(lieder_folder(path));
+    e.url = "https://raw.githubusercontent.com/OpenScore/Lieder/main/scores/" + folder + "/lc" +
+            e.id + ".mscx";
+    e.page = "https://github.com/OpenScore/Lieder/tree/main/scores/" + folder;
     e.licence = "CC0";
     e.licence_url = "https://creativecommons.org/publicdomain/zero/1.0/";
 }

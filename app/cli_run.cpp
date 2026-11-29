@@ -2,6 +2,7 @@
 #include "cli.hpp"
 
 #include "bench.hpp"
+#include "cli_get_songs.hpp"
 #include "cli_upload.hpp"
 #include "library_bench.hpp"
 #include "mac_update.hpp"
@@ -191,7 +192,7 @@ int run_command(CommandLine& cl) {
         return run_synth_test(opt.audio);
     }
     if (opt.get_songs_check) {
-        return run_get_songs_check();
+        return run_get_songs_check(opt.get_songs_files);
     }
     if (opt.upload_serve) {
         return run_upload_serve(opt);

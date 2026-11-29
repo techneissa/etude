@@ -42,7 +42,7 @@ inline bool in_list(std::string_view word, std::span<const std::string_view> lis
     return std::find(list.begin(), list.end(), word) != list.end();
 }
 
-inline bool all_digits(const std::string& s) {
+inline bool all_digits(std::string_view s) {
     return !s.empty() && std::all_of(s.begin(), s.end(), [](char c) {
         return static_cast<unsigned char>(c) >= '0' && static_cast<unsigned char>(c) <= '9';
     });
@@ -67,6 +67,11 @@ struct TitleToken {
 };
 
 std::vector<TitleToken> tokens_of(std::string_view text);
+
+// A composer's name (any brackets already taken out) as folded words, given names first:
+// "Surname, First" is turned round, and a "Jr" or "Sr" (after a surname, a numeral too) is dropped.
+// Empty when no surname is there.
+std::vector<std::string> composer_name_words(std::string_view name);
 
 // Which tokens are the title's level words and the words beside them (as facts_of_title takes
 // them out).

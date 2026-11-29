@@ -58,6 +58,8 @@ void print_developer_options() {
         "  --library-query TEXT  developer: the library's search starts with TEXT\n"
         "  --get-songs-check  fetch each free catalogue's listing over the network once, print\n"
         "                 how many songs it has and exit\n"
+        "  --files N      with --get-songs-check, also fetch N songs (1..100) spread over each\n"
+        "                 listing, load each in memory and print what fails\n"
         "  --upload-serve  developer: run the phone upload server with no window (uploads go\n"
         "                 to Songs/Inbox of the settings folder); prints the PIN and address\n"
         "  --upload-deadline-s N  developer: the longest one connection may last (default 180)\n"

@@ -296,6 +296,8 @@ void SearchIndex::set(std::size_t song, const SearchDoc& doc) {
     garbage_ += s.count;
     s = Song{};
     s.begin = static_cast<std::uint32_t>(refs_.size());
+    s.categorised = doc.categories.has_value();
+    s.categories = doc.categories.value_or(SongCategories{});
     // The title first: its words are read in order for the exact and prefix ranks.
     add_field(doc.title, Title, s, true);
     add_field(doc.composer, Composer, s, false);
@@ -377,8 +379,36 @@ std::size_t SearchIndex::read_query(std::string_view query) {
         t.length = static_cast<std::uint8_t>(w.length);
         t.digits = w.digits;
         t.mask = mask_of(t.view());
+        t.category = {};
     });
+    std::array<std::string_view, kMaxQueryWords> words{};
+    for (std::size_t i = 0; i < n; ++i) {
+        words[i] = tokens_[i].view();
+    }
+    for (std::size_t i = 0; i < n;) {
+        CategoryFilter filter;
+        const std::size_t taken = category_words(std::span(words.data() + i, n - i), filter);
+        for (std::size_t k = 0; k < taken; ++k) {
+            tokens_[i + k].category = filter;
+        }
+        i += std::max<std::size_t>(taken, 1);
+    }
     return n;
+}
+
+// classes_ must hold Exact (search) or 1 (closest) for a word the token equals or begins.
+SearchIndex::Met SearchIndex::meet(const Song& s, std::size_t t, std::size_t vocab) const {
+    const Token& tok = tokens_[t];
+    if (!s.categorised || tok.category.empty()) {
+        return Met::Text;
+    }
+    for (std::size_t r = 0; r < s.title_words; ++r) {
+        const std::uint32_t w = refs_[s.begin + r].word;
+        if (classes_[t * vocab + w] == Exact && words_[w].length == tok.length) {
+            return Met::Title;
+        }
+    }
+    return passes(s.categories, tok.category) ? Met::Category : Met::None;
 }
 
 void SearchIndex::sort_hits(const SearchTies& ties) {
@@ -465,6 +495,19 @@ const std::vector<SearchHit>& SearchIndex::search(std::string_view query, const 
                 }
             }
         }
+        // A category word: the category or the word in the title, nothing else.
+        for (std::size_t t = 0; t < nt; ++t) {
+            const Met met = meet(s, t, vocab);
+            if (met == Met::Title) {
+                kind[t] = static_cast<std::uint8_t>(MatchRank::TitleWord);
+                cost[t] = 0;
+            } else if (met == Met::Category) {
+                kind[t] = static_cast<std::uint8_t>(MatchRank::TitleWord);
+                cost[t] = kCategoryCost;
+            } else if (met == Met::None) {
+                kind[t] = kNone;
+            }
+        }
         // The initials: a word of letters that begins them.
         bool all = true;
         std::uint8_t rank = 0;
@@ -472,8 +515,8 @@ const std::vector<SearchHit>& SearchIndex::search(std::string_view query, const 
         for (std::size_t t = 0; t < nt; ++t) {
             const Token& tok = tokens_[t];
             const auto title_word = static_cast<std::uint8_t>(MatchRank::TitleWord);
-            if (kind[t] > title_word && !tok.digits && tok.length >= 2 &&
-                tok.length <= s.initials_length &&
+            if (kind[t] > title_word && !(s.categorised && !tok.category.empty()) && !tok.digits &&
+                tok.length >= 2 && tok.length <= s.initials_length &&
                 std::memcmp(tok.text.data(), s.initials.data(), tok.length) == 0) {
                 kind[t] = title_word;
                 cost[t] = 1;
@@ -560,6 +603,12 @@ const std::vector<SearchHit>& SearchIndex::closest(std::string_view query, std::
         std::uint16_t cost = 0;
         std::size_t matched = 0;
         for (std::size_t t = 0; t < nt; ++t) {
+            if (const Met met = meet(s, t, vocab); met != Met::Text) {
+                best[t] = met == Met::None ? 0 : 1;
+                if (met == Met::Category) {
+                    cost = static_cast<std::uint16_t>(cost + kCategoryCost);
+                }
+            }
             if (best[t] == 0) {
                 cost = static_cast<std::uint16_t>(cost + kClosestMissCost);
             } else {

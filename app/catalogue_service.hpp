@@ -48,12 +48,12 @@ struct IndexHooks {
     std::function<void(const std::vector<CatalogueEntry>&)> partial;
 };
 // Fetches a catalogue's whole listing, a request at a time. False, with the player's words in
-// `reason`, when a request fails or the listing has no songs.
+// `reason`, when a request fails or the listing has no songs. True with words in `reason` when the
+// listing stands but could not be checked against the catalogue's own list of its files.
 bool fetch_catalogue_index(Fetcher& fetcher, CatalogueId id, std::vector<CatalogueEntry>& out,
                            std::string& reason, const IndexHooks& hooks);
-// --get-songs-check: fetches each catalogue's listing over the network once and prints what came;
-// the process exit code (1 when any failed).
-int run_get_songs_check();
+// The file looks like what its extension says (".mid", ".mscx"): a song the library can read.
+bool catalogue_file_looks_like(std::string_view ext, std::string_view bytes);
 
 // Every catalogue's songs as last read: shared, never changed (a new index is a new snapshot).
 struct CatalogueSnapshot {

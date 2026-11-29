@@ -59,7 +59,7 @@ etude::app::FolderWatcher::Options songs_watch_options(const std::filesystem::pa
 
 std::unique_ptr<etude::app::ui::UploadPort>
 make_upload_port(const WindowOptions& opt, const std::filesystem::path& data_dir,
-                 etude::app::OpenSongBox& open_song, etude::app::SongLengthBook& lengths) {
+                 etude::app::OpenSongBox& open_song, const etude::app::SongLengthBook& lengths) {
     if (!opt.upload_demo.empty()) {
         return std::make_unique<etude::app::DemoUploadPort>(opt.upload_demo);
     }
@@ -219,6 +219,7 @@ void WindowBase::scan_library() {
     // titles and lengths fill in behind it. A script's frames count on the list from the first.
     library.rescan();
     if (opt.script.has_steps() || opt.audit.active()) {
+        library_view.set_async_view(false);
         library.wait_for_listing();
     }
 }

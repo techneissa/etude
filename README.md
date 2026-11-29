@@ -92,10 +92,10 @@ Also: play with a USB MIDI keyboard, the on-screen keys or a microphone (experim
 
 | Part | What to get |
 | --- | --- |
-| Computer | Raspberry Pi 5 (4 GB or 8 GB) with the official active cooler and the official 27 W USB-C power supply |
-| Screen | A touch monitor of 13 to 18.5 inches with HDMI and USB touch (one that shows up as a standard touch screen) |
+| Computer | Ideally a Raspberry Pi 5 with 4 GB or more, the official active cooler and the official 27 W USB-C power supply. A 2 GB Pi 5 and the Pi 4 are being tested. |
+| Screen | Ideally a touch monitor of 13 inches or larger (22 and 24 inches work too), with HDMI and USB touch. Controls are sized in real millimetres, so they stay easy to tap on any size. |
 | Storage | A 32 GB or larger A2 microSD card, or an NVMe drive |
-| Keyboard | Any USB MIDI keyboard. The reference is the Yamaha PSR-E383 (61 keys). No keyboard? Play the on-screen keys. |
+| Keyboard | Any USB MIDI keyboard. The reference is the Yamaha PSR-E383 (61 keys). No keyboard? Play the on-screen keys, with 49, 61, 76 or 88 keys. |
 
 Power each monitor from its own supply, not from the Pi's USB ports.
 
@@ -103,18 +103,42 @@ Power each monitor from its own supply, not from the Pi's USB ports.
 
 1. Flash **Raspberry Pi OS Lite (64-bit)** with Raspberry Pi Imager. Set a user, Wi-Fi and SSH in its settings.
 2. Plug in the touch monitor (HDMI and its USB touch cable) and the keyboard, boot, and log in.
-3. Get the code and set it up:
+3. Install git:
 
    ```
    sudo apt-get install -y git
-   git clone https://github.com/techneissa/etude.git && cd etude
-   sudo deploy/pi/setup.sh --dry-run            # read the plan first
-   sudo deploy/pi/setup.sh --enable kmsdrm      # build, install, start Etude at boot
+   ```
+
+4. Get the code:
+
+   ```
+   git clone https://github.com/techneissa/etude.git
+   ```
+
+   ```
+   cd etude
+   ```
+
+5. Read the setup plan first (it changes nothing):
+
+   ```
+   sudo deploy/pi/setup.sh --dry-run
+   ```
+
+6. Build, install and start Etude at boot:
+
+   ```
+   sudo deploy/pi/setup.sh --enable kmsdrm
    ```
 
    It installs the packages, builds in Release (the first build takes a while), installs the app to `/opt/etude` and starts it on the screen at every boot. The first build also downloads the piano samples (148 MB).
+
    Add `--share` to also share a song folder on your home network, for adding songs from a computer.
-4. Reboot. Etude opens full screen; everything from here is by touch.
+7. Reboot. Etude opens full screen; everything from here is by touch.
+
+   ```
+   sudo reboot
+   ```
 
 Hardware testing on the Pi is still going on. [deploy/pi/CHECKLIST.md](deploy/pi/CHECKLIST.md) lists the checks; if a step fails, please open an issue with its output.
 
@@ -154,13 +178,32 @@ The Pi is the target. Etude also builds on a Linux or macOS computer, for develo
 You need a C++20 compiler, CMake 3.25 or newer, [Ninja](https://ninja-build.org) and [just](https://github.com/casey/just).
 
 1. Install the tools.
-   - **Linux (Debian, Ubuntu):** `sudo apt install build-essential cmake ninja-build pkg-config libasound2-dev libudev-dev libdrm-dev libgbm-dev libegl-dev libgles-dev libx11-dev libxext-dev libxcursor-dev libxi-dev libxfixes-dev libxrandr-dev libxss-dev libxtst-dev libwayland-dev libxkbcommon-dev wayland-protocols libdecor-0-dev libcurl4-openssl-dev`
-   - **macOS:** `xcode-select --install`, then `brew install cmake ninja just`.
-2. Build and run:
+   - **Linux (Debian, Ubuntu):**
+
+     ```
+     sudo apt install build-essential cmake ninja-build pkg-config libasound2-dev libudev-dev libdrm-dev libgbm-dev libegl-dev libgles-dev libx11-dev libxext-dev libxcursor-dev libxi-dev libxfixes-dev libxrandr-dev libxss-dev libxtst-dev libwayland-dev libxkbcommon-dev wayland-protocols libdecor-0-dev libcurl4-openssl-dev
+     ```
+
+   - **macOS:**
+
+     ```
+     xcode-select --install
+     ```
+
+     ```
+     brew install cmake ninja just
+     ```
+
+2. Build everything:
 
    ```
-   just build    # configure and build everything
-   just run      # build and start the app
+   just build
+   ```
+
+3. Build and start the app:
+
+   ```
+   just run
    ```
 
 The first configure downloads the dependencies and the piano samples (148 MB, cached once per user). For a silent piano without the samples, configure with `-DETUDE_PIANO_FROM_SOURCE=OFF`. On macOS the settings folder is `~/Library/Application Support/io.github.techneissa.etude`; open a song directly with `etude --song FILE`.

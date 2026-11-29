@@ -10,13 +10,14 @@
 #include "etude/content_hash.hpp"
 #include "etude/library.hpp"
 #include "etude/library_groups.hpp"
+#include "etude/library_search.hpp"
 #include "etude/midi_file.hpp"
 #include "etude/session_restore.hpp"
 #include "etude/song_key.hpp"
 #include "etude/song_prefs.hpp"
 #include "library_row.hpp"
-#include "song_opener.hpp"
 #include "smf_builder.hpp"
+#include "song_opener.hpp"
 #include "upload_test_support.hpp"
 #include <algorithm>
 #include <chrono>
@@ -284,6 +285,48 @@ TEST_CASE("library view: songs that move when others come and go are found by se
     CHECK(found("aria") == "Aria 1;");
     CHECK(found("allemande") == "Allemande 4;");
     CHECK(found("") == "Allemande 4;Aria 1;Cradle 3;");
+}
+
+TEST_CASE("search: category words filter, and a title that says the word comes first") {
+    const auto doc = [](std::string_view title, std::string_view composer, std::string_view folder,
+                        SongCategories c) { return SearchDoc{title, composer, {}, folder, {}, c}; };
+    const SongCategories easy_jazz{category_bit(SongStyle::Jazz), SongEra::Modern, 1,
+                                   SongLength::Short, SongHandCount::Two};
+    const SongCategories hard_baroque{0, SongEra::Baroque, 4, SongLength::Long, SongHandCount::One};
+    const SongCategories romantic_waltz{category_bit(SongStyle::Waltz), SongEra::Romantic, 3,
+                                        SongLength::Medium, SongHandCount::Two};
+    const SongCategories hard_jazz{category_bit(SongStyle::Jazz), SongEra::Modern, 4,
+                                   SongLength::Unknown, SongHandCount::Unknown};
+    const std::vector<SearchDoc> docs{
+        doc("Blue Monday", "A. Writer", "", easy_jazz),            // 0
+        doc("Invention", "J. S. Bach", "easy jazz", hard_baroque), // 1: the folder says it
+        doc("Grande Valse", "F. Chopin", "", romantic_waltz),      // 2
+        doc("The Easy Winners", "S. Joplin", "", hard_jazz),       // 3
+        doc("Short Prelude", "A. Writer", "", hard_baroque),       // 4
+        {"Easy Romance", "A. Writer", {}, {}, {}},                 // 5: no categories: text
+    };
+    SearchIndex index;
+    index.build(docs);
+    const auto songs = [](const std::vector<SearchHit>& hits) {
+        std::vector<std::uint32_t> out;
+        for (const SearchHit& hit : hits) {
+            out.push_back(hit.song);
+        }
+        return out;
+    };
+    const auto found = [&](std::string_view query) { return songs(index.search(query)); };
+    using V = std::vector<std::uint32_t>;
+    CHECK(found("easy jazz") == V{3, 0});
+    CHECK(found("romantic waltz") == V{2});
+    CHECK(found("short") == V{4, 0});
+    CHECK(found("baroque") == V{1, 4});
+    CHECK(found("one hand bach") == V{1});
+    CHECK(found("two hands chopin") == V{2});
+    CHECK(found("easy") == V{5, 3, 0});
+    // Words that name no category match text as ever.
+    CHECK(found("grande val") == V{2});
+    // The nearest songs rank the same way.
+    CHECK(songs(index.closest("easy zzzzzz", 10)) == V{3, 5, 0});
 }
 
 TEST_CASE("library: a rescan keeps what was read, the tunes of an ABC file too, and lists what came and went in order") {
@@ -782,4 +825,78 @@ TEST_CASE("stick scan: hidden files and folders, system folders and links are no
     const StickScan scan = scan_stick(stick.path);
     REQUIRE(scan.songs.size() == 1);
     CHECK(scan.songs[0].path == "real.mid");
+}
+
+TEST_CASE("play summariser: sliced rebuild and incremental runs match summarise_plays") {
+    auto mk = [](std::uint64_t hash, std::int64_t start, int graded, int hit, int speed = 100,
+                 int transpose = 0, RunMode mode = RunMode::Flow,
+                 HandFilter hands = HandFilter::Both) {
+        RunRecord r;
+        r.song_hash = hash;
+        r.start_utc_s = r.end_utc_s = start;
+        r.local_day = 20000 + static_cast<std::int32_t>(start);
+        r.speed_percent = speed;
+        r.transpose_semitones = transpose;
+        r.mode = mode;
+        r.hands = hands;
+        r.all = {graded, hit};
+        return r;
+    };
+    std::vector<RunRecord> runs = {
+        mk(101, 1, 10, 6),                                            // 600
+        mk(0, 2, 10, 10),                                             // zero hash ignored
+        mk(101, 1, 10, 9),                                            // exact repeat ignored
+        mk(101, 1, 10, 9, 80),                                        // different speed: counts (900)
+        mk(102, 3, 4, 4),                                             // too short for a best
+        mk(102, 4, 10, 7, 100, 2),                                    // 700
+        mk(101, 5, 10, 8, 100, 0, RunMode::Wait, HandFilter::Right),  // 800
+    };
+
+    PlaySummariser s;
+    s.reset();
+    int steps = 0;
+    while (s.step(runs, 2) == PlaySummariser::StepResult::Working) {
+        CHECK(s.plays().empty()); // previous summary stays intact until the rebuild completes
+        ++steps;
+    }
+    CHECK(steps >= 2);
+    CHECK(s.caught_up(runs.size()));
+
+    auto check_matches = [&](const std::unordered_map<std::uint64_t, SongPlays>& got,
+                             std::span<const RunRecord> ref_runs) {
+        const auto want = summarise_plays(ref_runs);
+        REQUIRE(got.size() == want.size());
+        for (const auto& [hash, p] : want) {
+            const auto it = got.find(hash);
+            REQUIRE(it != got.end());
+            CHECK(it->second.runs == p.runs);
+            CHECK(it->second.last_run_index == p.last_run_index);
+            CHECK(it->second.last_day == p.last_day);
+            CHECK(it->second.best_permille == p.best_permille);
+        }
+    };
+    check_matches(s.plays(), runs);
+
+    // Incremental additions: duplicate is ignored, new run updates only its hash.
+    runs.push_back(mk(101, 1, 10, 10)); // repeat of first run
+    std::vector<std::uint64_t> touched;
+    CHECK(s.step(runs, 0, &touched) == PlaySummariser::StepResult::Idle);
+    CHECK(touched.empty());
+
+    runs.push_back(mk(102, 6, 10, 10)); // new best 1000 for song 102
+    CHECK(s.step(runs, 0, &touched) == PlaySummariser::StepResult::Updated);
+    CHECK(touched == std::vector<std::uint64_t>{102});
+    check_matches(s.plays(), runs);
+
+    // Profile switch: old summary stays readable while the new profile rebuilds in slices.
+    const std::vector<RunRecord> other = {mk(201, 10, 10, 5), mk(201, 11, 10, 8),
+                                          mk(202, 12, 10, 9)};
+    s.reset();
+    CHECK(s.step(other, 1) == PlaySummariser::StepResult::Working);
+    CHECK(s.plays().contains(101));
+    CHECK_FALSE(s.plays().contains(201));
+    CHECK(s.step(other, 1) == PlaySummariser::StepResult::Working);
+    CHECK(s.step(other, 1) == PlaySummariser::StepResult::Rebuilt);
+    CHECK(s.caught_up(other.size()));
+    check_matches(s.plays(), other);
 }

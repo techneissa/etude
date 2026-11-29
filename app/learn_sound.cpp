@@ -3,7 +3,19 @@
 
 #include "etude/exercise_sound.hpp"
 
+#include <chrono>
+
 namespace etude::app {
+
+namespace {
+
+std::int64_t clock_ns() {
+    return std::chrono::duration_cast<std::chrono::nanoseconds>(
+               std::chrono::steady_clock::now().time_since_epoch())
+        .count();
+}
+
+} // namespace
 
 double LearnSound::listen(const DrillSpec& spec, std::string& why) {
     const Drill d = make_drill(spec, range_);
@@ -88,7 +100,8 @@ LearnSound::MelodyCounts LearnSound::melody_counts() {
 const MelodyBook& LearnSound::melodies() {
     if (!book_) {
         book_ = load_melody_book();
-        progress_taken_ = false; // its best scores are read from the runs on the next frame
+        progress_started_ = false; // its best scores are read from the runs on the next frame
+        demo_applied_ = false;
     }
     return *book_;
 }
@@ -109,13 +122,18 @@ bool LearnSound::play_melody(std::size_t piece, std::string& why) {
     return true;
 }
 
-void LearnSound::update_melody_progress(std::span<const RunRecord> runs, std::int64_t profile) {
-    if (!book_ || (progress_taken_ && runs.size() == progress_runs_ && profile == progress_profile_)) {
+void LearnSound::update_melody_progress(std::span<const RunRecord> runs, std::int64_t profile,
+                                        std::uint64_t runs_serial, std::int64_t budget_ns) {
+    if (!book_) {
         return;
     }
     if (demo_scores_) {
-        // The first path's first three pieces at 95%, 94% and 96% (passed), its fourth at 56% and the
-        // next two with no score; the second path's first at 93% (passed) and its second at 38%.
+        if (demo_applied_) {
+            return;
+        }
+        // The first path's first three pieces at 95%, 94% and 96% (passed), its fourth at 56% and
+        // the next two with no score; the second path's first at 93% (passed) and its second at
+        // 38%.
         const int scores[] = {950, 940, 960, 560, -1, -1, 930, 380};
         std::size_t at = 0;
         for (const MelodyPath& path : book_->paths) {
@@ -124,15 +142,50 @@ void LearnSound::update_melody_progress(std::span<const RunRecord> runs, std::in
                 ++at;
             }
         }
-        progress_runs_ = runs.size();
-        progress_profile_ = profile;
-        progress_taken_ = true;
+        demo_applied_ = true;
         return;
     }
-    book_->set_best(summarise_plays(runs));
-    progress_runs_ = runs.size();
-    progress_profile_ = profile;
-    progress_taken_ = true;
+    if (!progress_started_ || profile != progress_profile_ || runs_serial != progress_serial_) {
+        melody_plays_.reset();
+        progress_profile_ = profile;
+        progress_serial_ = runs_serial;
+        progress_started_ = true;
+    }
+    if (melody_plays_.caught_up(runs.size())) {
+        return;
+    }
+    const std::int64_t start = budget_ns > 0 ? clock_ns() : 0;
+    constexpr std::size_t kRunChunk = 256;
+    melody_touched_.clear();
+    bool rebuilt = false;
+    for (;;) {
+        const PlaySummariser::StepResult step =
+            melody_plays_.step(runs, budget_ns > 0 ? kRunChunk : 0, &melody_touched_);
+        if (step == PlaySummariser::StepResult::Rebuilt) {
+            rebuilt = true;
+            break;
+        }
+        if (step == PlaySummariser::StepResult::Idle || melody_plays_.caught_up(runs.size())) {
+            break;
+        }
+        if (budget_ns > 0 && clock_ns() - start > budget_ns) {
+            break;
+        }
+    }
+    if (rebuilt) {
+        book_->set_best(melody_plays_.plays());
+    } else if (!melody_touched_.empty()) {
+        const auto& plays = melody_plays_.plays();
+        for (const std::uint64_t hash : melody_touched_) {
+            const auto it = plays.find(hash);
+            const int best = it == plays.end() ? -1 : it->second.best_permille;
+            for (MelodyPiece& piece : book_->pieces) {
+                if (piece.hash == hash) {
+                    piece.best_permille = best;
+                }
+            }
+        }
+    }
 }
 
 void LearnSound::stop_sound() {

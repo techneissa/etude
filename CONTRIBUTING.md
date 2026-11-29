@@ -10,13 +10,30 @@ Thanks for helping. This page says what to do before, during and after a change.
 
 ## Build and test
 
-You need the tools listed under Getting started in the [README](README.md).
+You need the tools listed under "Build on Linux or macOS" in the [README](README.md#build-on-linux-or-macos).
+
+Build everything:
 
 ```
-just build     # configure and build everything
-just run       # build and start the app
-just test      # build and run the unit tests your changes touch
-just format    # format the code with clang-format (.clang-format)
+just build
+```
+
+Build and start the app:
+
+```
+just run
+```
+
+Build and run the unit tests your changes touch:
+
+```
+just test
+```
+
+Format the code with clang-format (`.clang-format`):
+
+```
+just format
 ```
 
 ## Code rules
@@ -41,4 +58,4 @@ A good pull request has:
 
 ## Licence of contributions
 
-By contributing you agree to license your work under the GPL-3.0-or-later.
+By contributing you agree to license your work under the GPL-3.0-or-later. You also agree that the project's author may publish it in app store builds (such as a future iPad version) under the same licence with an extra permission that the store's terms need.

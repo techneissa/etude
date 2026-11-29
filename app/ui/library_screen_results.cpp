@@ -199,7 +199,7 @@ void LibraryScreen::draw_flat(Kit& k, UiModel& model, LibraryPort& port, const B
         FitText line;
         line.format("No songs match \xE2\x80\x9C%s\xE2\x80\x9D", cat.query().c_str());
         lead = message(lib_icon::kSearch, line.c_str(), nullptr);
-    } else if (order.empty()) {
+    } else if (order.empty() && !cat.view_stale()) {
         lead = message(lib_icon::kFunnelX, "No songs here", nullptr);
     } else if (near) {
         FitText line;
@@ -212,7 +212,7 @@ void LibraryScreen::draw_flat(Kit& k, UiModel& model, LibraryPort& port, const B
         lead = ly + text_size(k.regular, ts, cut.c_str()).y;
     }
     // "Clear filters" under a message when a filter hides songs.
-    if (filtered && (order.empty() || near) && !compact) {
+    if (filtered && ((order.empty() && !cat.view_stale()) || near) && !compact) {
         const float bw = k.s(lib_tok::kPopoverW) * 0.66f;
         const ImVec2 pos{origin.x + (cards.w() - bw) * 0.5f,
                          origin.y + lead + k.s(tok::kS3) - scroll};

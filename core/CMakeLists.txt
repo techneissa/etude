@@ -188,6 +188,8 @@ add_library(etude_core
   src/song_builder.cpp
   src/song_catalogue.cpp
   src/song_catalogue_lieder.cpp
+  src/song_categories.cpp
+  src/song_composers.cpp
   src/song_key.cpp
   src/song_opening.cpp
   src/song_practice.cpp

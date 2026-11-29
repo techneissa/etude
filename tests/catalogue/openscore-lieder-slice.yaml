@@ -1,0 +1,42 @@
+# Five scores copied from OpenScore Lieder's data/scores.yaml, https://github.com/OpenScore/Lieder
+# Licence: CC0 1.0 Universal (public domain dedication).
+29748596:
+  path: Debussy,_Claude/_/Mandoline
+  imslp: '#14823'
+  set_id: 13838981
+  lyricist: Paul Verlaine
+  language: FR
+  liedernet: get_text.html?TextId=16294&SettingId=18247
+6011095:
+  path: Holmès,_Augusta_Mary_Anne/Mélodies_pour_piano_et_chant/18_Marche_gauloise
+  imslp: '#335938'
+  set_id: 5001731
+  number: 18
+  lyricist: Augusta Holmès
+  language: FR
+  liedernet: get_text.html?TextId=55034
+29062370:
+  path: Schubert,_Franz/_/Der_Erlkönig,_D.328
+  imslp: '#15041'
+  set_id: 5101602
+  lyricist: Johann Wolfgang von Goethe
+  language: DE
+  comment: 4th version
+  liedernet: get_text.html?TextId=6381&SettingId=7112
+6199578:
+  path: Strauss,_Richard/4_Lieder,_Op.27/4_Morgen!
+  imslp: '#135548'
+  set_id: 5102996
+  lyricist_url: https://imslp.org/wiki/Category:Mackay,_John_Henry
+  number: 4
+  lyricist: John Henry Mackay
+  language: DE
+  liedernet: get_text.html?TextId=10639&SettingId=12444
+6910483:
+  path: Tegnér,_Alice/_/Walzer
+  imslp: '#436431'
+  set_id: 5108131
+  lyricist_url: https://imslp.org/wiki/Category:Goethe,_Johann_Wolfgang_von
+  lyricist: Johann Wolfgang von Goethe
+  language: DE
+  instruments: Tenor 1, Tenor 2, Bass 1, Bass 2, Piano

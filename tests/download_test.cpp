@@ -9,6 +9,7 @@
 #include "etude/gunzip_stream.hpp"
 #include "etude/melody_manifest.hpp"
 #include "etude/song_catalogue.hpp"
+#include "etude/song_categories.hpp"
 #include "etude/tar_archive.hpp"
 
 #include <doctest/doctest.h>
@@ -146,6 +147,136 @@ TEST_CASE("catalogue: a song file comes only from under its catalogue, and is na
     e.composer.clear();
     e.title = "../a/b?";
     CHECK(catalogue_file_name(e) == "_a_b_.mid");
+}
+
+TEST_CASE("catalogue: a Lieder score is offered only where the server has its file") {
+    // From OpenScore Lieder's data/scores.yaml and data/corpus_conversion.json (CC0),
+    // https://github.com/OpenScore/Lieder. The second score has no file; the third is in a folder
+    // the file list still names the old way; the last two composers' folders were renamed and
+    // neither list says so.
+    std::vector<CatalogueEntry> entries;
+    parse_openscore_lieder(
+        "6583477:\n  path: Abbott,_Jane_Bingham/_/Just_for_Today\n"
+        "8707581:\n  path: Brahms,_Johannes/Marienlieder,_Op.22/1_Der_englische_Gruss\n"
+        "6258870:\n  path: Faisst,_Clara_Mathilda/4_Lieder,_Op.11/01_Wanderlied\n"
+        "6022316:\n  path: Hensel,_Fanny_(Mendelssohn)/3_Songs/1_Das_Heimweh\n"
+        "6586675:\n  path: Barnard,_Charlotte_Alington_-_aka_Claribel/_/The_Brook\n",
+        entries);
+    REQUIRE(entries.size() == 5);
+    keep_openscore_lieder_files("<html>moved</html>", entries);
+    CHECK(entries.size() == 5);
+    keep_openscore_lieder_files(
+        R"([{"in": "../scores/Abbott,_Jane_Bingham/_/Just_for_Today/lc6583477.mscx"},
+            {"in": "../scores/Faisst,_Clara_Mathilda/4_Lieder,_Op._11/1_Wanderlied/lc6258870.mscx"},
+            {"in": "../scores/Hensel,_Fanny_(Mendelssohn)/3_Songs/1_Das_Heimweh/lc6022316.mscx"},
+            {"in": "../scores/Barnard,_Charlotte_Alington_-_aka_Claribel/_/The_Brook/lc6586675.mscx"}])",
+        entries);
+    REQUIRE(entries.size() == 4);
+    CHECK(entries[0].id == "6583477");
+    CHECK(entries[1].url.ends_with("/4_Lieder,_Op.11/01_Wanderlied/lc6258870.mscx"));
+    CHECK(entries[2].url.ends_with("/scores/Hensel,_Fanny/3_Songs/1_Das_Heimweh/lc6022316.mscx"));
+    CHECK(
+        entries[3].url.ends_with("/scores/Barnard,_Charlotte_Alington/_/The_Brook/lc6586675.mscx"));
+    // A file list that does not come leaves the listing whole, and says so.
+    TempDir temp;
+    write_file(temp.path / "raw.githubusercontent.com/OpenScore/Lieder/main/data/scores.yaml",
+               "6583477:\n  path: Abbott,_Jane_Bingham/_/Just_for_Today\n");
+    FolderFetcher sites(temp.path.string());
+    std::string reason;
+    CHECK(fetch_catalogue_index(sites, CatalogueId::OpenScoreLieder, entries, reason, {}));
+    CHECK(entries.size() == 1);
+    CHECK_FALSE(reason.empty());
+}
+
+TEST_CASE(
+    "catalogue: the listing's composer years are kept, and an old cache is read and refetched") {
+    std::vector<CatalogueEntry> entries;
+    bool more = false;
+    parse_mutopia_page(read_file(fs::path(ETUDE_TEST_CATALOGUE_DIR) / "mutopia-solo-last.html"),
+                       entries, more);
+    REQUIRE(entries.size() == 6);
+    CHECK(entries[0].composer_born == 1813); // Verdi
+    CHECK(entries[5].composer_born == 1762); // Yaniewicz, dated by the listing alone
+    CHECK(categories_of(entries[5]).era == SongEra::Classical);
+    CHECK(categories_of(entries[5]).styles == category_bit(SongStyle::Popular));
+
+    const std::string cache = write_catalogue_cache(CatalogueId::Mutopia, 5, entries);
+    std::int64_t when = 0;
+    std::vector<CatalogueEntry> back;
+    REQUIRE(read_catalogue_cache(cache, CatalogueId::Mutopia, when, back));
+    CHECK(when == 5);
+    CHECK(back == entries);
+    // A cache written before the year was kept: its songs stay searchable, and it is due again.
+    const std::string old = "etude-catalogue\t1\tmutopia\t5\n"
+                            "1\tValse\tR. Kumar\tClassical\tPublic domain\t\t\t"
+                            "https://www.mutopiaproject.org/ftp/KumarR/valse/valse.mid\t\n";
+    REQUIRE(read_catalogue_cache(old, CatalogueId::Mutopia, when, back));
+    CHECK(when == 0);
+    REQUIRE(back.size() == 1);
+    // With no year and a composer the app does not know, the listing's period gives the era.
+    CHECK(categories_of(back[0]).era == SongEra::Classical);
+}
+
+TEST_CASE("catalogue: the style and era of listed songs") {
+    constexpr std::uint16_t kJazz = category_bit(SongStyle::Jazz);
+    constexpr std::uint16_t kRag = category_bit(SongStyle::Rag);
+    constexpr std::uint16_t kPopular = category_bit(SongStyle::Popular);
+    constexpr std::uint16_t kFolk = category_bit(SongStyle::Folk);
+    constexpr std::uint16_t kMarch = category_bit(SongStyle::March);
+    constexpr std::uint16_t kWaltz = category_bit(SongStyle::Waltz);
+    constexpr std::uint16_t kNocturne = category_bit(SongStyle::Nocturne);
+    struct Row {
+        const char* title;
+        const char* composer;
+        int born;
+        const char* detail;
+        std::uint16_t styles;
+        SongEra era;
+    };
+    // Title, composer, year, opus and style as Mutopia's piano listing gives them.
+    const Row rows[] = {
+        {"Maple Leaf Rag", "S. Joplin", 1868, "Jazz", kJazz | kRag, SongEra::Modern},
+        {"The Entertainer", "S. Joplin", 1868, "Jazz", kJazz, SongEra::Modern},
+        {"The Washington Post", "J. P. Sousa", 1854, "March", kMarch, SongEra::Romantic},
+        {"Nocturne", "J. Field", 1782, "H.37, Classical", kNocturne, SongEra::Romantic},
+        {"Walzer h-moll", "F. F. Chopin", 1810, "Op. 69, No. 2, Romantic", kWaltz,
+         SongEra::Romantic},
+        {"The Countess of Farnham's Waltz", "Spagnoletti", 0, "Popular / Dance", kPopular | kWaltz,
+         SongEra::Unknown},
+        {"Valse", "R. Kumar", 1988, "Classical", kWaltz, SongEra::Contemporary},
+        {"John Barleycorn", "Traditional", 0, "Folk", kFolk, SongEra::Unknown},
+        // Set by hand, whatever year the listing gives.
+        {"Prelude in C# minor", "S. Rachmaninoff", 1873, "Op. 3, No. 2, Romantic", 0,
+         SongEra::Romantic},
+        {"Sonatine I - Allegro", "F. Kuhlau", 1786, "O 20, No. 1: 1, Classical", 0,
+         SongEra::Classical},
+    };
+    for (const Row& r : rows) {
+        CAPTURE(r.title);
+        CatalogueEntry e;
+        e.title = r.title;
+        e.composer = r.composer;
+        e.composer_born = r.born;
+        e.detail = r.detail;
+        CHECK(categories_of(e).styles == r.styles);
+        CHECK(categories_of(e).era == r.era);
+    }
+    std::vector<CatalogueEntry> lieder;
+    parse_openscore_lieder(
+        read_file(fs::path(ETUDE_TEST_CATALOGUE_DIR) / "openscore-lieder-slice.yaml"), lieder);
+    const std::pair<std::uint16_t, SongEra> expected[] = {
+        {0, SongEra::Modern},        // Debussy, Mandoline
+        {kMarch, SongEra::Romantic}, // Holmes, Marche gauloise
+        {0, SongEra::Romantic},      // Schubert, Der Erlkonig
+        {0, SongEra::Romantic},      // Richard Strauss, Morgen!
+        {kWaltz, SongEra::Unknown},  // Tegner, Walzer
+    };
+    REQUIRE(lieder.size() == std::size(expected));
+    for (std::size_t i = 0; i < lieder.size(); ++i) {
+        CAPTURE(lieder[i].title);
+        CHECK(categories_of(lieder[i]).styles == expected[i].first);
+        CHECK(categories_of(lieder[i]).era == expected[i].second);
+    }
 }
 
 TEST_CASE("catalogue service: a download lands in the catalogue's folder and never replaces a file") {

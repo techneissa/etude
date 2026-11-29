@@ -46,6 +46,7 @@ struct CatalogueEntry {
     std::string id;       // stable within the catalogue
     std::string title;
     std::string composer;
+    int composer_born = 0; // the year, when the listing gives it (Mutopia)
     std::string detail;   // a short line: opus, instruments, collection
     std::string licence;  // "Public domain", "CC BY 4.0", "CC BY-SA 3.0 DE", "CC0"
     std::string licence_url;
@@ -144,12 +145,18 @@ inline constexpr std::size_t kPianoMidiMaxComposers = 64;
 
 void parse_openscore_lieder(std::string_view text, std::vector<CatalogueEntry>& out);
 std::string_view openscore_lieder_index_url();
+// The listing names scores the corpus does not hold. This takes the corpus's own list of its
+// files and leaves out every entry whose "lc<id>.mscx" it does not name (by id alone: its folders
+// can be older than the listing's). A text that names no file changes nothing.
+void keep_openscore_lieder_files(std::string_view files, std::vector<CatalogueEntry>& entries);
+std::string_view openscore_lieder_files_url();
 
 // ---- The app's cache of an index.
 
 // The index as text the app saves: a header with the catalogue and when it was fetched, then one
-// entry a line. Read back with read_catalogue_cache; false (and nothing changed) for text that is
-// not one, a newer format or another catalogue's.
+// entry a line. Read back with read_catalogue_cache, which takes the format before this one too (no
+// composer_born; its fetch time reads as 0, so it is fetched again); false (and nothing changed)
+// for text that is not one, a newer format or another catalogue's.
 std::string write_catalogue_cache(CatalogueId id, std::int64_t fetched_utc_s,
                                   std::span<const CatalogueEntry> entries);
 bool read_catalogue_cache(std::string_view text, CatalogueId id, std::int64_t& fetched_utc_s,

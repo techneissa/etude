@@ -332,25 +332,30 @@ std::string piece_title_key(std::string_view title) { return join(facts_of_title
 
 std::string catalogue_number(std::string_view title) { return facts_of_title(title).catalogue; }
 
-std::string composer_surname_key(std::string_view composer) {
-    std::string folded = fold_for_search(composer);
-    if (const std::size_t open = folded.find('('); open != std::string::npos) {
-        folded.resize(open);
-    }
+std::vector<std::string> composer_name_words(std::string_view name) {
     // "Surname, First names" names the surname first.
-    const std::size_t comma = folded.find(',');
-    const std::string surname_part = comma != std::string::npos ? folded.substr(0, comma) : folded;
-    const std::vector<std::string> w = words_of(surname_part);
-    std::string key;
-    for (std::size_t i = w.size(); i-- > 0;) {
-        const std::string& t = w[i];
-        const bool suffix =
-            t == "jr" || t == "sr" || t == "i" || t == "ii" || t == "iii" || t == "iv";
-        if (!suffix || i == 0) {
-            key = t;
-            break;
-        }
+    const std::size_t comma = name.find(',');
+    std::vector<std::string> surname = words_of(name.substr(0, comma));
+    const auto junior = [](const std::string& w) { return w == "jr" || w == "sr"; };
+    while (surname.size() > 1 &&
+           (junior(surname.back()) || surname.back() == "i" || surname.back() == "ii" ||
+            surname.back() == "iii" || surname.back() == "iv")) {
+        surname.pop_back();
     }
+    if (comma == std::string_view::npos || surname.empty()) {
+        return surname;
+    }
+    // A given "I." is an initial, not a numeral.
+    std::vector<std::string> out = words_of(name.substr(comma + 1));
+    std::erase_if(out, junior);
+    out.insert(out.end(), surname.begin(), surname.end());
+    return out;
+}
+
+std::string composer_surname_key(std::string_view composer) {
+    const std::vector<std::string> words =
+        composer_name_words(composer.substr(0, composer.find('(')));
+    std::string key = words.empty() ? std::string() : words.back();
     static constexpr std::string_view kNobody[] = {"traditional", "anonymous", "unknown", "various",
                                                    "trad",        "folk",      "composer"};
     if (in_list(key, kNobody)) {

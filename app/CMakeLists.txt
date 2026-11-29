@@ -43,8 +43,11 @@ add_library(etude_app_core STATIC
   library_catalogue.cpp
   library_catalogue_shelves.cpp
   library_catalogue_versions.cpp
+  library_catalogue_view.cpp
   library_files.cpp
   library_row.cpp
+  library_view_compute.cpp
+  library_view_worker.cpp
   log_ring.cpp
   loop_wake.cpp
   mac_relaunch_script.cpp
@@ -170,6 +173,7 @@ add_executable(etude
   bench.cpp
   bench_schedule.cpp
   chord_label_view.cpp
+  cli_get_songs.cpp
   cli_parse.cpp
   cli_parse_dev.cpp
   cli_run.cpp

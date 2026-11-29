@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "etude/song_categories.hpp"
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -47,6 +50,16 @@ namespace etude {
 // or the initials, 3 for one edit, 5 for two, summed), then the more recently played, then the
 // favourites, then the order the songs were given in.
 //
+// Categories. In a song given with its categories (SearchDoc::categories), a query word that names
+// one ("jazz", "easy", "short", "baroque", "two hands": category_words) is a filter, not text: the
+// song must be in that category, or have the word itself in its title. The text of its composer,
+// tags, folder and file name is not matched against such a word (what the categories were read
+// from, a composer's era or a folder's genre, still counts through them), and it never matches with
+// a typo, a beginning or the initials. A title match ranks as any title word does; a match by
+// category alone costs kCategoryCost (inside the TitleWord rank; in closest() too), so the songs
+// that say the word in their title come first. A song given without categories matches these words
+// as text.
+//
 // Speed. The words of all songs are kept once each (a vocabulary), so a keystroke compares the
 // query with each distinct word once and then reads every song's word list. Nothing is allocated
 // by `search` or `closest` once the index is built: every buffer they use is sized by `set`.
@@ -62,6 +75,8 @@ inline constexpr std::size_t kMaxSearchWordBytes = 32;
 inline constexpr std::size_t kMaxInitials = 15;
 // closest(): what a query word that matched nothing adds to a hit's cost (more than any edits).
 inline constexpr std::uint16_t kClosestMissCost = 32;
+// What a query word that only the song's category matches adds to a hit's cost.
+inline constexpr std::uint16_t kCategoryCost = 4;
 
 // One song as the search sees it (UTF-8, any of them may be empty).
 struct SearchDoc {
@@ -70,6 +85,7 @@ struct SearchDoc {
     std::string_view tags;      // the genre and the player's tags
     std::string_view folder;    // the folders the file is in, '/' separated
     std::string_view file_name; // the file's own name
+    std::optional<SongCategories> categories{}; // categories_of; none: category words are text
 };
 
 enum class MatchRank : std::uint8_t {
@@ -149,18 +165,25 @@ class SearchIndex {
         std::uint8_t title_words = 0;
         std::uint8_t initials_length = 0;
         std::array<char, kMaxInitials> initials{};
+        bool categorised = false;
+        SongCategories categories;
     };
     struct Token {
         std::array<char, kMaxSearchWordBytes> text{};
         std::uint8_t length = 0;
         bool digits = false;
         std::uint32_t mask = 0;
+        CategoryFilter category; // what the word names; empty for a word of text
         std::string_view view() const { return {text.data(), length}; }
     };
 
     std::uint32_t intern(std::string_view word);
     void add_field(std::string_view text, Field field, Song& song, bool title);
     std::size_t read_query(std::string_view query);
+    // Whether query word `t` is a filter for `song`, and when it is, how the song meets it: Exact
+    // for the word in its title, Category for its category alone, None for neither.
+    enum class Met : std::uint8_t { Text, None, Title, Category };
+    Met meet(const Song& song, std::size_t t, std::size_t vocab) const;
     void sort_hits(const SearchTies& ties);
     void compact();
 

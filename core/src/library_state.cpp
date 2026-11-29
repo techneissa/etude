@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <numeric>
 #include <string_view>
 #include <utility>
 
@@ -98,18 +99,56 @@ LibraryState list_state(std::span<const LibraryFile> files) {
         item.file_title = title_from_file_name(k.file);
         out.items.push_back(std::move(item));
     }
+    out.by_relative.resize(out.items.size());
+    std::iota(out.by_relative.begin(), out.by_relative.end(), 0u);
+    std::sort(out.by_relative.begin(), out.by_relative.end(),
+              [&](std::uint32_t a, std::uint32_t b) {
+                  return out.items[a].relative < out.items[b].relative;
+              });
     return out;
 }
 
-void keep_results(LibraryState& next, LibraryState& previous,
-                  const std::unordered_map<std::string, std::size_t>& by_name) {
-    for (LibraryItem& old : previous.items) {
+void keep_results(LibraryState& next, LibraryState& previous) {
+    const std::size_t n = next.items.size();
+    std::vector<std::uint32_t> fallback;
+    std::span<const std::uint32_t> by_name = next.by_relative;
+    if (by_name.size() != n) {
+        fallback.resize(n);
+        std::iota(fallback.begin(), fallback.end(), 0u);
+        std::sort(fallback.begin(), fallback.end(), [&](std::uint32_t a, std::uint32_t b) {
+            return next.items[a].relative < next.items[b].relative;
+        });
+        by_name = fallback;
+    }
+    std::ptrdiff_t shift = 0;
+    for (std::size_t j = 0; j < previous.items.size(); ++j) {
+        LibraryItem& old = previous.items[j];
         if (old.state == EntryState::Pending) {
             continue;
         }
-        const auto it = by_name.find(old.relative);
-        if (it != by_name.end() && next.items[it->second].stamp == old.stamp) {
-            next.items[it->second] = std::move(old);
+        const std::ptrdiff_t guess = static_cast<std::ptrdiff_t>(j) + shift;
+        std::size_t pos = n;
+        if (guess >= 0 && static_cast<std::size_t>(guess) < n &&
+            next.items[static_cast<std::size_t>(guess)].relative == old.relative) {
+            pos = static_cast<std::size_t>(guess);
+        } else {
+            const auto it = std::lower_bound(by_name.begin(), by_name.end(), old.relative,
+                                             [&](std::uint32_t idx, const std::string& key) {
+                                                 return next.items[idx].relative < key;
+                                             });
+            if (it != by_name.end() && next.items[*it].relative == old.relative) {
+                pos = *it;
+                shift = static_cast<std::ptrdiff_t>(pos) - static_cast<std::ptrdiff_t>(j);
+            }
+        }
+        if (pos < n && next.items[pos].stamp == old.stamp) {
+            LibraryItem& dst = next.items[pos];
+            dst.state = old.state;
+            if (old.state == EntryState::Loaded) {
+                dst.entry = std::move(old.entry);
+            } else {
+                dst.error = std::move(old.error);
+            }
         }
     }
 }

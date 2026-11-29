@@ -145,6 +145,7 @@ struct WindowOptions {
     std::uint64_t catalogue_speed = 0;
     bool catalogue_fail_first = false;
     bool get_songs_check = false; // fetch each catalogue's listing once, print it, exit
+    int get_songs_files = 0;      // --files N: then fetch and load N songs of each
     // Developer: --upload-serve runs the phone upload server with no window (the Songs folder of
     // the settings folder), prints its PIN and address and runs until it turns itself off or
     // Ctrl-C; --upload-port N and --upload-bind ADDR pick where. --watch-log DIR prints what the

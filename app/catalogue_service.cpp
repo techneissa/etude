@@ -5,7 +5,6 @@
 #include "etude/content_hash.hpp"
 
 #include <algorithm>
-#include <cstdio>
 #include <system_error>
 
 namespace etude::app {
@@ -378,6 +377,7 @@ bool fetch_catalogue_index(Fetcher& fetcher, CatalogueId id, std::vector<Catalog
         return true;
     };
     out.clear();
+    reason.clear();
     std::string body;
     switch (id) {
     case CatalogueId::Mutopia: {
@@ -416,6 +416,12 @@ bool fetch_catalogue_index(Fetcher& fetcher, CatalogueId id, std::vector<Catalog
             return false;
         }
         parse_openscore_lieder(body, out);
+        // Without the corpus's file list the whole listing stands: a few songs in it have no file.
+        if (get(std::string(openscore_lieder_files_url()), body)) {
+            keep_openscore_lieder_files(body, out);
+        } else {
+            reason = "Some songs may not be found (the file list: " + reason + ")";
+        }
         break;
     }
     }
@@ -456,34 +462,6 @@ bool CatalogueService::fetch_index(CatalogueId id, std::vector<CatalogueEntry>& 
         }
     };
     return fetch_catalogue_index(*options_.fetcher, id, out, reason, hooks);
-}
-
-int run_get_songs_check() {
-    CurlFetcher fetcher;
-    int failed = 0;
-    for (const CatalogueInfo& info : catalogue_infos()) {
-        if (!info.enabled) {
-            std::printf("%-17s off\n", std::string(info.name).c_str());
-            continue;
-        }
-        std::vector<CatalogueEntry> entries;
-        std::string reason;
-        const auto t0 = std::chrono::steady_clock::now();
-        const bool ok = fetch_catalogue_index(fetcher, info.id, entries, reason, {});
-        const double s =
-            std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
-        if (ok) {
-            const CatalogueEntry& e = entries.front();
-            std::printf("%-17s %5zu songs in %5.1f s, first: %s - %s (%s) %s\n",
-                        std::string(info.name).c_str(), entries.size(), s, e.composer.c_str(),
-                        e.title.c_str(), e.licence.c_str(), e.url.c_str());
-        } else {
-            ++failed;
-            std::printf("%-17s failed after %.1f s: %s\n", std::string(info.name).c_str(), s,
-                        reason.c_str());
-        }
-    }
-    return failed == 0 ? 0 : 1;
 }
 
 } // namespace etude::app

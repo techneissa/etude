@@ -20,6 +20,7 @@ add_executable(etude_tests
   scoring_test.cpp
   settings_test.cpp
   share_setup_script_test.cpp
+  song_categories_test.cpp
   timing_test.cpp
   touch_gesture_test.cpp
   transpose_test.cpp

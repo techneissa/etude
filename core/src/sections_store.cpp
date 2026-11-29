@@ -4,6 +4,8 @@
 #include "etude/content_hash.hpp"
 #include "etude/session_state.hpp"
 
+#include "next_word.hpp"
+
 #include <algorithm>
 #include <charconv>
 #include <cmath>
@@ -65,17 +67,6 @@ template <class T> bool parse_number(std::string_view text, T& out) {
     }
     out = v;
     return true;
-}
-
-// The next blank-separated word; `rest` moves past it and the blanks after it.
-std::string_view next_word(std::string_view& rest) {
-    std::size_t end = rest.find(' ');
-    std::string_view word = rest.substr(0, end);
-    rest = end == std::string_view::npos ? std::string_view{} : rest.substr(end);
-    while (!rest.empty() && rest.front() == ' ') {
-        rest.remove_prefix(1);
-    }
-    return word;
 }
 
 bool parse_section(std::string_view value, std::uint32_t id, Section& out) {

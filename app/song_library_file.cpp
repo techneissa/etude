@@ -68,6 +68,7 @@ SongFileLoad load_song_impl(std::span<const std::uint8_t> bytes, std::string_vie
         abc.listed = found;
         ScoreLoadResult r = load_abc(bytes, abc);
         if (!r.ok) {
+            out.no_notes = r.error == ScoreFileError::NoNotes;
             out.error = std::string(to_string(r.error));
             if (!r.message.empty()) {
                 out.error += ": " + r.message;
@@ -84,6 +85,7 @@ SongFileLoad load_song_impl(std::span<const std::uint8_t> bytes, std::string_vie
     } else if (score) {
         ScoreLoadResult r = load_score(bytes);
         if (!r.ok) {
+            out.no_notes = r.error == ScoreFileError::NoNotes;
             out.error = std::string(to_string(r.error));
             if (!r.message.empty()) {
                 out.error += ": " + r.message;
@@ -97,6 +99,7 @@ SongFileLoad load_song_impl(std::span<const std::uint8_t> bytes, std::string_vie
     } else {
         MidiLoadResult r = load_midi(bytes);
         if (!r.ok) {
+            out.no_notes = r.error == MidiFileError::NoNotes;
             if (r.error == MidiFileError::NotMidi) {
                 out.error = "not a song file";
             } else if (r.error == MidiFileError::NoNotes || r.error == MidiFileError::TooLarge) {

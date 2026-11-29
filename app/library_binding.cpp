@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "library_binding.hpp"
 
-#include "frame_log.hpp"
-
 #include <algorithm>
 #include <chrono>
 #include <map>
@@ -17,9 +15,7 @@ namespace fs = std::filesystem;
 namespace {
 
 // "3 songs", "1 song".
-std::string songs_text(std::size_t n) {
-    return std::to_string(n) + (n == 1 ? " song" : " songs");
-}
+std::string songs_text(std::size_t n) { return std::to_string(n) + (n == 1 ? " song" : " songs"); }
 
 // A folder the player typed, as a path under the Songs folder: its parts cleaned of what a file
 // system would not take, none of them "." or "..".
@@ -73,10 +69,10 @@ std::string_view folder_of(std::string_view relative) {
 LibraryBinding::LibraryBinding(SongLibrary& library, HistoryStore& history, fs::path removed)
     : library_(library), history_(history), removed_(std::move(removed)) {
     preview_sound_.reserve(256);
+    catalogue_.set_view_worker(&view_worker_);
 }
 
 void LibraryBinding::update(bool library_changed, std::int64_t now_utc_s) {
-    const FrameDetailScope scope(FrameDetail::Library);
     now_utc_s_ = now_utc_s;
     if (library_changed) {
         catalogue_.library_changed();
@@ -99,8 +95,8 @@ void LibraryBinding::update(bool library_changed, std::int64_t now_utc_s) {
                     (r->skipped == 1 ? " was" : " were") + " in that folder already";
         }
         if (r->failed > 0) {
-            line += (line.empty() ? "" : ". ") + songs_text(r->failed) + " could not move: " +
-                    r->error;
+            line +=
+                (line.empty() ? "" : ". ") + songs_text(r->failed) + " could not move: " + r->error;
         }
         if (!line.empty()) {
             notices_.push_back(std::move(line));
@@ -313,8 +309,9 @@ ui::LibraryPort::VersionSaid LibraryBinding::version_said(std::size_t i) const {
     }
     const VersionOverrides& o = history_.version_overrides();
     const std::uint64_t hash = catalogue_.song(i).hash;
-    return o.split(hash) ? VersionSaid::Split : o.joined(hash) ? VersionSaid::Joined
-                                                               : VersionSaid::Auto;
+    return o.split(hash)    ? VersionSaid::Split
+           : o.joined(hash) ? VersionSaid::Joined
+                            : VersionSaid::Auto;
 }
 
 std::optional<std::size_t> LibraryBinding::take_open() {
@@ -427,9 +424,9 @@ void LibraryBinding::set_favourites(std::span<const std::size_t> songs, bool on)
 }
 
 std::uint64_t LibraryBinding::new_group_id() const {
-    static std::mt19937_64 rng(std::random_device{}() ^
-                               static_cast<std::uint64_t>(
-                                   std::chrono::steady_clock::now().time_since_epoch().count()));
+    static std::mt19937_64 rng(
+        std::random_device{}() ^
+        static_cast<std::uint64_t>(std::chrono::steady_clock::now().time_since_epoch().count()));
     for (;;) {
         const std::uint64_t id = rng();
         if (id != 0 && history_.groups().find(id) == nullptr) {
@@ -590,8 +587,9 @@ void LibraryBinding::move_songs(std::span<const std::size_t> songs, std::string_
         job.files.emplace_back(library_.path_at(i), to);
     }
     if (skipped > 0) {
-        notices_.push_back(songs_text(skipped) +
-                           " stayed: only whole files in your Songs folder move, not the open song");
+        notices_.push_back(
+            songs_text(skipped) +
+            " stayed: only whole files in your Songs folder move, not the open song");
     }
     if (!job.files.empty()) {
         files_.request(std::move(job));
@@ -606,11 +604,12 @@ void LibraryBinding::remove_songs(std::span<const std::size_t> songs) {
     for (const std::size_t i : files) {
         // Under Removed songs in the folders it had, so it can go back where it was.
         job.files.emplace_back(library_.path_at(i),
-                               removed_ / fs::path(std::string(folder_of(
-                                              catalogue_.song(i).relative))));
+                               removed_ /
+                                   fs::path(std::string(folder_of(catalogue_.song(i).relative))));
         // A song downloaded from a catalogue can be downloaded again.
         CatalogueId id{};
-        if (const SongOrigin* o = origin(i); catalogues_ && o && catalogue_from_key(o->catalogue, id)) {
+        if (const SongOrigin* o = origin(i);
+            catalogues_ && o && catalogue_from_key(o->catalogue, id)) {
             catalogues_->forget(catalogue_entry_key(id, o->id));
         }
     }

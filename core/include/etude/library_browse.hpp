@@ -130,6 +130,14 @@ class LibraryBrowser {
                 std::span<const std::uint8_t> include = {}, GroupLists groups = {});
     // Search results as they are ranked, one section (key 0).
     void ranked(std::span<const SearchHit> hits);
+    // Adopts an order and sections computed off the frame thread.
+    void adopt(std::vector<std::uint32_t> order, std::vector<BrowseSection> sections) {
+        order_ = std::move(order);
+        sections_ = std::move(sections);
+    }
+    // Remaps every song index through `to` (dropping entries that map to `absent`), keeping
+    // section boundaries valid until a fresh browse finishes.
+    void remap_indices(std::span<const std::uint32_t> to, std::uint32_t absent);
 
     const std::vector<std::uint32_t>& order() const { return order_; }
     const std::vector<BrowseSection>& sections() const { return sections_; }

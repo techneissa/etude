@@ -40,7 +40,9 @@ class LibraryBinding final : public ui::LibraryPort {
         double end_s = 0.0;
         int section_id = 0;
     };
-    std::optional<SectionOpen> take_section_open() { return std::exchange(section_open_, std::nullopt); }
+    std::optional<SectionOpen> take_section_open() {
+        return std::exchange(section_open_, std::nullopt);
+    }
     // The bars the song just taken with take_open() opens on (Progress's "Practise today").
     struct BarsOpen {
         std::uint64_t hash = 0;
@@ -58,6 +60,9 @@ class LibraryBinding final : public ui::LibraryPort {
     void set_keyboard(std::optional<KeyRange> keys) { keyboard_ = keys; }
     // "Get songs": the catalogues (owned by the caller; none: the screen shows no catalogue).
     void set_catalogues(CatalogueService* catalogues) { catalogues_ = catalogues; }
+    // Ranks and sorts the library view on its own worker thread (off for scripted/audit runs so
+    // screenshots are deterministic frame for frame).
+    void set_async_view(bool on) { catalogue_.set_view_worker(on ? &view_worker_ : nullptr); }
 
     // ui::LibraryPort
     LibraryCatalogue& catalogue() override { return catalogue_; }
@@ -165,6 +170,7 @@ class LibraryBinding final : public ui::LibraryPort {
     SongLibrary& library_;
     HistoryStore& history_;
     LibraryCatalogue catalogue_;
+    LibraryViewWorker view_worker_;
     std::optional<std::size_t> current_;
     std::optional<std::size_t> open_;
     std::optional<SectionOpen> section_open_;
@@ -174,8 +180,8 @@ class LibraryBinding final : public ui::LibraryPort {
     std::shared_ptr<const ProgressView> progress_;
     std::int32_t today_ = 0;
     std::int32_t utc_offset_s_ = 0;
-    // Which songs are versions of one piece, by content hash, from the latest grouping pass (the key is the
-    // piece's lowest hash); the medals count a piece once.
+    // Which songs are versions of one piece, by content hash, from the latest grouping pass (the
+    // key is the piece's lowest hash); the medals count a piece once.
     std::shared_ptr<const PieceMap> pieces_;
     std::uint64_t runs_seen_ = 0; // history_.runs_serial()
     bool history_was_loading_ = true;
@@ -185,7 +191,7 @@ class LibraryBinding final : public ui::LibraryPort {
     std::int64_t now_utc_s_ = 0;
 
     VersionGrouper grouper_;
-    std::uint64_t versions_asked_for_ = ~std::uint64_t{0}; // the facts_version of the last request
+    std::uint64_t versions_asked_for_ = ~std::uint64_t{0};  // the facts_version of the last request
     std::uint64_t overrides_asked_for_ = ~std::uint64_t{0}; // and the overrides' serial
     bool versions_were_on_ = false;
     std::int64_t versions_asked_at_s_ = 0;

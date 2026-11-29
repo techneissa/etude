@@ -233,8 +233,7 @@ void WindowState::take_songs() {
     }
     if (pending_open && opening_status.empty() &&
         etude::app::opening_shown(etude::app::frame_clock_ns() - pending_open->since_ns)) {
-        opening_status =
-            etude::app::opening_text(pending_open->song.path, pending_open->song.tune);
+        opening_status = etude::app::opening_text(pending_open->song.path, pending_open->song.tune);
     } else if (saved_restore.active() && opening_status.empty() &&
                etude::app::opening_shown(etude::app::frame_clock_ns() - restore_began_ns)) {
         opening_status = etude::app::opening_text(restore_name, {});
@@ -257,7 +256,8 @@ void WindowState::poll_library() {
         etude::UpdateActivity activity;
         activity.playing = songs.playing();
         activity.counting_in = songs.counting_down();
-        activity.run_in_progress = run == etude::RunPhase::Playing || run == etude::RunPhase::CheckIn;
+        activity.run_in_progress =
+            run == etude::RunPhase::Playing || run == etude::RunPhase::CheckIn;
         about_port->set_busy(!etude::update_may_start(activity));
     }
     {
@@ -269,7 +269,6 @@ void WindowState::poll_library() {
         }
         const bool changed = library.poll();
         if (changed) {
-            lengths_stale = true;
             // A file of several tunes was replaced by them: the open song moved in the
             // list.
             if (open_song_ref) {
@@ -279,12 +278,6 @@ void WindowState::poll_library() {
                 pending_index =
                     library.listed_index(pending_open->song.path, pending_open->song.tune);
             }
-        }
-        // The phone page's list shows each song's length: made from the library's parsed entries,
-        // and only while the phone upload is on (it costs a pass over the list).
-        if (lengths_stale && upload_port->view().on) {
-            lengths_stale = false;
-            song_lengths.set(etude::app::song_lengths_of(library));
         }
         // A song being opened settles first: if it opens, the saved song's restore is
         // cancelled; if it fails, the restore goes on.
@@ -361,9 +354,11 @@ void WindowState::update_song(std::int64_t now) {
     learn_sound.set_frame(now, session.layout.range());
     send_song(song_events);
     poll_history();
-    // The Melodies tiles' best scores, once the screen has asked for them, and again after a run or a
-    // change of profile.
-    learn_sound.update_melody_progress(history.runs(), history.active_profile());
+    // The Melodies tiles' best scores, once the screen has asked for them: incremental per added
+    // run, and budgeted across frames on history load or a profile switch.
+    learn_sound.update_melody_progress(history.runs(), history.active_profile(),
+                                       history.runs_serial(),
+                                       etude::app::LearnSound::kMelodySyncBudgetNs);
     practice_sync.set_accompaniment_default(model.app.accompaniment);
     practice_sync.update(midi_clock_ns());
     save_runs();

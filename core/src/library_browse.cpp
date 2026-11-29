@@ -258,6 +258,26 @@ void LibraryBrowser::ranked(std::span<const SearchHit> hits) {
     }
 }
 
+void LibraryBrowser::remap_indices(std::span<const std::uint32_t> to, std::uint32_t absent) {
+    std::vector<BrowseSection> next;
+    next.reserve(sections_.size());
+    std::uint32_t write = 0;
+    for (const BrowseSection& sec : sections_) {
+        const std::uint32_t begin = write;
+        for (std::uint32_t k = sec.begin; k < sec.end && k < order_.size(); ++k) {
+            const std::uint32_t old = order_[k];
+            if (old < to.size() && to[old] != absent) {
+                order_[write++] = to[old];
+            }
+        }
+        if (write > begin) {
+            next.push_back({sec.key, begin, write});
+        }
+    }
+    order_.resize(write);
+    sections_ = std::move(next);
+}
+
 // ---- The grid
 
 float GridColumns::x(int column) const { return x0 + static_cast<float>(column) * (card_w + gap); }

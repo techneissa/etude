@@ -128,8 +128,8 @@ struct SongEntry {
     int unknown_notes = 0; // no hand: the song needs the hand split (hand_split.hpp)
     int lowest_pitch = -1; // -1 when there are no playable notes
     int highest_pitch = -1;
-    // The keys each hand covers, its lowest note to its highest (melody_shape.hpp), 0 for a hand with
-    // no notes; the "From your library" row of Melodies sorts by them.
+    // The keys each hand covers, its lowest note to its highest (melody_shape.hpp), 0 for a hand
+    // with no notes; the "From your library" row of Melodies sorts by them.
     int left_keys = 0;
     int right_keys = 0;
     // The song's rating (difficulty.hpp, rate_song) in half stars 2..10, and the whole-star level
@@ -207,19 +207,64 @@ LibraryLoad load_library_entry(std::span<const std::uint8_t> bytes, std::string_
 
 // What the history says of one song, for the whole library at once.
 struct SongPlays {
-    int runs = 0;                // runs of the song, repeats left out
-    int last_run_index = -1;     // position in the history of the latest run
-    std::int32_t last_day = 0;   // the local day of the latest run
-    int best_permille = -1;      // the best accuracy in thousandths, -1 for none
+    int runs = 0;              // runs of the song, repeats left out
+    int last_run_index = -1;   // position in the history of the latest run
+    std::int32_t last_day = 0; // the local day of the latest run
+    int best_permille = -1;    // the best accuracy in thousandths, -1 for none
 };
 // One pass over `runs` (oldest first): per song hash, the runs, latest run and best (the best is
 // the highest accuracy of a run with at least kMinGradedForBest graded notes, rounded to
 // thousandths). Runs with hash 0 are left out.
 std::unordered_map<std::uint64_t, SongPlays> summarise_plays(std::span<const RunRecord> runs);
-// Takes runs[i] into `plays`, the summary of the runs before it, so that it is the summary of the
-// runs up to and with it.
-void add_play(std::unordered_map<std::uint64_t, SongPlays>& plays, std::span<const RunRecord> runs,
-              std::size_t i);
+
+// Summarises a profile's runs into SongPlays in bounded slices, and folds each appended run in
+// O(1). After reset() (history loaded or profile switched), step() builds the new summary off to
+// the side and swaps it into plays() once every run has been read, so callers never see partial
+// numbers.
+class PlaySummariser {
+  public:
+    enum class StepResult : std::uint8_t { Idle, Working, Updated, Rebuilt };
+
+    // Starts a fresh summary of the profile's runs; plays() keeps the previous summary until done.
+    void reset();
+    // Advances by at most `max_runs` runs (0 = all remaining). On incremental updates, appends
+    // each affected non-zero song hash to `touched` when non-null.
+    StepResult step(std::span<const RunRecord> runs, std::size_t max_runs = 0,
+                    std::vector<std::uint64_t>* touched = nullptr);
+
+    bool rebuilding() const { return rebuilding_; }
+    bool caught_up(std::size_t run_count) const {
+        return !rebuilding_ && runs_summed_ == run_count;
+    }
+    const std::unordered_map<std::uint64_t, SongPlays>& plays() const { return plays_; }
+
+  private:
+    struct RunKey {
+        std::int64_t start_utc_s = 0;
+        std::uint64_t song_hash = 0;
+        std::int32_t speed_percent = 0;
+        std::int32_t transpose_semitones = 0;
+        std::uint8_t mode = 0;
+        std::uint8_t hands = 0;
+        bool occupied = false;
+    };
+    struct KeySet {
+        std::vector<RunKey> slots;
+        std::size_t count = 0;
+
+        void clear();
+        void reserve(std::size_t expected);
+        bool insert(const RunRecord& r);
+    };
+
+    std::unordered_map<std::uint64_t, SongPlays> plays_;
+    KeySet seen_;
+    std::size_t runs_summed_ = 0;
+    std::unordered_map<std::uint64_t, SongPlays> building_plays_;
+    KeySet building_seen_;
+    std::size_t cursor_ = 0;
+    bool rebuilding_ = false;
+};
 
 // ---- Browsing
 

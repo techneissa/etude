@@ -183,7 +183,7 @@ etude::app::FolderWatcher::Options songs_watch_options(const std::filesystem::pa
 // or deleted), or with --upload-demo a fixed view.
 std::unique_ptr<etude::app::ui::UploadPort>
 make_upload_port(const WindowOptions& opt, const std::filesystem::path& data_dir,
-                 etude::app::OpenSongBox& open_song, etude::app::SongLengthBook& lengths);
+                 etude::app::OpenSongBox& open_song, const etude::app::SongLengthBook& lengths);
 
 // The Add songs page's network folder and USB stick.
 std::unique_ptr<etude::app::SourcesController>
@@ -254,11 +254,8 @@ struct WindowBase {
     etude::OwnDownloads own_downloads;
     // The song that is open, as the upload server's threads may read it; and the server's port.
     etude::app::OpenSongBox open_song_box;
-    // How long the songs play, from what the library parsed, for the phone page's list.
-    etude::app::SongLengthBook song_lengths;
-    bool lengths_stale = true; // the library changed since the book was made
     std::unique_ptr<etude::app::ui::UploadPort> upload_port{
-        make_upload_port(opt, data_dir, open_song_box, song_lengths)};
+        make_upload_port(opt, data_dir, open_song_box, library.lengths())};
     std::chrono::steady_clock::time_point watch_quiet_until{};
     std::unique_ptr<etude::app::SourcesController> sources{make_sources(opt, data_dir)};
     std::unique_ptr<etude::app::ui::AboutPort> about_port{make_about_port(opt, data_dir)};

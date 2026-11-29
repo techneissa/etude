@@ -52,8 +52,9 @@ bool write_file(const fs::path& path, std::string_view bytes) {
     return true;
 }
 
-// The file looks like what its extension says: a song the library can read.
-bool looks_like(std::string_view ext, std::string_view bytes) {
+} // namespace
+
+bool catalogue_file_looks_like(std::string_view ext, std::string_view bytes) {
     if (ext == ".mid" || ext == ".midi") {
         return bytes.substr(0, 4) == "MThd";
     }
@@ -66,8 +67,6 @@ bool looks_like(std::string_view ext, std::string_view bytes) {
     }
     return false;
 }
-
-} // namespace
 
 // ---- The network thread
 
@@ -198,7 +197,7 @@ bool CatalogueService::run_file(std::size_t at) {
                 return true;
             });
         if (r.ok) {
-            if (!looks_like(catalogue_file_extension(entry), r.body)) {
+            if (!catalogue_file_looks_like(catalogue_file_extension(entry), r.body)) {
                 reason = "The file is not a song";
             } else if (!write_file(cached, r.body)) {
                 reason = "The file could not be saved";
@@ -374,7 +373,8 @@ void CatalogueService::net_main() {
             if (options_.keeps_cache) {
                 write_file(index_file(id), write_catalogue_cache(id, fetched, entries));
             }
-            publish(id, std::move(entries), fetched, CatalogueIndexState::Kind::Ready, {});
+            publish(id, std::move(entries), fetched, CatalogueIndexState::Kind::Ready,
+                    std::move(reason));
         } else {
             publish(id, {}, 0, CatalogueIndexState::Kind::Failed, std::move(reason));
         }

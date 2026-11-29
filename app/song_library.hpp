@@ -5,8 +5,9 @@
 // the minimal part. No SDL: std::filesystem only, so the tests use it.
 #pragma once
 
-#include "loop_wake.hpp"
 #include "loaded_song.hpp"
+#include "loop_wake.hpp"
+#include "song_lengths.hpp"
 
 #include "etude/abc.hpp"
 #include "etude/library.hpp"
@@ -73,10 +74,10 @@ enum class AbcRestoreStep : std::uint8_t {
     Cancel,   // another song was opened meanwhile: the saved one is not restored
 };
 struct AbcRestoreState {
-    bool abc = false;              // the saved song is an ABC file
-    bool scripted = false;         // a scripted run restores at once
-    bool cancelled = false;        // another song was opened while waiting
-    bool library_pending = false;  // the library still has songs to parse
+    bool abc = false;             // the saved song is an ABC file
+    bool scripted = false;        // a scripted run restores at once
+    bool cancelled = false;       // another song was opened while waiting
+    bool library_pending = false; // the library still has songs to parse
     AbcStatus status = AbcStatus::NotInLibrary;
 };
 // Waiting is only for a file the library has and the worker has not read, and only while the worker
@@ -100,6 +101,7 @@ struct SongFileLoad {
     LoadedSong song;                   // library_path empty: the caller sets it
     SongEntry entry;                   // title, length, range, difficulty
     std::string error;                 // one line for the status row when !ok
+    bool no_notes = false;             // !ok because the file reads but has no note to play
     std::vector<std::string> warnings; // what the loader had to guess (a score without divisions)
     SongFileFormat format = SongFileFormat::Unknown; // what the bytes are, by content
 };
@@ -211,6 +213,9 @@ class SongLibrary {
     bool abc_chords() const { return abc_chords_.load(); }
     int unreadable() const { return static_cast<int>(state_.failed()); }
     const std::vector<std::filesystem::path>& roots() const { return roots_; }
+    // The parsed single-file songs' durations, kept up to date by the library's background threads
+    // for the phone upload page's list. Safe from any thread.
+    const SongLengthBook& lengths() const { return lengths_; }
     // Asks the worker to read this file next (a song to restore); no effect when it has no job
     // for it. Never waits.
     void prioritize(const std::filesystem::path& file);
@@ -307,32 +312,33 @@ class SongLibrary {
     // Lists the folders (any thread): the files only, before any ABC file is split.
     static std::vector<Found> list_folders(const std::vector<std::filesystem::path>& roots,
                                            const std::vector<std::filesystem::path>& root_keys);
-    // The lookups into a list.
+    // Compact sorted lookups into a list (indices into paths_, file_keys_, tunes_; relative
+    // lookup uses state_.by_relative): no string copies and three contiguous allocations.
     struct Index {
-        std::unordered_map<std::string, std::size_t> by_relative;
-        std::unordered_map<std::string, std::size_t> by_path; // path_at: its first song
-        std::unordered_map<std::string, std::size_t> by_song; // file key + '#' + tune
-        std::unordered_map<std::string, std::size_t> by_file; // file key: its first song
+        std::vector<std::uint32_t> by_path; // sorted by (paths[i].native(), i)
+        std::vector<std::uint32_t> by_song; // sorted by (file_keys[i], tunes[i], i)
+        std::vector<std::uint32_t> by_file; // sorted by (file_keys[i], i)
     };
-    static Index index_list(const LibraryState& state,
-                            const std::vector<std::filesystem::path>& paths,
+    static Index index_list(const std::vector<std::filesystem::path>& paths,
                             const std::vector<std::string>& file_keys,
                             const std::vector<std::string>& tunes);
-    // The folders as a list ready to take in: sorted, indexed, the ABC files that were split into
-    // tunes split again.
+    // The folders as a list ready to take in: sorted, indexed, jobs ready for the worker, the ABC
+    // files that were split into tunes split again.
     struct Listing {
         LibraryState state; // every song Pending
         std::vector<std::filesystem::path> paths;
         std::vector<std::string> tunes;
         std::vector<std::string> file_keys;
         Index index;
-        std::map<std::string, Expanded> expanded; // those of `split` still listed unchanged
-        std::uint64_t split_version = 0;          // expanded_version_ when `split` was taken
+        std::shared_ptr<const std::vector<Job>> jobs; // parallel to state.items
+        std::map<std::string, Expanded> expanded;     // those of `split` still listed unchanged
+        std::uint64_t split_version = 0;              // expanded_version_ when `split` was taken
     };
     // Any thread. `split`: the ABC files that are listed per tune.
     static Listing list_library(const std::vector<std::filesystem::path>& roots,
                                 const std::vector<std::filesystem::path>& root_keys,
                                 const std::map<std::string, Expanded>& split);
+    static void prune_lengths(SongLengthBook& lengths, const Listing& listing);
     // Makes that listing the list, keeping what is known of the songs in it.
     void adopt(Listing&& listing);
     // Takes in a rescan's listing and the results `batch` holds (left empty); `again` lists once
@@ -357,6 +363,10 @@ class SongLibrary {
     bool apply(Result& r);
     bool expand_all(std::vector<Result>& batch);
     void ensure_index() const;
+    std::optional<std::size_t> find_relative(std::string_view relative) const;
+    std::optional<std::size_t> find_path(std::string_view path) const;
+    std::optional<std::size_t> find_song(std::string_view key, std::string_view tune) const;
+    std::optional<std::size_t> find_file(std::string_view key) const;
     // The key of the file listed at exactly this path, or null.
     const std::string* listed_key(const std::filesystem::path& file) const;
     std::optional<AbcKnown> abc_known_by_key(const std::string& key, std::string_view tune) const;
@@ -369,6 +379,9 @@ class SongLibrary {
     std::vector<std::string> tunes_;     // parallel to state_.items: an ABC address, or ""
     std::vector<std::string> file_keys_; // parallel to state_.items: the file, canonical
     LibraryState state_;
+    std::shared_ptr<const std::vector<Job>> all_jobs_; // parallel to state_.items when valid
+    std::vector<Listing> retired_; // previous listings left for a background thread to destroy
+    SongLengthBook lengths_;
     bool has_listing_ = false;
     std::atomic<bool> abc_chords_{false};
     std::uint64_t generation_ = 1; // counts the ABC setting's changes; results of an older one go
