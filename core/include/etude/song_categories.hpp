@@ -60,7 +60,11 @@ constexpr std::uint8_t level_category_bit(int level) {
 }
 
 std::string_view song_style_name(SongStyle style);
-std::string_view song_era_name(SongEra era); // "Unknown" for Unknown
+std::string_view song_era_name(SongEra era);          // "Unknown" for Unknown
+std::string_view song_length_name(SongLength length); // "Short", "Medium", "Long"
+// The style word a catalogue's listing gives a piece (Mutopia: "Romantic", "Jazz"); empty for a
+// catalogue that gives none.
+std::string_view catalogue_style_tag(const CatalogueEntry& entry);
 
 struct SongCategories {
     std::uint16_t styles = 0; // category_bit(SongStyle) for each; none: unknown
@@ -77,6 +81,7 @@ struct CategoryFacts {
     std::string_view title;
     std::string_view composer;
     int composer_born = 0;      // the year, when the source gives it
+    std::string_view born_of;   // the composer it gave it for: it counts while `composer` is that
     std::string_view style_tag; // the catalogue's own style word ("Romantic", "Popular / Dance")
     std::string_view genre;     // the player's genre, else the song's folder
     int level = 0;              // 1 to 5
@@ -128,6 +133,11 @@ struct CategoryFilter {
     friend bool operator==(const CategoryFilter&, const CategoryFilter&) = default;
 };
 bool passes(const SongCategories& song, const CategoryFilter& filter);
+// What a row of filter chips offers: adds the song's value of each category to `offered` when the
+// song passes every other category of `chosen`, so a chip never leads to nothing and a second
+// choice in one category stays offered. Unknown values are never offered.
+void offer_categories(const SongCategories& song, const CategoryFilter& chosen,
+                      CategoryFilter& offered);
 
 // The category the search words at the start of `words` name ("jazz", "easy", "short", "baroque",
 // "two hands"), into `out`; returns how many words it took, 0 when they name none. The words are

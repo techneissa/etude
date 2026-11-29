@@ -15,8 +15,8 @@
 namespace etude {
 
 // In the order they are offered.
-enum class CatalogueId : std::uint8_t { Mutopia, PianoMidi, OpenScoreLieder };
-inline constexpr std::size_t kCatalogueCount = 3;
+enum class CatalogueId : std::uint8_t { Mutopia, PianoMidi, OpenScoreLieder, Dcml };
+inline constexpr std::size_t kCatalogueCount = 4;
 
 struct CatalogueInfo {
     CatalogueId id = CatalogueId::Mutopia;
@@ -106,6 +106,8 @@ struct SongOrigin {
     std::string url;  // the file it was downloaded from
     std::string page; // its page on the site
     std::int64_t downloaded_utc_s = 0;
+    std::string style;     // the catalogue's own style word (catalogue_style_tag); may be empty
+    int composer_born = 0; // the year, when the listing gave it
 
     friend bool operator==(const SongOrigin&, const SongOrigin&) = default;
 };
@@ -150,6 +152,15 @@ std::string_view openscore_lieder_index_url();
 // can be older than the listing's). A text that names no file changes nothing.
 void keep_openscore_lieder_files(std::string_view files, std::vector<CatalogueEntry>& entries);
 std::string_view openscore_lieder_files_url();
+
+// ---- DCMLab's piano corpora: a repository per corpus, each with a table of its scores.
+
+// The corpora that are solo piano (the others it publishes are for strings).
+std::span<const std::string_view> dcml_corpora();
+std::string dcml_index_url(std::string_view corpus);
+// Reads a corpus's metadata.tsv. The licence (CC BY-NC-SA 4.0) and the credit are the corpus's.
+void parse_dcml_corpus(std::string_view tsv, std::string_view corpus,
+                       std::vector<CatalogueEntry>& out);
 
 // ---- The app's cache of an index.
 

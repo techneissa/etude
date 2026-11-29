@@ -475,8 +475,7 @@ void LibraryScreen::draw_browse(Kit& k, UiModel& model, LibraryPort& port, const
     if (clear_filters_) {
         clear_filters_ = false;
         model.app.library.filter = BrowseFilter::All;
-        model.app.library.levels = kAllLevels;
-        model.app.library.hands = BrowseHands::Any;
+        clear_facets(model.app.library);
     }
     ImGui::EndDisabled();
     keyboard_full_ = lay.keyboard_full;
@@ -537,7 +536,10 @@ void LibraryScreen::draw_over(Kit& k, UiModel& model, LibraryPort& port, const B
         draw_menu(k, model, port, area);
         break;
     case Over::Filters:
-        draw_filters(k, model, area);
+        draw_filters(k, model, port.catalogue(), area);
+        break;
+    case Over::GetFilters:
+        draw_get_filters(k, port, area);
         break;
     case Over::AddToGroup:
     case Over::MoveTo:

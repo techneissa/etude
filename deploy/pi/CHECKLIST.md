@@ -103,6 +103,15 @@ fine for reading output. `display-spike` ends with `== Summary ==`, then `RESULT
   Open Settings, Add songs, USB stick, then Import all. Also pull the stick during a copy.
   **Expect:** "NAME · N songs" within two seconds; Import all copies them into the Inbox; a pull stops
   the copy with a toast. Note anything left in the Inbox.
+- [ ] **11. Memory soak (untested):** from the checkout, with the app stopped. Over an hour, drawn off
+  screen, no keyboard needed.
+  ```
+  scripts/soak.sh --bin /opt/etude/current/bin/etude --out ~/soak
+  dmesg | grep -i "killed process"
+  ```
+  **Expect:** every scenario exits 0, nothing killed, `~/soak/summary.tsv` close to the same script on
+  another arm64 Linux machine (`peak_kb`, `growth_kb_per_loop_after_2`). It draws with SDL's software
+  renderer, so these are not the numbers with the Pi's GPU.
 
 ## Optional
 
@@ -207,3 +216,4 @@ fine for reading output. `display-spike` ends with `== Summary ==`, then `RESULT
 - Latency median and worst in camera frames, `[LAT]` numbers (KMSDRM, labwc); whether pacing was even.
 - Error text; `journalctl -u etude.service -b`; `testparm -s` output; any answer without a password;
   how "Why? (take 2).mid" looked on Mac and Windows; anything left in the Inbox after the pulled stick.
+- `~/soak/summary.tsv` and the Pi's RAM size.

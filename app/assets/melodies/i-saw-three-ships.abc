@@ -1,0 +1,20 @@
+% Songs of the World: I Saw Three Ships
+% Melody checked note by note against:
+%   Walter Crane, The Baby's Opera (first published 1877; F. Warne printing), p. 18
+%   (Internet Archive, https://archive.org/details/babysoperabookof00cran),
+%   in its key of F.
+% Melody: public domain (traditional).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:I Saw Three Ships
+C:Traditional
+M:6/8
+L:1/8
+Q:3/8=68
+K:F
+V:1 clef=treble name="Right hand"
+F | F2F F2d | c2B A3 | GAB A3 | GAB A2F |
+F2F F2d | c2B A2c | dcB AGF | G3 F2 |]
+V:2 clef=bass name="Left hand"
+z | F,6 | C,3 F,3 | C,3 F,3 | C,3 F,3 |
+F,6 | C,3 F,3 | B,,3 F,3 | C,3 F,2 |]

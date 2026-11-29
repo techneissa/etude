@@ -35,7 +35,9 @@
 //         text name, 1 byte group kind (GroupKind), text source, zigzag position, zigzag
 //         created_utc_s, 8 bytes song hash, zigzag at_utc_s
 //     'O' song sources: varint count, then per song 8 bytes content hash; nine texts (catalogue,
-//         id, title, composer, licence, licence_url, credit, url, page); zigzag downloaded_utc_s
+//         id, title, composer, licence, licence_url, credit, url, page); zigzag downloaded_utc_s;
+//         then, after the last song, per song again: text style, zigzag composer_born (left off
+//         by an older writer: none)
 //     'V' version overrides: varint count, then per row 8 bytes hash a, 8 bytes hash b, 1 byte add
 //     'N' a pin: zigzag run id (the database's own row id, so it fits the database it was made
 //         for), 1 byte pinned; zigzag profile id (#79; left off by an older writer: the default

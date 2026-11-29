@@ -134,9 +134,10 @@ class CatalogueService {
     // Fetches every index again now, whatever its age (still only while online).
     void refresh();
 
-    // The search text, each frame or as it changes. Allocates nothing once warm (texts up to
-    // `kMaxQueryBytes`; longer ones are cut).
-    void search(std::string_view query);
+    // The search text and the filters, each frame or as they change. Allocates nothing once warm
+    // (texts up to `kMaxQueryBytes`; longer ones are cut). Only a changed text waits for the
+    // typing to stop.
+    void search(std::string_view query, const CategoryFilter& filter = {});
     static constexpr std::size_t kMaxQueryBytes = 256;
 
     // Once a frame: takes what the threads finished (a new snapshot, new hits, files' states).
@@ -150,6 +151,9 @@ class CatalogueService {
     std::uint64_t hits_serial() const { return taken_hits_; }
     // The text the hits are for; differs from the latest search() while one is under way.
     std::string_view hits_query() const { return hits_query_; }
+    // What the filter chips offer for that text: the values among all its matches
+    // (offer_categories), not only the hits kept.
+    const CategoryFilter& offered() const { return offered_; }
     bool searching() const;
     const CatalogueIndexState& index_state(CatalogueId id) const {
         return states_[static_cast<std::size_t>(id)];
@@ -219,6 +223,7 @@ class CatalogueService {
     std::shared_ptr<const CatalogueSnapshot> snapshot_;
     std::vector<CatalogueHit> hits_;
     std::string hits_query_;
+    CategoryFilter offered_;
     std::array<CatalogueIndexState, kCatalogueCount> states_{};
     std::uint64_t taken_hits_ = 0;
     std::uint64_t taken_files_ = 0;
@@ -230,7 +235,8 @@ class CatalogueService {
     std::condition_variable search_wake_;
     std::condition_variable net_wake_;
     bool stop_ = false;
-    std::string query_;            // the latest text
+    std::string query_;     // the latest text
+    CategoryFilter filter_; // and filters
     std::uint64_t query_serial_ = 0;
     std::chrono::steady_clock::time_point query_at_{};
     std::shared_ptr<const CatalogueSnapshot> shared_snapshot_;
@@ -239,6 +245,7 @@ class CatalogueService {
     std::shared_ptr<const CatalogueSnapshot> shared_hits_snapshot_;
     std::shared_ptr<const CatalogueSnapshot> retired_; // the frame's old one, let go by the search thread
     std::string shared_hits_query_;
+    CategoryFilter shared_offered_;
     std::uint64_t hits_serial_ = 0;
     std::int64_t shared_search_ns_ = 0;
     bool searching_ = false;

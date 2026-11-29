@@ -504,7 +504,7 @@ class HistoryStore {
     int write_groups(const Job& job);
     Attempt load_sources(std::string& why);
     int write_sources(const Job& job);
-    bool has_sources() const; // the schema has song_sources (migration 4)
+    bool has_sources() const; // the schema has song_sources with every column (migration 14)
     bool has_groups() const; // the schema has the groups' tables (migration 3)
     bool has_versions() const; // and the version overrides' (migration 6)
     bool has_practice() const; // and the songs' practice choices' (migration 7)

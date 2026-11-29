@@ -52,13 +52,14 @@ namespace etude {
 //
 // Categories. In a song given with its categories (SearchDoc::categories), a query word that names
 // one ("jazz", "easy", "short", "baroque", "two hands": category_words) is a filter, not text: the
-// song must be in that category, or have the word itself in its title. The text of its composer,
-// tags, folder and file name is not matched against such a word (what the categories were read
-// from, a composer's era or a folder's genre, still counts through them), and it never matches with
-// a typo, a beginning or the initials. A title match ranks as any title word does; a match by
-// category alone costs kCategoryCost (inside the TitleWord rank; in closest() too), so the songs
-// that say the word in their title come first. A song given without categories matches these words
-// as text.
+// song must be in that category, or have the word itself in its title, its tags or its folder (a
+// folder the player named "Classical" counts, whatever the composer's era is). Its composer and
+// file name are not matched against such a word (what the categories were read from, a composer's
+// era or a folder's genre, still counts through them), and it never matches with a typo, a
+// beginning or the initials. A title match ranks as any title word does; a match by category alone
+// costs kCategoryCost (inside the TitleWord rank; in closest() too), so the songs that say the word
+// in their title come first. A tag or folder match ranks as other text there does. A song given
+// without categories matches these words as text.
 //
 // Speed. The words of all songs are kept once each (a vocabulary), so a keystroke compares the
 // query with each distinct word once and then reads every song's word list. Nothing is allocated
@@ -181,8 +182,9 @@ class SearchIndex {
     void add_field(std::string_view text, Field field, Song& song, bool title);
     std::size_t read_query(std::string_view query);
     // Whether query word `t` is a filter for `song`, and when it is, how the song meets it: Exact
-    // for the word in its title, Category for its category alone, None for neither.
-    enum class Met : std::uint8_t { Text, None, Title, Category };
+    // for the word in its title, Category for its category, Tags or Folder for the word there
+    // alone, None for none of these.
+    enum class Met : std::uint8_t { Text, None, Title, Category, Tags, Folder };
     Met meet(const Song& song, std::size_t t, std::size_t vocab) const;
     void sort_hits(const SearchTies& ties);
     void compact();

@@ -11,6 +11,7 @@
 namespace etude {
 
 using catalogue_detail::split;
+using catalogue_detail::url_path;
 
 // ---- OpenScore Lieder
 
@@ -49,24 +50,6 @@ std::string lieder_name(std::string_view segment) {
         return s.substr(comma + 2) + " " + s.substr(0, comma);
     }
     return s;
-}
-
-// A path's bytes for a URL: letters, digits and "-._~/," as they are, the rest %XX.
-std::string url_path(std::string_view path) {
-    static constexpr char kHex[] = "0123456789ABCDEF";
-    std::string out;
-    for (const char c : path) {
-        const auto u = static_cast<unsigned char>(c);
-        if ((u >= 'a' && u <= 'z') || (u >= 'A' && u <= 'Z') || (u >= '0' && u <= '9') ||
-            c == '-' || c == '.' || c == '_' || c == '~' || c == '/' || c == ',') {
-            out += c;
-        } else {
-            out += '%';
-            out += kHex[u >> 4];
-            out += kHex[u & 15];
-        }
-    }
-    return out;
 }
 
 std::string yaml_value(std::string_view v) {
@@ -188,10 +171,7 @@ void parse_openscore_lieder(std::string_view text, std::vector<CatalogueEntry>& 
         if (colon == std::string_view::npos) {
             continue;
         }
-        std::string_view field = line.substr(0, colon);
-        while (!field.empty() && field.front() == ' ') {
-            field.remove_prefix(1);
-        }
+        const std::string_view field = catalogue_detail::trimmed(line.substr(0, colon));
         if (field == "path") {
             path = yaml_value(line.substr(colon + 2));
         } else if (field == "name") {

@@ -92,6 +92,16 @@ const char* screen_text(const char* text) {
     return out.data() == whole.data() ? text : out.data();
 }
 
+float wrapped_height(const Kit& k, float wrap, float size, const char* text) {
+    return k.regular->CalcTextSizeA(size, 1.0e6f, wrap, screen_text(text)).y;
+}
+
+float wrapped_text(const Kit& k, ImDrawList* dl, ImVec2 at, float wrap, float size, ImVec4 ink,
+                   const char* text) {
+    dl->AddText(k.regular, size, at, u32(ink), screen_text(text), nullptr, wrap);
+    return wrapped_height(k, wrap, size, text);
+}
+
 ImVec2 text_size(ImFont* font, float size, const char* text) {
     if (!(size > 0.0f)) {
         return {0.0f, 0.0f}; // ImGui asserts on a size of 0 or NaN

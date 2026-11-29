@@ -43,10 +43,12 @@
 #include "etude/scroll_drag.hpp"
 #include "etude/sections.hpp"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <optional>
+#include <span>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -104,6 +106,14 @@ struct SectionChipsKey {
     bool operator==(const SectionChipsKey&) const = default;
 };
 
+// A row of the Filters popover's chips and what was tapped in it (library_screen_menus.cpp).
+struct FacetRow;
+struct FacetTap {
+    int row = -1; // into the rows, -1 none
+    int value = 0;
+    bool clear = false;
+};
+
 class LibraryScreen {
   public:
     // A name or the search is being typed into.
@@ -153,6 +163,7 @@ class LibraryScreen {
         Get,        // a catalogue song's details: its preview, its licence and Download
         Credits,    // the catalogues, their licences and credits, and the online switch
         MelodyStep, // "Add to Melodies": the step picker over a song's details
+        GetFilters, // the Filters popover over the Get songs matches
     };
 
     // The songs' side of the screen: the search row, the chips, the results and the keyboard.
@@ -205,7 +216,12 @@ class LibraryScreen {
     void draw_keyboard(Kit& k, const Box& box);
     void draw_over(Kit& k, UiModel& model, LibraryPort& port, const Box& area);
     void draw_menu(Kit& k, UiModel& model, LibraryPort& port, const Box& area);
-    void draw_filters(Kit& k, UiModel& model, const Box& area);
+    void draw_filters(Kit& k, UiModel& model, LibraryCatalogue& cat, const Box& area);
+    void draw_get_filters(Kit& k, LibraryPort& port, const Box& area);
+    // The Filters popover (library_screen_menus.cpp): its rows of chips, then the quick filters
+    // the chips row had no room for (`quick`, null for none) and a way to clear. What was tapped.
+    FacetTap filter_popover(Kit& k, const Box& area, std::span<const FacetRow> rows,
+                            BrowseOrder* quick, bool any);
     void draw_list_popover(Kit& k, LibraryPort& port, const Box& area);
     void draw_confirm(Kit& k, LibraryPort& port, const Box& area);
     void draw_details(Kit& k, UiModel& model, LibraryPort& port, const Box& area);
@@ -373,10 +389,14 @@ class LibraryScreen {
     ScrollDrag side_drag_;
     int side_touch_ = -1; // the shelf being dragged (kPlacesRow: the places row), -1 none
     static constexpr int kPlacesRow = 1 << 20;
-    bool side_seen_ = false; // the dragged row was drawn this frame
-    bool scroll_top_ = false; // the scope changed: the results start at the top
-    std::uint8_t folded_ = 0; // quick filters the chips row had no room for (bit per filter)
-    float grid_top_ = 0.0f;   // where the rows start in the results' scroll, last frame
+    // The Filters popover's rows count down from here: below 0, so the results (drawn before the
+    // popover) do not drop their drag.
+    static constexpr int kFilterRow = -2;
+    std::array<float, 5> filter_x_{}; // how far each is scrolled
+    bool side_seen_ = false;          // the dragged row was drawn this frame
+    bool scroll_top_ = false;         // the scope changed: the results start at the top
+    std::uint8_t folded_ = 0;  // quick filters the chips row had no room for (bit per filter)
+    float grid_top_ = 0.0f;    // where the rows start in the results' scroll, last frame
     float alpha_jump_ = -1.0f; // the A to Z index asked to scroll here
 
     // The A to Z index.

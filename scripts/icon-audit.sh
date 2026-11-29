@@ -484,6 +484,7 @@ SCENARIOS=(
     "get-results|strip|false|--panel library --library-query prelude --catalogue-sites scripts/test-data/catalogue|get_songs_online = true"
     "get-card|strip|false|--panel library --library-query elise --catalogue-sites scripts/test-data/catalogue --audit-tap ##get-card-0|get_songs_online = true"
     "get-versions|strip|false|--panel library --library-query mutopia --catalogue-sites scripts/test-data/catalogue --audit-tap ##get-ver-0-2|get_songs_online = true"
+    "get-filters|strip|false|--panel library --library-query prelude --catalogue-sites scripts/test-data/catalogue --audit-tap ##get-filters|get_songs_online = true"
     "get-credits|strip|false|--panel library --catalogue-sites scripts/test-data/catalogue --audit-tap ##library-get|get_songs_online = true"
     # The long pages scrolled to the end, so the rows below the fold are drawn and checked too.
     "scrolled-notes|strip|false|--panel notes --audit-wheel -60"

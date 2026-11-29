@@ -267,7 +267,8 @@ struct AppSettings {
     // How the song library is shown (library_browse.hpp): its sort and direction, grouping and quick
     // filter, so it opens the way the player left it. The player's state, not drawn on a page.
     // `library_levels` keeps the level filter as bits: 1 for level 1, 2 for 2, 4 for 3, 8 for 4,
-    // 16 for 5, added up; 0 shows every level.
+    // 16 for 5, added up; 0 shows every level. `library_styles`, `library_eras` and
+    // `library_lengths` keep theirs as category_bit()s added up (song_categories.hpp).
     BrowseOrder library;
     BrowseView library_view = BrowseView::Grid; // Grid, List or Shelves
     // Where the library's results were scrolled to when it was left (design points down from the

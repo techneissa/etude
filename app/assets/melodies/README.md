@@ -43,3 +43,19 @@ original (`EASY`): the same right hand and one left-hand note a bar, each a note
 bar; `melody_book_test.cpp` holds both.
 
 The "From your library" row and "Add to Melodies" are the other two ways in; they need no file here.
+
+## A song of the world
+
+The library's "Songs of the World" are the manifest's `song` lines: an ABC file here and one line, in
+no path. No code changes.
+
+1. Pick a melody that can be checked against a dated public-domain print, and compare every bar with
+   it. A modern anthem or an official arrangement that is still protected stays out.
+2. Write the file: `T:` the title in its own language, `C:` the composer, one voice `clef=treble
+   name="Right hand"` with the melody and one `clef=bass name="Left hand"` with a simple bass or chords
+   of our own (CC0), below the melody. Name the print in `%` comments above `X:`.
+3. Add `song | NAME.abc | country | english | source | licence` to `manifest.txt`. The licence names
+   both parts: `CC0-1.0; melody public domain (why)`, and the file's `%` comments say the same.
+4. Open it from the library and play it. A song's history is kept by the file's contents, so a change
+   to a shipped file starts that song's history again. A file a later version renames or drops moves
+   into "Removed songs" on the player's machine.

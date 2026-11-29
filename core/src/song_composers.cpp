@@ -132,6 +132,7 @@ constexpr Composer kComposers[] = {
     {"martini", "giovanni battista", 1706, false},
     {"massenet", "jules", 1842, true},
     {"mayer", "emilie", 1812, false},
+    {"medtner", "nikolai nicolas", 1880, true},
     {"mendelssohn", "felix", 1809, true},
     {"mendelssohn", "fanny", 1805, false},
     {"mendelssohn bartholdy", "felix", 1809, true},

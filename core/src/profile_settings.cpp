@@ -32,6 +32,7 @@ constexpr auto kProfileAppKeys = std::to_array<std::string_view>({
     "accompaniment_volume", "recent_colors",         "library_sort",
     "library_sort_reversed", "library_group",        "library_filter",
     "library_levels",       "library_hands",         "library_view",
+    "library_styles",       "library_eras",          "library_lengths",
     "library_scroll",       "group_versions",         "learn_picker",
     "learn_root",           "learn_scale",            "learn_hands",
     "learn_chord_root",     "learn_chord",            "learn_inversion",

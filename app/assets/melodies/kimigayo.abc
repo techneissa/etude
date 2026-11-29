@@ -1,0 +1,23 @@
+% Songs of the World: Kimigayo
+% Melody checked note by note against:
+%   a redrawing of the Japanese Department of Education's notice no. 3 of 1893 (Wikimedia Commons,
+%   File:Kimigayo (Official information of the Department of Education No. 3 of 1893).png), and the
+%   first B flat clarinet of Franz Eckert's print of 1888 (File:Kimigayo-Anthem-Japan-Sheet-Music-1888.png),
+%   which writes bars 3 to 11 an octave higher.
+% Melody: public domain (Hayashi, d. 1896, and Oku, d. 1933).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:Kimigayo
+C:Yoshiisa Oku and Hiromori Hayashi
+M:4/4
+L:1/8
+Q:1/4=70
+K:C
+V:1 clef=treble name="Right hand"
+D2C2D2E2 | G2E2 D4 | E2G2A2 GA | d2B2A2G2 |
+E2G2 A4 | d2c2 d4 | E2G2A2G2 | E3 G D4 |
+A2c2 d4 | c2d2A2G2 | A2 GE D4 |]
+V:2 clef=bass name="Left hand"
+D,8 | D,8 | C,8 | G,,8 |
+C,4 A,,4 | D,8 | C,8 | D,8 |
+A,,4 D,4 | C,4 G,,4 | D,8 |]

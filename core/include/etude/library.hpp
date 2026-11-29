@@ -148,6 +148,9 @@ struct SongEntry {
     std::int32_t last_run_day = 0;
 
     bool hands_known() const { return unknown_notes == 0; }
+    // The hands with notes to play, as hands_present counts them: a note with no hand is both's.
+    bool plays_left() const { return left_notes > 0 || unknown_notes > 0; }
+    bool plays_right() const { return right_notes > 0 || unknown_notes > 0; }
     bool played() const { return run_count > 0; }
 };
 

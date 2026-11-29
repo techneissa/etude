@@ -34,7 +34,7 @@ namespace {
 
 constexpr std::string_view kSelectSources =
     "SELECT content_hash, catalogue, catalogue_id, title, composer, licence, licence_url, credit, "
-    "source_url, page_url, downloaded_utc_s FROM song_sources";
+    "source_url, page_url, downloaded_utc_s, style, composer_born FROM song_sources";
 constexpr std::string_view kSelectOverrides =
     "SELECT hash_a, hash_b FROM version_overrides WHERE profile_id = ?1";
 constexpr std::string_view kSelectPractice =
@@ -294,7 +294,7 @@ int HistoryStore::write_versions(const Job& job) {
 }
 
 bool HistoryStore::has_sources() const {
-    constexpr std::int64_t kSourcesVersion = 4;
+    constexpr std::int64_t kSourcesVersion = 14; // the version with every column read and written
     return !migrations_.empty() && migrations_.back().version >= kSourcesVersion;
 }
 
@@ -319,6 +319,8 @@ HistoryStore::Attempt HistoryStore::load_sources(std::string& why) {
         s.url = select.column_text(8);
         s.page = select.column_text(9);
         s.downloaded_utc_s = select.column_int(10);
+        s.style = select.column_text(11);
+        s.composer_born = static_cast<int>(select.column_int(12));
         thread_sources_.emplace_back(hash_from_column(select.column_int(0)), std::move(s));
     }
     if (rc != SQLITE_DONE) {
@@ -350,6 +352,8 @@ int HistoryStore::write_sources(const Job& job) {
         upsert_source_.bind(9, s.url);
         upsert_source_.bind(10, s.page);
         upsert_source_.bind(11, s.downloaded_utc_s);
+        upsert_source_.bind(12, s.style);
+        upsert_source_.bind(13, std::int64_t{s.composer_born});
         rc = upsert_source_.step();
         upsert_source_.reset();
         if (rc != SQLITE_DONE) {

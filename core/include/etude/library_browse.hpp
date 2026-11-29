@@ -49,12 +49,25 @@ struct BrowseOrder {
     BrowseFilter filter = BrowseFilter::All;
     int levels = kAllLevels; // the levels shown; a song not read yet passes only "all"
     BrowseHands hands = BrowseHands::Any;
+    // The styles, eras and lengths shown, category_bit() of each; none set keeps every song.
+    int styles = 0;
+    int eras = 0;
+    int lengths = 0;
 
     friend bool operator==(const BrowseOrder&, const BrowseOrder&) = default;
 };
+inline constexpr int kStyleBits = (1 << kSongStyleCount) - 1;
+// Every era's and length's bit but Unknown's, bit 0.
+inline constexpr int kEraBits = (1 << kSongEraCount) - 2;
+inline constexpr int kLengthBits = 0xE;
 
-// The level and hands filters that are on (0, 1 or 2), for the Filters chip's count.
+// The order's filters that are categories (styles, eras, levels, lengths); the hands are the
+// library's own (BrowseHands).
+CategoryFilter category_filter(const BrowseOrder& order);
+// How many of the five filters (style, era, level, length, hands) are on, for the Filters chip.
 int facet_count(const BrowseOrder& order);
+// Every filter off.
+void clear_facets(BrowseOrder& order);
 
 // A tap on a sort: the sort that is on already turns round, another starts in its natural
 // direction.
@@ -84,8 +97,9 @@ struct BrowseSong {
     double duration_s = 0.0;               // 0 while not known
     std::int64_t added_s = 0;              // when the library first listed it (UTC); 0 not known
     bool favourite = false;
-    bool left = false;  // it has notes for the left hand
-    bool right = false; // and for the right
+    bool left = false;         // it has notes for the left hand
+    bool right = false;        // and for the right
+    SongCategories categories; // categories_of; its level and hands are read from the above
 };
 
 enum class Progress : std::uint8_t { NotStarted, InProgress, Mastered };
@@ -95,8 +109,18 @@ Progress progress_of(const BrowseSong& song);
 // Whether `song` is in `filter`: All, the favourites, those played in the last kRecentDays days up
 // to `today` (a local day), or those in progress.
 bool passes_filter(const BrowseSong& song, BrowseFilter filter, std::int32_t today);
-// Whether `song` passes the order's level and hands filters.
+// Whether `song` passes the order's style, era, level, length and hands filters. An unknown value
+// passes only a filter that is off.
 bool passes_facets(const BrowseSong& song, const BrowseOrder& order);
+// What the filter rows offer, as offer_categories counts it: the values of the songs that pass
+// every other row.
+struct FacetValues {
+    CategoryFilter categories; // styles, eras, levels and lengths
+    std::uint8_t hands = 0;    // 1 << BrowseHands for Both, RightOnly and LeftOnly
+};
+// `chosen` is category_filter(order) and `hands` order.hands, read once for all the songs.
+void offer_facets(const BrowseSong& song, const CategoryFilter& chosen, BrowseHands hands,
+                  FacetValues& offered);
 
 // A run of songs under one header. `key` is what they share for the grouping: the composer's or
 // the genre's rank (kNoRank last: "Unknown composer", "Other"), the level (1 to 5, then 0 for the

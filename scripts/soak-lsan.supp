@@ -1,0 +1,5 @@
+# Leaks of other libraries that LeakSanitizer finds in scripts/soak.sh, each with its issue.
+# Nothing of the app's own goes here.
+
+# 696: one 2.7 KB block when SDL's offscreen driver starts EGL (GL renderers, headless only)
+leak:SDL_EGL_InitializeOffscreen

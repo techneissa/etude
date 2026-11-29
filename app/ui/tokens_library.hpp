@@ -62,7 +62,6 @@ inline constexpr float kSideWheel = 48.0f;
 inline constexpr float kPick = 10.5f; // the radius of a picked song's check
 // Popovers that hold more than a list.
 inline constexpr float kFiltersW = 320.0f;
-inline constexpr float kLevelChipW = 52.0f;
 inline constexpr float kConfirmW = 420.0f;
 // The opening bars in the details.
 inline constexpr float kPreviewH = 132.0f;

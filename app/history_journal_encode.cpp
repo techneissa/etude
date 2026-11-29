@@ -107,6 +107,11 @@ std::string origins_payload(const JournalOrigins& entry) {
         }
         put_zigzag(out, s.downloaded_utc_s);
     }
+    // After every song, so a build that does not know them reads the songs as before.
+    for (const auto& [hash, s] : entry.items) {
+        put_text(out, s.style);
+        put_zigzag(out, s.composer_born);
+    }
     return out;
 }
 

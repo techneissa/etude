@@ -165,9 +165,34 @@ void draw_best_runs(const Kit& k, ImDrawList* dl, const std::vector<BestEntry>& 
     }
 }
 
-// The song's title lines (`lines`), then its composer and genre and, for a downloaded song, where it
-// is from; the text runs from `tx` to `right`, the origin line is `origin_h` tall. `cy` moves past all.
-void draw_details_head(Kit& k, ImDrawList* dl, const CatalogueSong& s, const SongOrigin* origin,
+// "From Mutopia · CC BY 4.0 · the credit" for a downloaded song, "A paper hat · CC0-1.0" for a
+// bundled one; empty for any other.
+FitText origin_line(const SongOrigin* origin) {
+    FitText from;
+    if (origin == nullptr) {
+        return from;
+    }
+    CatalogueId id{};
+    if (catalogue_from_key(origin->catalogue, id)) {
+        from.assign("From ");
+        from.append(catalogue_info(id).name);
+        from.append(" \xC2\xB7 ");
+    } else if (origin->catalogue.empty() && !origin->title.empty()) {
+        from.assign(origin->title); // a bundled song: its name in English
+        from.append(" \xC2\xB7 ");
+    }
+    from.append(origin->licence);
+    if (!origin->credit.empty()) {
+        from.append(" \xC2\xB7 ");
+        from.append(origin->credit);
+    }
+    return from;
+}
+
+// The song's title lines (`lines`), then its composer and genre and, for a downloaded song, where
+// it is from (`from`, wrapped, `origin_h` tall); the text runs from `tx` to `right`. `cy` moves
+// past all.
+void draw_details_head(Kit& k, ImDrawList* dl, const CatalogueSong& s, const FitText& from,
                        const TitleLines& lines, float title_size, float tx, float right,
                        float origin_h, float& cy) {
     for (int i = 0; i < lines.count; ++i) {
@@ -184,23 +209,9 @@ void draw_details_head(Kit& k, ImDrawList* dl, const CatalogueSong& s, const Son
         const FitText cut = fit(k.regular, size, sub.view(), right - tx);
         text_at(k, dl, k.regular, size, {tx, cy}, col::kText2, cut.c_str());
         cy += size * 1.4f;
-        if (origin != nullptr) {
-            CatalogueId id{};
-            FitText from;
-            if (catalogue_from_key(origin->catalogue, id)) {
-                from.assign("From ");
-                from.append(catalogue_info(id).name);
-                from.append(" \xC2\xB7 ");
-            }
-            from.append(origin->licence);
-            if (!origin->credit.empty()) {
-                from.append(" \xC2\xB7 ");
-                from.append(origin->credit);
-            }
+        if (!from.empty()) {
             const float cs = k.s(tok::kCaption);
-            const FitText from_cut = fit(k.regular, cs, from.view(), right - tx);
-            label_at(k, dl, k.regular, cs, {tx, cy, right, cy + origin_h}, LabelAlign::Left,
-                     col::kText3, from_cut.c_str());
+            wrapped_text(k, dl, {tx, cy + cs * 0.2f}, right - tx, cs, col::kText3, from.c_str());
             cy += origin_h;
         }
         cy += k.s(tok::kS2);
@@ -267,8 +278,11 @@ void LibraryScreen::draw_details(Kit& k, UiModel& model, LibraryPort& port, cons
     const float practice_h = label * 1.4f + k.s(tok::kS3);
     const float score_h = k.s(tok::kFace) + k.s(tok::kS4);
     // A song downloaded from a catalogue: where from, its licence and the credit it asks for.
-    const SongOrigin* origin = port.origin(over_song_);
-    const float origin_h = origin != nullptr ? k.s(tok::kCaption) * 1.4f : 0.0f;
+    const FitText from = origin_line(port.origin(over_song_));
+    const float origin_h = from.empty()
+                               ? 0.0f
+                               : wrapped_height(k, left_w, k.s(tok::kCaption), from.c_str()) +
+                                     k.s(tok::kCaption) * 0.4f;
     // The versions of the piece, as chips on as many rows as they need.
     const bool versioned = !port.catalogue().versions_of(over_song_).empty();
     const auto vchips =
@@ -432,7 +446,7 @@ void LibraryScreen::draw_details(Kit& k, UiModel& model, LibraryPort& port, cons
         }
     }
     // The title (two lines at most), the composer and the genre.
-    draw_details_head(k, dl, s, origin, lines, title_size, tx, right, origin_h, cy);
+    draw_details_head(k, dl, s, from, lines, title_size, tx, right, origin_h, cy);
     // The versions: a tap on one shows that version here (and the card of the piece opens it).
     if (versioned && !chips_hidden) {
         const float rows_h = versions_h - gap;

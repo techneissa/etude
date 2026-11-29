@@ -279,6 +279,39 @@ TEST_CASE("catalogue: the style and era of listed songs") {
     }
 }
 
+TEST_CASE("catalogue: a DCMLab corpus table lists its scores") {
+    // Rows from schumann_kinderszenen and chopin_mazurkas metadata.tsv, the columns cut to those
+    // read and a few beside them. https://github.com/DCMLab/dcml_corpora, CC BY-NC-SA 4.0.
+    std::vector<CatalogueEntry> entries;
+    parse_dcml_corpus(
+        "piece\tcomposer\tworkTitle\tmovementNumber\tmovementTitle\tworkNumber\ttitle_text\n"
+        "n01\tRobert Schumann\tKinderszenen\t1\tVon fremden Ländern und Menschen\tOp.15\t"
+        "\"Von fremden Ländern und Menschen\n(Of Foreign Lands\tand \"\"Peoples\"\")\"\n"
+        "BI105-2op30-2\tFrédéric Chopin\tMazurkas\t2\t\tOp. 30\t\"Mazurkas, Op. 30\"\r\n"
+        "BI134\tFrédéric Chopin\tMazurka\t\t\tBI134\t\n",
+        "schumann_kinderszenen", entries);
+    REQUIRE(entries.size() == 3);
+    CHECK(entries[0].title == "Kinderszenen: 1. Von fremden Ländern und Menschen");
+    CHECK(entries[0].detail == "Op.15");
+    CHECK(entries[0].url ==
+          "https://raw.githubusercontent.com/DCMLab/schumann_kinderszenen/main/MS3/n01.mscx");
+    CHECK(entries[0].licence == "CC BY-NC-SA 4.0");
+    CHECK_FALSE(entries[0].credit.empty());
+    CHECK(entries[1].title == "Mazurkas, Op. 30 No. 2");
+    CHECK(entries[2].title == "Mazurka, BI134");
+    // One corpus's table that does not come leaves the others' songs, and says so.
+    TempDir temp;
+    write_file(temp.path /
+                   "raw.githubusercontent.com/DCMLab/schumann_kinderszenen/main/metadata.tsv",
+               "piece\tcomposer\tworkTitle\tmovementNumber\tmovementTitle\tworkNumber\n"
+               "n01\tRobert Schumann\tKinderszenen\t1\tVon fremden Ländern und Menschen\tOp.15\n");
+    FolderFetcher sites(temp.path.string());
+    std::string reason;
+    CHECK(fetch_catalogue_index(sites, CatalogueId::Dcml, entries, reason, {}));
+    CHECK(entries.size() == 1);
+    CHECK_FALSE(reason.empty());
+}
+
 TEST_CASE("catalogue service: a download lands in the catalogue's folder and never replaces a file") {
     TempDir temp;
     const fs::path root = temp.path;
@@ -341,6 +374,9 @@ TEST_CASE("melody manifest: a file with no licence line is refused") {
     CHECK(parse_melody_manifest("file | a.mid | Piece A | Someone | 1 | Own transcription | CC0-1.0\n" + tail).ok());
     CHECK_FALSE(parse_melody_manifest("file | a.mid | Piece A | Someone | 1 | Own transcription |\n" + tail).ok());
     CHECK_FALSE(parse_melody_manifest("file | a.mid | Piece A | Someone | 1 |\n" + tail).ok());
+    CHECK(parse_melody_manifest("song | b.abc | Japan | An anthem | A print of 1893 | CC0-1.0\n")
+              .ok());
+    CHECK_FALSE(parse_melody_manifest("song | b.abc | Japan | An anthem | A print of 1893\n").ok());
 }
 
 TEST_CASE("launcher: a copy the player made is never touched") {

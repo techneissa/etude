@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The list of the Learn screen's bundled melodies (app/assets/melodies/manifest.txt): the files
-// with where each came from and what lets us bundle it, and the tutorial paths through them. Pure
-// text in, values out: the app reads the files themselves.
+// The list of the bundled songs (app/assets/melodies/manifest.txt): the Learn screen's melodies and
+// the tutorial paths through them, and the library's "Songs of the World", each file with where it
+// came from and what lets us bundle it. Pure text in, values out: the app reads the files
+// themselves.
 //
 // One record a line, fields apart by " | " (blank lines and lines starting with # are skipped):
 //   file | NAME.mid | title | composer | step | source | licence
 //   path | id | title | icon
 //   goal | path id | NAME.mid | goal
 //   version | NAME.mid | tag
-//       an optional small tag the tile wears beside its title ("Easy", "Original"): which version of
-//       a piece the file is, for a piece the manifest lists more than once
+//       an optional small tag the tile wears beside its title ("Easy", "Original"): which version
+//       of a piece the file is, for a piece the manifest lists more than once
+//   song | NAME.abc | country | english | source | licence
+//       a song the library lists, in no path: its country tag and its name in English
 // A path's pieces are its `goal` lines in order, and each file is in exactly one path.
 // `parse_melody_manifest` says what is wrong in `errors`, never throws.
 #pragma once
@@ -54,9 +57,18 @@ struct MelodyPathEntry {
     std::vector<std::string> goals;  // one line for each of them
 };
 
+struct MelodySongEntry {
+    std::string file;    // the file's name, an .abc
+    std::string country; // shown where a song's genre shows
+    std::string english; // the title in English, or what the song is
+    std::string source;  // where the notes come from
+    std::string licence; // what lets us bundle the file
+};
+
 struct MelodyManifest {
     std::vector<MelodyFileEntry> files;
     std::vector<MelodyPathEntry> paths;
+    std::vector<MelodySongEntry> songs;
     std::vector<std::string> errors; // one sentence each, with the line number
 
     bool ok() const { return errors.empty(); }

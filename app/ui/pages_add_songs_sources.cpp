@@ -57,14 +57,6 @@ void head_title(Kit& k, ImDrawList* dl, ImVec2 origin, const SubviewGeometry& g,
              fit(k.bold, k.s(tok::kTitle), text, slot.w()).c_str());
 }
 
-// `text` wrapped at `wrap` wide from `at`; returns the height it took.
-float wrapped_text(Kit& k, ImDrawList* dl, ImVec2 at, float wrap, float size, ImVec4 ink,
-                   const char* text) {
-    const char* shown = screen_text(text);
-    dl->AddText(k.regular, size, at, u32(ink), shown, nullptr, wrap);
-    return k.regular->CalcTextSizeA(size, 1.0e6f, wrap, shown).y;
-}
-
 // A small label over a bigger value, for an address.
 float labelled_line(Kit& k, ImDrawList* dl, ImVec2 at, float w, const char* label,
                     const std::string& value) {

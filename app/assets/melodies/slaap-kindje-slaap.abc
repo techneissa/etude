@@ -1,0 +1,23 @@
+% Songs of the World: Slaap, kindje, slaap
+% Melody checked note by note against:
+%   J. van Vloten and M.A. Brandts Buys, Nederlandsche baker- en kinderrijmen, 4th ed.,
+%   Leiden 1894 (DBNL facsimile, https://www.dbnl.org/tekst/vlot002nede11_01/)
+%   and the 3rd edition of 1874 (Wikimedia Commons, File:Vloten-bakerenkinderrijmen-3edruk1874-slaap.jpg),
+%   first verse, in its key of C.
+% Melody: public domain (traditional).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:Slaap, kindje, slaap
+C:Traditional
+M:6/8
+L:1/8
+Q:3/8=50
+K:C
+V:1 clef=treble name="Right hand"
+E3 DE D | C3 z EF | G2G F2F | E3 z EF |
+G2G c2B | c3 G EF | G2G c2B | c3 G2 z |
+E3 DE D | C3 z3 |]
+V:2 clef=bass name="Left hand"
+C,6 | C,6 | C,3 G,,3 | C,6 |
+C,3 G,,3 | C,6 | C,3 G,,3 | C,6 |
+C,3 G,,3 | C,6 |]

@@ -41,6 +41,12 @@ bool has_empty(const std::vector<std::string_view>& fields) {
                        [](std::string_view f) { return f.empty(); });
 }
 
+// A bare file name with `extension` (".mid") and something before it.
+bool is_file_name(std::string_view name, std::string_view extension) {
+    return name.size() > extension.size() && name.ends_with(extension) &&
+           name.find('/') == std::string_view::npos;
+}
+
 struct Reader {
     MelodyManifest out;
     std::unordered_map<std::string, std::size_t> file_at;
@@ -68,8 +74,7 @@ struct Reader {
         if (e.step < kMelodyFirstStep || e.step > kMelodyLastStep) {
             fail(e.file + ": the step is " + step + ", not 1 to 5");
         }
-        if (e.file.size() < 5 || e.file.compare(e.file.size() - 4, 4, ".mid") != 0 ||
-            e.file.find('/') != std::string::npos) {
+        if (!is_file_name(e.file, ".mid")) {
             fail(e.file + ": a file is a name ending in .mid");
         }
         if (file_at.count(e.file) != 0) {
@@ -79,6 +84,26 @@ struct Reader {
         file_at[e.file] = out.files.size();
         out.files.push_back(std::move(e));
         in_path.push_back(-1);
+    }
+
+    void read_song(const std::vector<std::string_view>& f) {
+        if (f.size() != 6 || has_empty(f)) {
+            fail("a song line has six fields, none empty (song, name, country, english, source, "
+                 "licence)");
+            return;
+        }
+        MelodySongEntry e{std::string(f[1]), std::string(f[2]), std::string(f[3]),
+                          std::string(f[4]), std::string(f[5])};
+        if (!is_file_name(e.file, ".abc")) {
+            fail(e.file + ": a song is a name ending in .abc");
+        }
+        for (const MelodySongEntry& other : out.songs) {
+            if (other.file == e.file) {
+                fail(e.file + " is listed twice");
+                return;
+            }
+        }
+        out.songs.push_back(std::move(e));
     }
 
     void read_version(const std::vector<std::string_view>& f) {
@@ -200,6 +225,8 @@ MelodyManifest parse_melody_manifest(std::string_view text) {
             r.read_goal(fields);
         } else if (fields[0] == "version") {
             r.read_version(fields);
+        } else if (fields[0] == "song") {
+            r.read_song(fields);
         } else {
             r.fail("unknown record \"" + std::string(fields[0]) + "\"");
         }

@@ -12,6 +12,7 @@
 // (`update_view`), and a keystroke allocates nothing.
 #pragma once
 
+#include "bundled_songs.hpp"
 #include "library_view_worker.hpp"
 #include "version_grouper.hpp"
 
@@ -22,6 +23,7 @@
 #include "etude/library_search.hpp"
 #include "etude/library_state.hpp"
 #include "etude/run_record.hpp"
+#include "etude/song_catalogue.hpp"
 #include "etude/song_prefs.hpp"
 
 #include <cstddef>
@@ -45,13 +47,14 @@ struct CatalogueSong {
     std::string file_composer; // the composer the file names
     std::string title;         // shown: the player's name, else file_title
     std::string composer;      // shown: the player's, else the file's; may be empty
-    std::string genre;         // shown: the player's, else its first folder; empty is "Other"
+    std::string genre;         // shown: the player's, else a bundled song's country, else its
+                               // first folder; empty is "Other"
     std::string folder;        // the folders it is in, '/' separated
     std::string file_name;     // its own name, without the folders
     double duration_s = 0.0;   // 0 until read
     int difficulty = 0;        // 1 to 5; 0 until read
     int half_stars = 0;        // the song's rating in half stars, 2 to 10 (rate_song); 0 until read
-    bool left = false;         // has notes for the left hand (after the hand split)
+    bool left = false; // has notes for the left hand (after the hand split; SongEntry::plays_left)
     bool right = false;
     int left_keys = 0; // the keys each hand covers (the Melodies row's step sort), 0 until read
     int right_keys = 0;
@@ -68,17 +71,28 @@ struct CatalogueSong {
     bool renamed = false;      // the player gave it a name of their own
     bool grouped = false;      // in at least one of the player's groups
     bool inbox = false;        // a new import (is_new_import)
+    bool bundled = false;      // it came with the app: never a new import
+    // Style, era, level, length and hands, for the filters and the search's category words.
+    SongCategories categories;
 };
 
 class LibraryCatalogue {
   public:
     using Prefs = std::unordered_map<std::uint64_t, SongPrefs>;
+    // Where downloaded songs came from, by content hash.
+    using Origins = std::unordered_map<std::uint64_t, SongOrigin>;
 
     // What changed since the last sync (each a flag; cheap). history_changed(): the history's runs
     // are other ones (loaded, another profile's); runs only added at the end need no call.
     void library_changed() { library_dirty_ = true; }
     void history_changed() { history_dirty_ = true; }
     void prefs_changed() { prefs_dirty_ = true; }
+    // The songs that come with the app; set once, before the first sync.
+    void set_bundled(BundledSongs songs) { bundled_ = std::move(songs); }
+    const BundledSong* bundled(std::uint64_t hash) const {
+        const auto it = bundled_.find(hash);
+        return it == bundled_.end() ? nullptr : &it->second;
+    }
     // Only the songs with this content hash have new settings: the player's own edit, which shows
     // at once even while songs keep arriving.
     void prefs_changed(std::uint64_t hash);
@@ -87,10 +101,11 @@ class LibraryCatalogue {
     void dates_stored(std::span<const std::uint64_t> hashes);
 
     // Brings the songs in line with the library's list (`library`, whose items it shadows one for
-    // one), the history's runs and the player's settings, spending at most `budget_ns` on songs
+    // one), the history's runs, the player's settings and where songs came from, spending at most
+    // `budget_ns` on songs
     // that changed (0: no limit; at least one song is done per call). True when it has caught up.
     bool sync(const LibraryState& library, std::span<const RunRecord> runs, const Prefs& prefs,
-              std::int64_t budget_ns = 0);
+              std::int64_t budget_ns = 0, const Origins& origins = {});
     bool caught_up() const {
         return dirty_.empty() && !library_dirty_ && !history_dirty_ && !prefs_dirty_ &&
                !plays_.rebuilding() && !plays_applying_;
@@ -131,6 +146,8 @@ class LibraryCatalogue {
     bool searching() const { return searching_; }
     // A search that found nothing: the songs nearest to what was typed (any filter aside).
     const std::vector<std::uint32_t>& near() const { return near_; }
+    // The values the filter rows offer for the songs of the shown part, search and quick filter.
+    const FacetValues& offered() const { return offered_; }
     // Counts for the screen: songs listed, songs still being read.
     std::size_t pending() const { return pending_; }
     // A section's header: the composer or genre, the level, the progress.
@@ -232,7 +249,8 @@ class LibraryCatalogue {
     void remap(const LibraryState& library);
     void rearrange(const LibraryState& library);
     void remap_view_indices(std::span<const std::uint32_t> to);
-    void build_song(std::size_t i, const LibraryItem& item, const Prefs& prefs);
+    void build_song(std::size_t i, const LibraryItem& item, const Prefs& prefs,
+                    const Origins& origins);
     void apply_plays(std::size_t i);
     void collect_rank_keys(std::vector<std::shared_ptr<const LibraryRankKey>>& out) const;
     void rank();
@@ -289,7 +307,10 @@ class LibraryCatalogue {
     SearchIndex index_;
     std::vector<std::int32_t> recency_; // by song, for the search's ties
     std::vector<std::uint8_t> favourite_;
-    std::vector<std::uint8_t> include_;       // by song: passes the filter
+    std::vector<std::uint8_t> include_; // by song: passes the filter
+    std::vector<std::uint8_t> base_;    // by song: passes it, the five facets aside
+    std::vector<SearchHit> faceted_;    // a search's hits that pass the facets
+    FacetValues offered_;
     std::vector<std::uint8_t> alpha_slots_;   // by song: alpha_slot(title_key)
     std::vector<std::uint8_t> inbox_flags_;   // by song: s.inbox
     std::vector<std::uint8_t> in_here_flags_; // by song: in the scope's Here shelf
@@ -378,6 +399,7 @@ class LibraryCatalogue {
     std::size_t dirty_head_ = 0; // dirty_ before this are done
     std::uint64_t view_version_ = 0;
     std::uint64_t songs_version_ = 0;
+    BundledSongs bundled_;
 };
 
 } // namespace etude::app

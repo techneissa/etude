@@ -7,6 +7,7 @@
 // does not load is left out of its path rather than stopping the screen.
 #pragma once
 
+#include "bundled_songs.hpp"
 #include "loaded_song.hpp"
 
 #include "etude/library.hpp"
@@ -30,10 +31,10 @@ namespace etude::app {
 std::span<const unsigned char> embedded_melody_manifest();
 std::span<const unsigned char> embedded_melody_file(std::string_view name);
 
-// The bytes of a bundled file by name; empty for none.
-using MelodyFileFn = std::function<std::span<const std::uint8_t>(std::string_view name)>;
 // The app's own: the files compiled in.
 MelodyFileFn embedded_melody_files();
+// The compiled-in manifest as text.
+std::string_view embedded_melody_manifest_text();
 
 struct MelodyPiece {
     std::string file;

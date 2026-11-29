@@ -17,7 +17,7 @@ namespace {
 
 constexpr std::array<std::string_view, 1> kMutopiaHosts{"www.mutopiaproject.org"};
 constexpr std::array<std::string_view, 1> kPianoMidiHosts{"www.piano-midi.de"};
-constexpr std::array<std::string_view, 1> kLiederHosts{"raw.githubusercontent.com"};
+constexpr std::array<std::string_view, 1> kGitHubRawHosts{"raw.githubusercontent.com"};
 
 constexpr std::array<CatalogueInfo, kCatalogueCount> kInfos{{
     {CatalogueId::Mutopia, "mutopia", "Mutopia", "Mutopia", "https://www.mutopiaproject.org",
@@ -34,7 +34,11 @@ constexpr std::array<CatalogueInfo, kCatalogueCount> kInfos{{
     {CatalogueId::OpenScoreLieder, "openscore-lieder", "OpenScore Lieder", "OpenScore",
      "https://github.com/OpenScore/Lieder", "CC0 (public domain)",
      "Songs for voice and piano from the OpenScore Lieder corpus; the voice plays along.", "",
-     kLiederHosts, "https://raw.githubusercontent.com/OpenScore/Lieder/main/scores/", true},
+     kGitHubRawHosts, "https://raw.githubusercontent.com/OpenScore/Lieder/main/scores/", true},
+    {CatalogueId::Dcml, "dcml", "DCMLab", "DCMLab", "https://github.com/DCMLab/dcml_corpora",
+     "CC BY-NC-SA 4.0", "Piano scores of ten composers, from the research corpora of DCMLab.",
+     "DCMLab, https://github.com/DCMLab/dcml_corpora", kGitHubRawHosts,
+     "https://raw.githubusercontent.com/DCMLab/", true},
 }};
 
 bool iequals(std::string_view a, std::string_view b) {
@@ -397,6 +401,8 @@ SongOrigin song_origin_of(const CatalogueEntry& e, std::int64_t downloaded_utc_s
     s.url = e.url;
     s.page = e.page;
     s.downloaded_utc_s = downloaded_utc_s;
+    s.style = std::string(catalogue_style_tag(e));
+    s.composer_born = e.composer_born;
     return s;
 }
 

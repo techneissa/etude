@@ -201,6 +201,13 @@ bool parse_origins(Reader& in, JournalOrigins& out) {
         }
         out.items.emplace_back(hash, std::move(s));
     }
+    if (!in.done()) {
+        for (auto& [hash, s] : out.items) {
+            if (!read_text(in, s.style) || !in.integer(s.composer_born)) {
+                return false;
+            }
+        }
+    }
     return count > 0;
 }
 

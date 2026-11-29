@@ -1,17 +1,17 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # etude_embed_melodies(DIR OUTPUT): writes OUTPUT, a C++ source holding DIR/manifest.txt and every
-# file its "file | NAME.mid | ..." lines name, as byte arrays, with
+# file its "file | NAME.mid | ..." and "song | NAME.abc | ..." lines name, as byte arrays, with
 #   std::span<const unsigned char> etude::app::embedded_melody_manifest();
 #   std::span<const unsigned char> etude::app::embedded_melody_file(std::string_view name);
 # (empty for a name the manifest does not list). A file the manifest names that is missing stops the
 # configure. Only rewrites OUTPUT on a change, so a reconfigure does not force a rebuild.
 function(etude_embed_melodies dir output)
-  file(STRINGS "${dir}/manifest.txt" lines REGEX "^file \\| ")
+  file(STRINGS "${dir}/manifest.txt" lines REGEX "^(file|song) \\| ")
   set(arrays "")
   set(table "")
   set(index 0)
   foreach(line IN LISTS lines)
-    string(REGEX REPLACE "^file \\| ([^ ]+) \\|.*$" "\\1" name "${line}")
+    string(REGEX REPLACE "^(file|song) \\| ([^ ]+) \\|.*$" "\\2" name "${line}")
     if(NOT EXISTS "${dir}/${name}")
       message(FATAL_ERROR "manifest.txt lists ${name}, which is not in ${dir}")
     endif()

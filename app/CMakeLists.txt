@@ -11,6 +11,7 @@ add_library(etude_upload_page OBJECT ${upload_page_source})
 target_compile_features(etude_upload_page PRIVATE cxx_std_20)
 find_package(Threads REQUIRED)
 add_library(etude_app_core STATIC
+  bundled_songs.cpp
   catalogue_service.cpp
   catalogue_service_net.cpp
   catalogue_service_search.cpp

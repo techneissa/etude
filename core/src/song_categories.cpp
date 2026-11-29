@@ -65,7 +65,8 @@ constexpr Word kWords[] = {
     {"easy", levels(1, 2)},
     {"beginner", levels(1, 2)},
     {"beginners", levels(1, 2)},
-    {"simple", levels(2, 2)},
+    // A title's "(Simple)" is level 1 (title_level), the library calls level 2 "Simple".
+    {"simple", levels(1, 2)},
     {"medium", levels(3, 3)},
     {"intermediate", levels(3, 3)},
     {"hard", levels(4, 5)},
@@ -109,17 +110,6 @@ SongEra era_in(std::string_view tag) {
     return SongEra::Unknown;
 }
 
-// The style word a catalogue's listing gives a piece (Mutopia: the last part of its detail line);
-// empty for a catalogue that gives none.
-std::string_view catalogue_style_tag(const CatalogueEntry& e) {
-    if (e.source != CatalogueId::Mutopia) {
-        return {};
-    }
-    const std::string_view detail = e.detail;
-    const std::size_t comma = detail.rfind(", ");
-    return comma == std::string_view::npos ? detail : detail.substr(comma + 2);
-}
-
 int level_of_label(VersionLabel label) {
     switch (label) {
     case VersionLabel::Beginner:
@@ -139,6 +129,21 @@ int level_of_label(VersionLabel label) {
 }
 
 } // namespace
+
+// Mutopia words it last in the piece's detail line.
+std::string_view catalogue_style_tag(const CatalogueEntry& e) {
+    if (e.source != CatalogueId::Mutopia) {
+        return {};
+    }
+    const std::string_view detail = e.detail;
+    const std::size_t comma = detail.rfind(", ");
+    return comma == std::string_view::npos ? detail : detail.substr(comma + 2);
+}
+
+std::string_view song_length_name(SongLength l) {
+    constexpr std::array<std::string_view, 4> kNames{"Unknown", "Short", "Medium", "Long"};
+    return kNames[static_cast<std::size_t>(l)];
+}
 
 std::string_view song_style_name(SongStyle s) {
     constexpr std::array<std::string_view, kSongStyleCount> kNames{
@@ -208,7 +213,7 @@ SongCategories categories_of(const CategoryFacts& f) {
     SongCategories out;
     out.styles = static_cast<std::uint16_t>(styles_in(f.style_tag, false) |
                                             styles_in(f.genre, false) | styles_in(f.title, true));
-    out.era = composer_era(f.composer, f.composer_born);
+    out.era = composer_era(f.composer, f.born_of == f.composer ? f.composer_born : 0);
     if (out.era == SongEra::Unknown) {
         out.era = era_in(f.style_tag);
     }
@@ -229,6 +234,7 @@ SongCategories categories_of(const CatalogueEntry& e) {
     f.title = e.title;
     f.composer = e.composer;
     f.composer_born = e.composer_born;
+    f.born_of = e.composer;
     f.style_tag = catalogue_style_tag(e);
     f.level = title_level(e.title);
     return categories_of(f);
@@ -240,6 +246,38 @@ bool passes(const SongCategories& s, const CategoryFilter& f) {
            (f.levels == 0 || (s.level != 0 && (f.levels & level_category_bit(s.level)) != 0)) &&
            (f.lengths == 0 || (f.lengths & category_bit(s.length)) != 0) &&
            (f.hands == 0 || (f.hands & category_bit(s.hands)) != 0);
+}
+
+void offer_categories(const SongCategories& s, const CategoryFilter& chosen,
+                      CategoryFilter& offered) {
+    // Which categories of `chosen` the song misses: it counts for a category only when no other
+    // one leaves it out.
+    const bool style = chosen.styles == 0 || (s.styles & chosen.styles) != 0;
+    const bool era = chosen.eras == 0 || (chosen.eras & category_bit(s.era)) != 0;
+    const bool level =
+        chosen.levels == 0 || (s.level != 0 && (chosen.levels & level_category_bit(s.level)) != 0);
+    const bool length = chosen.lengths == 0 || (chosen.lengths & category_bit(s.length)) != 0;
+    const bool hands = chosen.hands == 0 || (chosen.hands & category_bit(s.hands)) != 0;
+    const int misses = !style + !era + !level + !length + !hands;
+    if (misses > 1) {
+        return;
+    }
+    const auto counts = [misses](bool passed) { return misses == 0 || !passed; };
+    if (counts(style)) {
+        offered.styles |= s.styles;
+    }
+    if (counts(era) && s.era != SongEra::Unknown) {
+        offered.eras |= category_bit(s.era);
+    }
+    if (counts(level) && s.level != 0) {
+        offered.levels |= level_category_bit(s.level);
+    }
+    if (counts(length) && s.length != SongLength::Unknown) {
+        offered.lengths |= category_bit(s.length);
+    }
+    if (counts(hands) && s.hands != SongHandCount::Unknown) {
+        offered.hands |= category_bit(s.hands);
+    }
 }
 
 std::size_t category_words(std::span<const std::string_view> words, CategoryFilter& out) {

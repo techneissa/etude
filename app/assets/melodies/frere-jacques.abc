@@ -1,0 +1,20 @@
+% Songs of the World: Frère Jacques
+% Melody checked note by note against:
+%   Vieilles chansons et rondes pour les petits enfants, notees par Ch.-M. Widor, Plon, Paris 1884,
+%   pp. 18-19 (Gallica scan on Wikimedia Commons, btv1b8595062f),
+%   the first voice of the round once through, in its key of G and with its barring.
+% Melody: public domain (traditional).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:Frère Jacques
+C:Traditional
+M:4/4
+L:1/4
+Q:1/4=104
+K:G
+V:1 clef=treble name="Right hand"
+GA | BGGA | BGBc | d2 Bc |
+d2 d/e/d/c/ | BGd/e/d/c/ | BGGD | G2 GD | G2 z2 |]
+V:2 clef=bass name="Left hand"
+z2 | G,,2 D,2 | G,,2 D,2 | G,,2 D,2 |
+G,,2 D,2 | G,,2 D,2 | G,,2 D,2 | G,,2 D,2 | G,,2 z2 |]

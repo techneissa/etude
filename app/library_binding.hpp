@@ -120,6 +120,9 @@ class LibraryBinding final : public ui::LibraryPort {
         return catalogues_ ? catalogues_->hits_serial() : 0;
     }
     std::string_view catalogue_hits_query() const override;
+    void set_catalogue_filter(const CategoryFilter& filter) override { catalogue_filter_ = filter; }
+    const CategoryFilter& catalogue_filter() const override { return catalogue_filter_; }
+    const CategoryFilter& catalogue_offered() const override;
     const CatalogueIndexState& catalogue_state(CatalogueId id) const override;
     void refresh_catalogues() override;
     CatalogueFile catalogue_file(std::uint32_t entry) const override;
@@ -219,6 +222,7 @@ class LibraryBinding final : public ui::LibraryPort {
     CatalogueService* catalogues_ = nullptr;
     std::uint64_t preview_entry_key_ = 0; // a catalogue entry whose file the preview waits for
     std::unordered_map<std::uint64_t, std::size_t> downloaded_; // entry key -> library song
+    CategoryFilter catalogue_filter_;
     std::size_t downloaded_origins_ = ~std::size_t{0};
     std::size_t downloaded_songs_ = ~std::size_t{0};
     std::uint64_t downloaded_rows_ = ~std::uint64_t{0};

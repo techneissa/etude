@@ -79,6 +79,9 @@ class BenchLibrary final : public ui::LibraryPort {
     std::span<const CatalogueHit> catalogue_hits() const override { return {}; }
     std::uint64_t catalogue_hits_serial() const override { return 0; }
     std::string_view catalogue_hits_query() const override { return {}; }
+    void set_catalogue_filter(const CategoryFilter&) override {}
+    const CategoryFilter& catalogue_filter() const override { return no_filter_; }
+    const CategoryFilter& catalogue_offered() const override { return no_filter_; }
     const CatalogueIndexState& catalogue_state(CatalogueId) const override { return state_; }
     void refresh_catalogues() override {}
     CatalogueFile catalogue_file(std::uint32_t) const override { return {}; }
@@ -100,6 +103,7 @@ class BenchLibrary final : public ui::LibraryPort {
     ProfileSet profiles_;
     LibraryCatalogue catalogue_;
     CatalogueIndexState state_;
+    CategoryFilter no_filter_;
 };
 
 // --bench-search: builds a library of `songs` songs, then types each of a list of queries into its

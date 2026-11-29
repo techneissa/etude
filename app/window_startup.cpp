@@ -9,6 +9,7 @@
 #include "configs_demo.hpp"
 #include "loop_wake.hpp"
 #include "mac_update.hpp"
+#include "melody_book.hpp"
 #include "update_service.hpp"
 #include "upload_controller.hpp"
 #include "upload_demo.hpp"
@@ -27,6 +28,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <unistd.h>
 #include <utility>
@@ -35,7 +37,8 @@
 namespace etude::app {
 
 // The folders the library lists: the per-user Songs folder, the repository's test songs in a
-// developer build, and the one a developer run downloads into.
+// developer build, the one a developer run downloads into, and the app's own with the songs that
+// come with it (written there by scan_library).
 std::vector<std::filesystem::path> song_roots_for(const std::filesystem::path& data_dir,
                                                   const std::filesystem::path& write_dir) {
     std::vector<std::filesystem::path> song_roots{data_dir / "Songs"};
@@ -45,6 +48,7 @@ std::vector<std::filesystem::path> song_roots_for(const std::filesystem::path& d
     if (write_dir != data_dir) {
         song_roots.push_back(write_dir / "Songs");
     }
+    song_roots.push_back(write_dir / etude::app::kBundledFolder);
     return song_roots;
 }
 
@@ -218,6 +222,12 @@ void WindowBase::load_saved_state() {
 }
 
 void WindowBase::scan_library() {
+    // The songs that come with the app: written before the listing, known before the first sync.
+    const std::string_view manifest = etude::app::embedded_melody_manifest_text();
+    const etude::app::MelodyFileFn files = etude::app::embedded_melody_files();
+    etude::app::write_bundled_songs(write_dir / etude::app::kBundledFolder,
+                                    write_dir / "Removed songs", manifest, files);
+    library_view.catalogue().set_bundled(etude::app::bundled_songs(manifest, files));
     // The folders are listed on a thread of the library's own: the list comes in at a poll(), and
     // titles and lengths fill in behind it. A script's frames count on the list from the first.
     library.rescan();

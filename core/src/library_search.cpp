@@ -402,13 +402,29 @@ SearchIndex::Met SearchIndex::meet(const Song& s, std::size_t t, std::size_t voc
     if (!s.categorised || tok.category.empty()) {
         return Met::Text;
     }
+    // The word itself: classes_ also marks a longer word it begins.
+    const auto says = [&](const Ref& ref) {
+        return classes_[t * vocab + ref.word] == Exact && words_[ref.word].length == tok.length;
+    };
     for (std::size_t r = 0; r < s.title_words; ++r) {
-        const std::uint32_t w = refs_[s.begin + r].word;
-        if (classes_[t * vocab + w] == Exact && words_[w].length == tok.length) {
+        if (says(refs_[s.begin + r])) {
             return Met::Title;
         }
     }
-    return passes(s.categories, tok.category) ? Met::Category : Met::None;
+    if (passes(s.categories, tok.category)) {
+        return Met::Category;
+    }
+    Met met = Met::None;
+    for (std::size_t r = s.title_words; r < s.count; ++r) {
+        const Ref& ref = refs_[s.begin + r];
+        if (ref.field == Tags && says(ref)) {
+            return Met::Tags;
+        }
+        if (ref.field == Folder && says(ref)) {
+            met = Met::Folder;
+        }
+    }
+    return met;
 }
 
 void SearchIndex::sort_hits(const SearchTies& ties) {
@@ -495,7 +511,7 @@ const std::vector<SearchHit>& SearchIndex::search(std::string_view query, const 
                 }
             }
         }
-        // A category word: the category or the word in the title, nothing else.
+        // A category word: the category, or the word in the title, the tags or the folder.
         for (std::size_t t = 0; t < nt; ++t) {
             const Met met = meet(s, t, vocab);
             if (met == Met::Title) {
@@ -504,6 +520,12 @@ const std::vector<SearchHit>& SearchIndex::search(std::string_view query, const 
             } else if (met == Met::Category) {
                 kind[t] = static_cast<std::uint8_t>(MatchRank::TitleWord);
                 cost[t] = kCategoryCost;
+            } else if (met == Met::Tags) {
+                kind[t] = static_cast<std::uint8_t>(MatchRank::Composer);
+                cost[t] = 0;
+            } else if (met == Met::Folder) {
+                kind[t] = static_cast<std::uint8_t>(MatchRank::FolderOrFile);
+                cost[t] = 0;
             } else if (met == Met::None) {
                 kind[t] = kNone;
             }
@@ -605,7 +627,7 @@ const std::vector<SearchHit>& SearchIndex::closest(std::string_view query, std::
         for (std::size_t t = 0; t < nt; ++t) {
             if (const Met met = meet(s, t, vocab); met != Met::Text) {
                 best[t] = met == Met::None ? 0 : 1;
-                if (met == Met::Category) {
+                if (met != Met::Title && met != Met::None) {
                     cost = static_cast<std::uint16_t>(cost + kCategoryCost);
                 }
             }

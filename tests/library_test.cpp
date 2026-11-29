@@ -2,6 +2,7 @@
 // The song library: entries by content hash, song prefs, groups, the file mover,
 // restoring a saved song by its hash, opening a song off the frame thread, and copying songs from a
 // stick (a temporary folder) into the Inbox.
+#include "../app/bundled_songs.hpp"
 #include "../app/library_binding.hpp"
 #include "../app/library_files.hpp"
 #include "../app/song_library.hpp"
@@ -299,7 +300,7 @@ TEST_CASE("search: category words filter, and a title that says the word comes f
                                    SongLength::Unknown, SongHandCount::Unknown};
     const std::vector<SearchDoc> docs{
         doc("Blue Monday", "A. Writer", "", easy_jazz),            // 0
-        doc("Invention", "J. S. Bach", "easy jazz", hard_baroque), // 1: the folder says it
+        doc("Invention", "J. S. Bach", "easy jazz", hard_baroque), // 1: the folder says it too
         doc("Grande Valse", "F. Chopin", "", romantic_waltz),      // 2
         doc("The Easy Winners", "S. Joplin", "", hard_jazz),       // 3
         doc("Short Prelude", "A. Writer", "", hard_baroque),       // 4
@@ -316,17 +317,20 @@ TEST_CASE("search: category words filter, and a title that says the word comes f
     };
     const auto found = [&](std::string_view query) { return songs(index.search(query)); };
     using V = std::vector<std::uint32_t>;
-    CHECK(found("easy jazz") == V{3, 0});
+    // A folder the player named for the word counts besides the category, after it.
+    CHECK(found("easy jazz") == V{3, 0, 1});
     CHECK(found("romantic waltz") == V{2});
     CHECK(found("short") == V{4, 0});
     CHECK(found("baroque") == V{1, 4});
     CHECK(found("one hand bach") == V{1});
     CHECK(found("two hands chopin") == V{2});
-    CHECK(found("easy") == V{5, 3, 0});
+    CHECK(found("easy") == V{5, 3, 0, 1});
+    // A title's "(Simple)" is level 1.
+    CHECK(found("simple") == V{0});
     // Words that name no category match text as ever.
     CHECK(found("grande val") == V{2});
     // The nearest songs rank the same way.
-    CHECK(songs(index.closest("easy zzzzzz", 10)) == V{3, 5, 0});
+    CHECK(songs(index.closest("easy zzzzzz", 10)) == V{3, 5, 0, 1});
 }
 
 TEST_CASE("library: a rescan keeps what was read, the tunes of an ABC file too, and lists what came and went in order") {
@@ -474,6 +478,24 @@ TEST_CASE("move_into keeps the name, numbers it when the folder has one, and nev
     REQUIRE(copied.outcome == MoveOutcome::Moved);
     CHECK(read_file(copied.now) == "new");
     CHECK(read_file(dir / "b" / "x (4).mid") == "new");
+}
+
+TEST_CASE("bundled songs: a file the list no longer names moves to Removed songs, never erased") {
+    TempDir t;
+    const fs::path root = t.path / "Bundled songs";
+    const fs::path removed = t.path / "Removed songs";
+    const fs::path world = root / "Songs of the World";
+    write_file(world / "old.abc", "the old name");
+    write_file(world / "kept.abc", "an older version");
+    const std::string now = "X:1\n";
+    write_bundled_songs(root, removed, "song | kept.abc | Japan | A song | A print | CC0-1.0\n",
+                        [&](std::string_view) {
+                            return std::span(reinterpret_cast<const std::uint8_t*>(now.data()),
+                                             now.size());
+                        });
+    CHECK_FALSE(fs::exists(world / "old.abc"));
+    CHECK(read_file(removed / "Songs of the World" / "old.abc") == "the old name");
+    CHECK(read_file(world / "kept.abc") == now); // a changed song is written again
 }
 
 TEST_CASE("the file mover runs its jobs off the caller's thread and reports each once") {

@@ -8,6 +8,7 @@
 #include "icons.hpp"
 #include "kit_buttons.hpp"
 #include "kit_card.hpp"
+#include "kit_chip.hpp"
 #include "kit_colour.hpp"
 #include "kit_core.hpp"
 #include "kit_icon.hpp"
@@ -35,6 +36,7 @@
 #include <cstdio>
 #include <cstring>
 #include <functional>
+#include <span>
 #include <string_view>
 #include <unordered_map>
 
@@ -71,10 +73,11 @@ Popover begin_popover(Kit& k, const char* id, ImVec2 anchor, bool right_aligned,
     return {at.x, at.y, w - 2.0f * pad};
 }
 
-void end_popover(Kit& k, float content_h) {
+// `lock_axis`: a row inside scrolls sideways.
+void end_popover(Kit& k, float content_h, bool lock_axis = false) {
     ImGui::SetCursorPos({0.0f, content_h});
     ImGui::Dummy({1.0f, 0.0f});
-    drag_scroll(k);
+    drag_scroll(k, lock_axis);
     ImGui::EndChild();
 }
 
@@ -285,136 +288,290 @@ void LibraryScreen::draw_menu(Kit& k, UiModel& model, LibraryPort& port, const B
     end_popover(k, content_h);
 }
 
-void LibraryScreen::draw_filters(Kit& k, UiModel& model, const Box& area) {
-    BrowseOrder& order = model.app.library;
+// One row of filter chips: its name, then a chip for each value the shown songs have, or that is
+// on.
+struct FacetRow {
+    struct Chip {
+        std::string_view text;
+        int value = 0; // the category_bit it toggles, or the BrowseHands it picks
+        bool on = false;
+        const char* tip = nullptr;
+        int level = 0; // 1 to 5 on a level chip, which has a star
+    };
+    const char* name = "";
+    std::array<Chip, kSongStyleCount> chips{};
+    std::size_t count = 0;
+    void add(const Chip& chip) { chips[count++] = chip; }
+};
+
+namespace {
+
+// A level chip's icon: a star in the level's colour (its word is beside it). The chip draws it in
+// the place of the font glyph kStarSlot would name.
+template <int Level>
+void draw_level_star(const Kit& k, ImDrawList* dl, const char*, ImVec2 c, float, ImVec4, bool) {
+    std::array<ImVec2, 10> pts;
+    star_points(c, k.s(lib_tok::kLevelStar), pts);
+    dl->AddConcavePolyFilled(pts.data(), 10,
+                             u32(to_vec(level_star_colour(Level, k.high_contrast))));
+}
+constexpr ChipIconFn kLevelStarIcons[] = {draw_level_star<1>, draw_level_star<2>,
+                                          draw_level_star<3>, draw_level_star<4>,
+                                          draw_level_star<5>};
+constexpr const char* kStarSlot = "star";
+
+const char* star_slot(const FacetRow::Chip& c) { return c.level > 0 ? kStarSlot : nullptr; }
+
+// The rows Style, Era, Level and Length, in that order (a CategoryFilter's own fields).
+void category_rows(const CategoryFilter& chosen, const CategoryFilter& offered,
+                   std::span<FacetRow, 4> rows) {
+    rows[0].name = "Style";
+    for (int i = 0; i < kSongStyleCount; ++i) {
+        const auto style = static_cast<SongStyle>(i);
+        const int bit = category_bit(style);
+        if (((offered.styles | chosen.styles) & bit) != 0) {
+            rows[0].add({song_style_name(style), bit, (chosen.styles & bit) != 0});
+        }
+    }
+    rows[1].name = "Era";
+    for (int i = 1; i < kSongEraCount; ++i) {
+        const auto era = static_cast<SongEra>(i);
+        const int bit = category_bit(era);
+        if (((offered.eras | chosen.eras) & bit) != 0) {
+            rows[1].add({song_era_name(era), bit, (chosen.eras & bit) != 0});
+        }
+    }
+    rows[2].name = "Level";
+    for (int lv = 1; lv <= kLevelStars; ++lv) {
+        const int bit = level_category_bit(lv);
+        if (((offered.levels | chosen.levels) & bit) != 0) {
+            rows[2].add({level_word(lv), bit, (chosen.levels & bit) != 0, nullptr, lv});
+        }
+    }
+    rows[3].name = "Length";
+    static constexpr const char* kLengthTips[] = {"Under 2 minutes", "2 to 6 minutes",
+                                                  "Over 6 minutes"};
+    for (int i = 1; i <= 3; ++i) {
+        const auto length = static_cast<SongLength>(i);
+        const int bit = category_bit(length);
+        if (((offered.lengths | chosen.lengths) & bit) != 0) {
+            rows[3].add(
+                {song_length_name(length), bit, (chosen.lengths & bit) != 0, kLengthTips[i - 1]});
+        }
+    }
+}
+
+// A tap on a chip of one of category_rows' rows.
+void toggle_category(CategoryFilter& f, int row, int bit) {
+    switch (row) {
+    case 0:
+        f.styles = static_cast<std::uint16_t>(f.styles ^ bit);
+        break;
+    case 1:
+        f.eras = static_cast<std::uint8_t>(f.eras ^ bit);
+        break;
+    case 2:
+        f.levels = static_cast<std::uint8_t>(f.levels ^ bit);
+        break;
+    case 3:
+        f.lengths = static_cast<std::uint8_t>(f.lengths ^ bit);
+        break;
+    default:
+        break;
+    }
+}
+
+// The Filters popover's measures: the column of row names, each row's chips side by side, the
+// width it wants and the height of what is in it.
+struct FilterSize {
+    float name_w = 0.0f;
+    std::array<float, 5> row_w{};
+    float w = 0.0f;
+    float content_h = 0.0f;
+    bool nothing = false; // no row, no quick filter and nothing to clear
+};
+
+FilterSize measure_filters(const Kit& k, std::span<const FacetRow> rows, int folded_rows,
+                           bool any) {
     const float hit = k.s(tok::kHit);
     const float gap = k.s(tok::kHitGap);
-    const float head = k.s(tok::kCaption) * 1.8f;
-    const float w = std::min(k.s(lib_tok::kFiltersW), area.w() - 2.0f * k.s(lib_tok::kSidePad));
+    const float cs = k.s(tok::kCaption);
+    FilterSize size;
+    float chips_w = 0.0f;
+    float shown = 0.0f;
+    for (std::size_t r = 0; r < rows.size() && r < size.row_w.size(); ++r) {
+        const FacetRow& row = rows[r];
+        if (row.count == 0) {
+            continue;
+        }
+        size.name_w = std::max(size.name_w, text_size(k.bold, cs, row.name).x);
+        for (std::size_t n = 0; n < row.count; ++n) {
+            const FacetRow::Chip& c = row.chips[n];
+            size.row_w[r] += chip_width(k, star_slot(c), c.text) + (n > 0 ? gap : 0.0f);
+        }
+        chips_w = std::max(chips_w, size.row_w[r]);
+        shown += 1.0f;
+    }
+    size.name_w += k.s(tok::kS2) + k.s(tok::kS3);
+    // The longest row keeps a margin after its last chip, as the names have before them.
+    size.w = std::max(k.s(lib_tok::kFiltersW),
+                      size.name_w + chips_w + k.s(tok::kS2) + 2.0f * k.s(tok::kS1));
+    size.nothing = shown == 0.0f && folded_rows == 0 && !any;
+    float h = shown * (hit + gap);
+    h += folded_rows > 0 ? cs * 1.8f + static_cast<float>(folded_rows) * (hit + gap) : 0.0f;
+    h += any ? hit + gap : 0.0f;
+    size.content_h = size.nothing ? hit : h - gap;
+    return size;
+}
+
+} // namespace
+
+FacetTap LibraryScreen::filter_popover(Kit& k, const Box& area, std::span<const FacetRow> rows,
+                                       BrowseOrder* quick, bool any) {
+    const float hit = k.s(tok::kHit);
+    const float gap = k.s(tok::kHitGap);
+    const float cs = k.s(tok::kCaption);
+    const float head = cs * 1.8f;
     int folded_rows = 0;
     for (const FilterChip& c : kFilters) {
-        folded_rows += (folded_ & (1u << static_cast<unsigned>(c.filter))) != 0 ? 1 : 0;
+        folded_rows +=
+            quick != nullptr && (folded_ & (1u << static_cast<unsigned>(c.filter))) != 0 ? 1 : 0;
     }
-    const bool any = facet_count(order) > 0;
-    const float shows = static_cast<float>(folded_rows) * (hit + gap); // the quick filters' rows
-    const float content_h = head + hit + gap + head + hit + (folded_rows > 0 ? head + shows : 0.0f) +
-                            (any ? (folded_rows > 0 ? 0.0f : gap) + hit : 0.0f);
-    const Popover pop = begin_popover(k, "##library-filter-list", anchor_, true, w, content_h, area);
+    // The names in a column of their own, then the chips; as wide as the longest row, within the
+    // window. A row wider than that scrolls sideways.
+    const FilterSize size = measure_filters(k, rows, folded_rows, any);
+    const float w = std::min(size.w, area.w() - 2.0f * k.s(lib_tok::kSidePad));
+    const float name_w = size.name_w;
+    const float content_h = size.content_h;
+    const Popover pop =
+        begin_popover(k, "##library-filter-list", anchor_, true, w, content_h, area);
     ImDrawList* dl = ImGui::GetWindowDrawList();
+    FacetTap tap;
     float y = pop.y;
-    const auto heading = [&](const char* text) {
-        const float cs = k.s(tok::kCaption);
-        label_at(k, dl, k.bold, cs, {pop.x + k.s(tok::kS2), y, pop.x + pop.w, y + head},
-                 LabelAlign::Left, col::kText3, text);
-        y += head;
-    };
-    // Level: five toggles, a star in the level's colour and its number; none on shows every level.
-    heading("Level");
-    {
-        const float each = std::min(k.s(lib_tok::kLevelChipW),
-                                    (pop.w - 4.0f * gap) / static_cast<float>(kLevelStars));
-        for (int lv = 1; lv <= kLevelStars; ++lv) {
-            const int bit = 1 << (lv - 1);
-            const bool on = (order.levels & bit) != 0;
-            char id[24];
-            std::snprintf(id, sizeof id, "##level-%d", lv);
-            const float x = pop.x + static_cast<float>(lv - 1) * (each + gap);
-            ImGui::SetCursorScreenPos({x, y});
-            if (ImGui::InvisibleButton(id, {each, hit})) {
-                order.levels ^= bit;
-            }
-            const State st = item_state(k, on);
-            const float fh = k.s(tok::kFace);
-            const Box face{x, y + (hit - fh) * 0.5f, x + each, y + (hit + fh) * 0.5f};
-            draw_state(k, dl, id, face, {x, y, x + each, y + hit}, st, Idle::Fill, fh * 0.5f);
-            note(id, {face.x0, face.y0}, {face.x1, face.y1}, InkKind::Target);
-            long_press_tip(k, level_word(lv));
-            // A star filled in the level's colour, then the number.
-            const float r = k.s(lib_tok::kLevelStar);
-            const float ls = k.s(tok::kLabel);
-            char num[4];
-            std::snprintf(num, sizeof num, "%d", lv);
-            const ImVec2 ns = text_size(k.bold, ls, num);
-            const float total = 2.0f * r + k.s(tok::kS1) + ns.x;
-            const float sx = face.cx() - total * 0.5f;
-            std::array<ImVec2, 10> pts;
-            star_points({sx + r, face.cy()}, r, pts);
-            dl->AddConcavePolyFilled(
-                pts.data(), 10,
-                u32(to_vec(level_star_colour(static_cast<double>(lv), k.high_contrast))));
-            label_at(k, dl, k.bold, ls,
-                     {sx + 2.0f * r + k.s(tok::kS1), face.y0, sx + 2.0f * r + k.s(tok::kS1) + ns.x,
-                      face.y1},
-                     LabelAlign::Left, state_ink(st, col::kText), num);
-        }
-        y += hit + gap;
+    if (size.nothing) {
+        label_at(k, dl, k.regular, k.s(tok::kLabel), {pop.x, y, pop.x + pop.w, y + hit},
+                 LabelAlign::Centre, col::kText3, "Nothing to filter yet");
     }
-    // Hands: any, both, the right only, the left only.
-    heading("Hands");
-    {
-        struct HandChip {
-            BrowseHands hands;
-            const char* id;
-            const char* label;
-            bool left;
-            bool right;
-        };
-        static constexpr HandChip kHands[] = {
-            {BrowseHands::Any, "##hands-any", "Any", false, false},
-            {BrowseHands::Both, "##hands-both", "Both hands", true, true},
-            {BrowseHands::RightOnly, "##hands-right", "Right hand only", false, true},
-            {BrowseHands::LeftOnly, "##hands-left", "Left hand only", true, false}};
-        const float each = (pop.w - 3.0f * gap) / 4.0f;
-        for (std::size_t n = 0; n < std::size(kHands); ++n) {
-            const HandChip& c = kHands[n];
-            const float x = pop.x + static_cast<float>(n) * (each + gap);
-            const bool on = order.hands == c.hands;
-            ImGui::SetCursorScreenPos({x, y});
-            if (ImGui::InvisibleButton(c.id, {each, hit})) {
-                order.hands = c.hands;
-            }
-            const State st = item_state(k, on);
-            const float fh = k.s(tok::kFace);
-            const Box face{x, y + (hit - fh) * 0.5f, x + each, y + (hit + fh) * 0.5f};
-            draw_state(k, dl, c.id, face, {x, y, x + each, y + hit}, st, Idle::Fill, fh * 0.5f);
-            note(c.id, {face.x0, face.y0}, {face.x1, face.y1}, InkKind::Target);
-            long_press_tip(k, c.label);
-            if (c.hands == BrowseHands::Any) {
-                const float ls = k.s(tok::kLabel);
-                label_at(k, dl, k.regular, ls, face, LabelAlign::Centre, state_ink(st, col::kText),
-                         "Any");
-            } else {
-                const float hs = k.s(lib_tok::kHand);
-                const float hw = c.left && c.right ? hands_width(hs) : hs;
-                draw_hands(k, dl, face.cx() - hw * 0.5f - (c.left ? 0.0f : hs * (1.0f + kHandGapShare)),
-                           face.cy(), hs, c.left, c.right);
-            }
+    const bool quiet = audit::quiet();
+    for (std::size_t r = 0; r < rows.size() && r < filter_x_.size(); ++r) {
+        const FacetRow& row = rows[r];
+        if (row.count == 0) {
+            continue;
         }
-        y += hit;
+        label_at(k, dl, k.bold, cs, {pop.x + k.s(tok::kS2), y, pop.x + name_w, y + hit},
+                 LabelAlign::Left, col::kText3, row.name);
+        const Box view{pop.x + name_w, y, pop.x + pop.w, y + hit};
+        sideways(k, kFilterRow - static_cast<int>(r), view, filter_x_[r], size.row_w[r] - view.w());
+        ImGui::PushClipRect({view.x0, view.y0}, {view.x1, view.y1}, true);
+        float x = view.x0 - filter_x_[r];
+        for (std::size_t n = 0; n < row.count; ++n) {
+            const FacetRow::Chip& c = row.chips[n];
+            const float cw = chip_width(k, star_slot(c), c.text);
+            if (x < view.x1 && x + cw > view.x0) {
+                // A chip the edge cuts is shown but is not the audit's.
+                audit::set_quiet(quiet || x < view.x0 - 0.5f || x + cw > view.x1 + 0.5f);
+                char id[32];
+                std::snprintf(id, sizeof id, "##facet-%zu-%d", r, c.value);
+                ChipOpts o;
+                o.on = c.on;
+                o.icon = star_slot(c);
+                o.draw_icon = c.level > 0 ? kLevelStarIcons[c.level - 1] : nullptr;
+                if (chip(k, id, c.text, {x, y}, o)) {
+                    tap.row = static_cast<int>(r);
+                    tap.value = c.value;
+                }
+                if (c.tip != nullptr) {
+                    long_press_tip(k, c.tip);
+                }
+            }
+            x += cw + gap;
+        }
+        audit::set_quiet(quiet);
+        ImGui::PopClipRect();
+        y += hit + gap;
     }
     // The quick filters the chips row had no room for.
     if (folded_rows > 0) {
-        heading("Show");
+        label_at(k, dl, k.bold, cs, {pop.x + k.s(tok::kS2), y, pop.x + pop.w, y + head},
+                 LabelAlign::Left, col::kText3, "Show");
+        y += head;
         for (const FilterChip& c : kFilters) {
             if ((folded_ & (1u << static_cast<unsigned>(c.filter))) == 0) {
                 continue;
             }
             if (menu_row(k, c.id, c.glyph_text, c.label, nullptr, {pop.x, y}, pop.w,
-                         order.filter == c.filter)) {
-                order.filter = c.filter;
+                         quick->filter == c.filter)) {
+                quick->filter = c.filter;
             }
             y += hit + gap;
         }
     }
     if (any) {
-        y += folded_rows > 0 ? 0.0f : gap;
-        if (menu_row(k, "##filters-clear", lib_icon::kFunnelX, "Clear the level and hands", nullptr,
-                     {pop.x, y}, pop.w, false)) {
-            order.levels = kAllLevels;
-            order.hands = BrowseHands::Any;
+        tap.clear = menu_row(k, "##filters-clear", lib_icon::kFunnelX, "Clear filters", nullptr,
+                             {pop.x, y}, pop.w, false);
+    }
+    end_popover(k, content_h, true);
+    return tap;
+}
+
+void LibraryScreen::draw_filters(Kit& k, UiModel& model, LibraryCatalogue& cat, const Box& area) {
+    BrowseOrder& order = model.app.library;
+    CategoryFilter chosen = category_filter(order);
+    std::array<FacetRow, 5> rows{};
+    category_rows(chosen, cat.offered().categories, std::span(rows).first<4>());
+    // Hands: any, both, the left only, the right only.
+    struct HandChip {
+        BrowseHands hands;
+        const char* text;
+        const char* tip;
+    };
+    static constexpr HandChip kHands[] = {{BrowseHands::Both, "Both", "Both hands"},
+                                          {BrowseHands::LeftOnly, "Left", "Left hand only"},
+                                          {BrowseHands::RightOnly, "Right", "Right hand only"}};
+    rows[4].name = "Hands";
+    for (const HandChip& h : kHands) {
+        const bool on = order.hands == h.hands;
+        if (on || (cat.offered().hands & (1u << static_cast<unsigned>(h.hands))) != 0) {
+            if (rows[4].count == 0) {
+                rows[4].add(
+                    {"Any", static_cast<int>(BrowseHands::Any), order.hands == BrowseHands::Any});
+            }
+            rows[4].add({h.text, static_cast<int>(h.hands), on, h.tip});
         }
     }
-    end_popover(k, content_h);
+    const FacetTap tap = filter_popover(k, area, rows, &order, facet_count(order) > 0);
+    if (tap.row == 4) {
+        order.hands = static_cast<BrowseHands>(tap.value);
+    } else if (tap.row >= 0) {
+        toggle_category(chosen, tap.row, tap.value);
+        order.styles = chosen.styles;
+        order.eras = chosen.eras;
+        order.levels = chosen.levels;
+        order.lengths = chosen.lengths;
+    }
+    if (tap.clear) {
+        clear_facets(order);
+    }
+}
+
+// The same for the Get songs matches: what a catalogue's listing says, so no length or hands.
+void LibraryScreen::draw_get_filters(Kit& k, LibraryPort& port, const Box& area) {
+    CategoryFilter chosen = port.catalogue_filter();
+    std::array<FacetRow, 4> rows{};
+    category_rows(chosen, port.catalogue_offered(), rows);
+    const FacetTap tap = filter_popover(k, area, rows, nullptr, !chosen.empty());
+    if (tap.row < 0 && !tap.clear) {
+        return;
+    }
+    if (tap.clear) {
+        chosen = {};
+    } else {
+        toggle_category(chosen, tap.row, tap.value);
+    }
+    port.set_catalogue_filter(chosen);
+    // A version chosen before may not pass: each piece shows the one the search finds.
+    get_choice_.clear();
+    ++get_choices_;
 }
 
 void LibraryScreen::draw_list_popover(Kit& k, LibraryPort& port, const Box& area) {

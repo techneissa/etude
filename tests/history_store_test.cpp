@@ -261,6 +261,8 @@ SongOrigin sample_origin() {
     o.url = "https://www.piano-midi.de/midis/chopin/chpn_op10_e01.mid";
     o.page = "https://www.piano-midi.de/chopin.htm";
     o.downloaded_utc_s = 1'760'000'000;
+    o.style = "Romantic";
+    o.composer_born = 1810;
     return o;
 }
 
@@ -417,6 +419,17 @@ std::string practice_record_without(std::size_t dropped) {
     practice.practice = busy_practice();
     const std::string full = encode_journal_entry(practice);
     return framed_record(full.substr(8, full.size() - 8 - dropped - 1));
+}
+
+// A song-source record as an older build wrote it: the same, ending before the style and birth
+// year, which are empty here and so one byte each.
+std::string origin_record_without_style(std::uint64_t hash, SongOrigin origin) {
+    origin.style.clear();
+    origin.composer_born = 0;
+    JournalOrigins origins;
+    origins.items.emplace_back(hash, origin);
+    const std::string full = encode_journal_entry(origins);
+    return framed_record(full.substr(8, full.size() - 8 - 2));
 }
 
 // A database file as version `version` left it: the first `version` migrations.
@@ -1711,14 +1724,19 @@ TEST_CASE("journal: an older record layout replays with defaults, and a copy tha
     JournalRun run = run_entry(2);
     run.song_path = "/songs/a.mid";
     run.events = sample_events(4);
-    const std::string old_journal =
-        encode_journal_header() + encode_journal_entry(run) + first_layout_practice_record();
+    SongOrigin old_origin = sample_origin();
+    old_origin.style.clear();
+    old_origin.composer_born = 0;
+    const std::string old_journal = encode_journal_header() + encode_journal_entry(run) +
+                                    first_layout_practice_record() +
+                                    origin_record_without_style(0x88, sample_origin());
     for (int pass = 0; pass < 2; ++pass) {
         write_all(dir.path / kJournal, old_journal);
         Opened store(dir.path);
         CHECK(store.runs().size() == 1);
         CHECK(store.song_practice().at(0x77).speed_percent == 40);
         CHECK(store.song_practice().at(0x77).muted_parts == std::vector<std::uint32_t>{5});
+        CHECK(store.song_origins().at(0x88) == old_origin);
         CHECK(Raw(store.path()).num("SELECT COUNT(*) FROM run_event_sets") == 1);
     }
     // A record from before the split or the time existed: the split is Auto, the time unknown.

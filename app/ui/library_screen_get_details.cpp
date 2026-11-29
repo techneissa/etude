@@ -74,9 +74,17 @@ void LibraryScreen::draw_get_details(Kit& k, UiModel& model, LibraryPort& port, 
     // controls' above the keys (the notes reach it as they reach the keys).
     const TitleLines& lines =
         title_lines(k.bold, title_size, e.title, w - 2.0f * pad - hit - gap, w - 2.0f * pad - hit);
-    const bool credit = !e.credit.empty();
+    // The credit is shown whole, on as many lines as it needs.
+    FitText credit;
+    if (!e.credit.empty()) {
+        credit.format("Credit: %s", e.credit.c_str());
+    }
+    const float credit_h =
+        credit.empty()
+            ? 0.0f
+            : wrapped_height(k, w - 2.0f * pad, caption, credit.c_str()) + caption * 0.4f;
     const float top_band = pad + title_size * 1.25f * static_cast<float>(lines.count) +
-                           label * 1.4f + caption * 1.4f * (credit ? 2.0f : 1.0f) + gap;
+                           label * 1.4f + caption * 1.4f + credit_h + gap;
     const float bottom_band = hit + 2.0f * gap;
     const ImVec2 pa{x, y + top_band};
     const ImVec2 pb{x + w, y + h};
@@ -184,12 +192,9 @@ void LibraryScreen::draw_get_details(Kit& k, UiModel& model, LibraryPort& port, 
         label_at(k, dl, k.regular, caption, {tx, cy, text_r, cy + caption * 1.4f},
                  LabelAlign::Left, col::kText3, from_cut.c_str());
         cy += caption * 1.4f;
-        if (credit) {
-            FitText by;
-            by.format("Credit: %s", e.credit.c_str());
-            const FitText by_cut = fit(k.regular, caption, by.view(), w - 2.0f * pad);
-            label_at(k, dl, k.regular, caption, {tx, cy, text_r, cy + caption * 1.4f},
-                     LabelAlign::Left, col::kText3, by_cut.c_str());
+        if (!credit.empty()) {
+            wrapped_text(k, dl, {tx, cy + caption * 0.2f}, w - 2.0f * pad, caption, col::kText3,
+                         credit.c_str());
         }
     }
     if (round_button(k, "##get-close", icon::kClose,
@@ -310,14 +315,31 @@ void LibraryScreen::draw_credits(Kit& k, UiModel& model, LibraryPort& port, cons
     const float label = k.s(tok::kLabel);
     const float caption = k.s(tok::kCaption);
     const float inner = w - 2.0f * pad;
-    // Each catalogue: its name and how it stands, its licence and credit, what it is.
-    const float block = body * 1.4f + label * 1.4f + caption * 1.4f + k.s(tok::kS4);
-    int listed = 0;
+    // Each catalogue: its name and how it stands, its licence and credit, what it is, each on as
+    // many lines as it needs.
+    const auto licence_line = [](const CatalogueInfo& info) {
+        FitText lic;
+        lic.assign(info.licence);
+        if (!info.credit.empty()) {
+            lic.append(" \xC2\xB7 Credit: ");
+            lic.append(info.credit);
+        }
+        return lic;
+    };
+    const auto licence_h = [&](const CatalogueInfo& info) {
+        return wrapped_height(k, inner, label, licence_line(info).c_str()) + label * 0.4f;
+    };
+    const auto about_h = [&](const CatalogueInfo& info) {
+        return wrapped_height(k, inner, caption, info.about.data()) + caption * 0.4f;
+    };
+    const auto block_h = [&](const CatalogueInfo& info) {
+        return body * 1.4f + licence_h(info) + about_h(info) + k.s(tok::kS4);
+    };
+    float blocks = 0.0f;
     for (const CatalogueInfo& info : catalogue_infos()) {
-        listed += info.enabled ? 1 : 0;
+        blocks += info.enabled ? block_h(info) : 0.0f;
     }
-    const float content = hit + gap + static_cast<float>(listed) * block + hit +
-                          caption * 1.6f;
+    const float content = hit + gap + blocks + hit + caption * 1.6f;
     const float h = std::min(area.h() - 2.0f * margin, content + 2.0f * pad);
     // On whole pixels, so the icons on it sit centred.
     const float x = std::floor(area.cx() - w * 0.5f);
@@ -349,9 +371,10 @@ void LibraryScreen::draw_credits(Kit& k, UiModel& model, LibraryPort& port, cons
             continue;
         }
         const CatalogueIndexState& st = port.catalogue_state(info.id);
-        cdl->AddRectFilled({tx - k.s(tok::kS3), cy + k.s(tok::kS1)},
-                           {tx - k.s(tok::kS3) + k.s(lib_tok::kBand), cy + block - k.s(tok::kS4)},
-                           u32(catalogue_colour(info.id)), k.s(lib_tok::kBand) * 0.5f);
+        cdl->AddRectFilled(
+            {tx - k.s(tok::kS3), cy + k.s(tok::kS1)},
+            {tx - k.s(tok::kS3) + k.s(lib_tok::kBand), cy + block_h(info) - k.s(tok::kS4)},
+            u32(catalogue_colour(info.id)), k.s(lib_tok::kBand) * 0.5f);
         FitText name;
         name.assign(info.name);
         const float name_w = text_size(k.bold, body, name.c_str()).x;
@@ -382,20 +405,12 @@ void LibraryScreen::draw_credits(Kit& k, UiModel& model, LibraryPort& port, cons
                  st.kind == CatalogueIndexState::Kind::Failed ? col::kWarning : col::kText3,
                  status_cut.c_str());
         cy += body * 1.4f;
-        FitText lic;
-        lic.assign(info.licence);
-        if (!info.credit.empty()) {
-            lic.append(" \xC2\xB7 Credit: ");
-            lic.append(info.credit);
-        }
-        const FitText lic_cut = fit(k.regular, label, lic.view(), inner);
-        label_at(k, cdl, k.regular, label, {tx, cy, tx + inner, cy + label * 1.4f},
-                 LabelAlign::Left, col::kText2, lic_cut.c_str());
-        cy += label * 1.4f;
-        const FitText about = fit(k.regular, caption, info.about, inner);
-        label_at(k, cdl, k.regular, caption, {tx, cy, tx + inner, cy + caption * 1.4f},
-                 LabelAlign::Left, col::kText3, about.c_str());
-        cy += caption * 1.4f + k.s(tok::kS4);
+        wrapped_text(k, cdl, {tx, cy + label * 0.2f}, inner, label, col::kText2,
+                     licence_line(info).c_str());
+        cy += licence_h(info);
+        wrapped_text(k, cdl, {tx, cy + caption * 0.2f}, inner, caption, col::kText3,
+                     info.about.data()); // a literal, so it ends with a NUL
+        cy += about_h(info) + k.s(tok::kS4);
     }
     // Online: on or off, and the listings read again.
     catalogue_sweep::drawn(Setting::GetSongsOnline);

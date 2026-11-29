@@ -1,0 +1,24 @@
+% Songs of the World: Wilhelmus
+% Melody checked note by note against:
+%   Coenraad V. Bos, Dutch Folk-Songs, G. Schirmer, New York, copyright 1917, pp. 2-3
+%   (Wikimedia Commons, File:Dutch folk-songs - with piano accompaniment (IA dutchfolksongswi00bosc).pdf),
+%   in its key of G with its changes of time. Only the voice line is taken, not the book's piano part.
+% Melody: public domain (traditional, c. 1568).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:Wilhelmus
+C:Traditional
+M:2/2
+L:1/8
+Q:1/4=88
+K:G
+V:1 clef=treble name="Right hand"
+D2 | G2G2 ABcA | B2AB c2B2 | [M:2/4] AG A2 | [M:4/4] G6 D2 |
+G2G2 ABcA | B2AB c2B2 | [M:2/4] AG A2 | [M:4/4] G6 Bc |
+[M:3/4] d4 e2 | d4 c2 | B2AB c2 | B2A2G2 | A4 D2 |
+GFGA B2 | A4 G2 | F2D2 EF | G2G2F2 | G6 |]
+V:2 clef=bass name="Left hand"
+z2 | G,4 D,4 | G,4 C,2G,2 | [M:2/4] D,4 | [M:4/4] G,6 z2 |
+G,4 D,4 | G,4 C,2G,2 | [M:2/4] D,4 | [M:4/4] G,6 z2 |
+[M:3/4] G,4 C,2 | D,6 | G,6 | G,6 | D,6 |
+G,6 | C,6 | D,6 | G,2C,2D,2 | G,6 |]

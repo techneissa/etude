@@ -1,0 +1,24 @@
+% Songs of the World: Fuchs, du hast die Gans gestohlen
+% Melody checked note by note against:
+%   Friederike Merck, Unser Liederbuch, vol. 1, B. Schott's Soehne, Mainz, copyright 1900,
+%   p. 12 (Der Gaensedieb) (Wikimedia Commons, File:Unser Liederbuch - die beliebtesten Kinderlieder (IA unserliederbuchd01merc).pdf),
+%   transposed from D down a tone to C.
+% Melody: public domain (traditional).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:Fuchs, du hast die Gans gestohlen
+C:Traditional
+M:2/4
+L:1/8
+Q:1/4=88
+K:C
+V:1 clef=treble name="Right hand"
+CDEF | GGGG | AFcA | G3 z |
+AFcA | G3 z | GFFF | FEEE |
+EDED | CEG z | GFFF | FEEE |
+EDED | C3 z |]
+V:2 clef=bass name="Left hand"
+C,4 | C,4 | F,4 | C,4 |
+F,4 | C,4 | G,,4 | C,4 |
+G,,4 | C,4 | G,,4 | C,4 |
+G,,4 | C,4 |]

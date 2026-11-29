@@ -9,7 +9,11 @@ void LibraryBinding::update_catalogues() {
     if (!catalogues_) {
         return;
     }
-    catalogues_->search(catalogue_.query());
+    // The filters belong to one search: an empty field starts without them.
+    if (catalogue_.query().empty()) {
+        catalogue_filter_ = {};
+    }
+    catalogues_->search(catalogue_.query(), catalogue_filter_);
     catalogues_->poll();
     // Finished downloads, once the history is read (so the catalogue's group is found, not made
     // twice).
@@ -20,6 +24,7 @@ void LibraryBinding::update_catalogues() {
         }
         if (d->content_hash != 0) {
             history_.set_song_origin(d->content_hash, song_origin_of(d->entry, now_utc_s_));
+            catalogue_.prefs_changed(d->content_hash); // a copy listed already takes its style
             // The catalogue's name and composer for it, unless the player gave it their own.
             SongPrefs prefs;
             if (const auto it = history_.song_prefs().find(d->content_hash);
@@ -126,6 +131,11 @@ std::span<const CatalogueHit> LibraryBinding::catalogue_hits() const {
 
 std::string_view LibraryBinding::catalogue_hits_query() const {
     return catalogues_ ? catalogues_->hits_query() : std::string_view();
+}
+
+const CategoryFilter& LibraryBinding::catalogue_offered() const {
+    static const CategoryFilter kNone;
+    return catalogues_ ? catalogues_->offered() : kNone;
 }
 
 const CatalogueIndexState& LibraryBinding::catalogue_state(CatalogueId id) const {

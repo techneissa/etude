@@ -91,13 +91,14 @@ constexpr std::string_view kUpsertPrefs =
 // Where downloaded songs came from (migration 4): the latest download of a file wins.
 constexpr std::string_view kUpsertSource =
     "INSERT INTO song_sources (content_hash, catalogue, catalogue_id, title, composer, licence, "
-    "licence_url, credit, source_url, page_url, downloaded_utc_s) "
-    "VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11) "
+    "licence_url, credit, source_url, page_url, downloaded_utc_s, style, composer_born) "
+    "VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13) "
     "ON CONFLICT (content_hash) DO UPDATE SET catalogue = excluded.catalogue, "
     "catalogue_id = excluded.catalogue_id, title = excluded.title, composer = excluded.composer, "
     "licence = excluded.licence, licence_url = excluded.licence_url, credit = excluded.credit, "
     "source_url = excluded.source_url, page_url = excluded.page_url, "
-    "downloaded_utc_s = excluded.downloaded_utc_s";
+    "downloaded_utc_s = excluded.downloaded_utc_s, style = excluded.style, "
+    "composer_born = excluded.composer_born";
 // What the player settled about versions of one piece (migration 6).
 constexpr std::string_view kInsertOverride =
     "INSERT INTO version_overrides (profile_id, hash_a, hash_b) VALUES (?1, ?2, ?3) "

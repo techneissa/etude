@@ -20,9 +20,9 @@ namespace etude {
 //             skip_forward_seconds, bar_style, bar_pinned, view_mode, band_difficulty,
 //             weighted_score, abc_chords, the metronome, the accompaniment, recent_colors and how
 //             the library is shown (library_sort, library_sort_reversed, library_group,
-//             library_filter, library_levels, library_hands, library_view, library_scroll,
-//             group_versions) and the free-play scale overlay (scale_overlay, scale_root,
-//             scale_type, scale_fingers)
+//             library_filter, library_levels, library_hands, library_styles, library_eras,
+//             library_lengths, library_view, library_scroll, group_versions) and the free-play
+//             scale overlay (scale_overlay, scale_root, scale_type, scale_fingers)
 //   [session] every key: the song the person left, its position, speed, hands, loop, auto
 //             speed-up, count-in, mode, transposition, section and plan item, and the keyboard
 //             choice and range

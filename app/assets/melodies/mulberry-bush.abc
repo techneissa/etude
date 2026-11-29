@@ -1,0 +1,24 @@
+% Songs of the World: Here We Go Round the Mulberry Bush
+% Melody checked note by note against:
+%   Walter Crane, The Baby's Opera (first published 1877; F. Warne printing), p. 10
+%   (Internet Archive, https://archive.org/details/babysoperabookof00cran),
+%   the chorus and the first verse, transposed from E down a major third to C.
+% Melody: public domain (traditional).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:Here We Go Round the Mulberry Bush
+C:Traditional
+M:6/8
+L:1/8
+Q:3/8=76
+K:C
+V:1 clef=treble name="Right hand"
+CCC C2E | G2E C2C | D2D D2E | D2B, G,3 |
+CCC C2E | G2E C2E | DED CB,A, | G,3 G,2z |
+DDD D2E | D2B, G,3 | GGG G2A | G2E C3 |
+DDE F2G | A2B c2A | GBG FED | C3 C2z |]
+V:2 clef=bass name="Left hand"
+C,6 | C,6 | G,,6 | G,,6 |
+C,6 | C,6 | G,,6 | G,,6 |
+G,,6 | G,,6 | C,6 | C,6 |
+G,,6 | F,6 | G,,6 | C,6 |]

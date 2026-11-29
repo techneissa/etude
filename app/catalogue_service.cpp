@@ -33,6 +33,28 @@ std::string safe_name(std::string_view id) {
     return out;
 }
 
+// DCMLab's tables, one a corpus. A corpus whose table does not come is left out and `reason` says
+// so; the others stand. False when none came, or the fetching was called off.
+template <class Get>
+bool fetch_dcml(const Get& get, const IndexHooks& hooks, std::vector<CatalogueEntry>& out,
+                std::string& reason) {
+    std::string missed;
+    std::string body;
+    for (const std::string_view corpus : dcml_corpora()) {
+        if (get(dcml_index_url(corpus), body)) {
+            parse_dcml_corpus(body, corpus, out);
+        } else if (hooks.still_wanted && !hooks.still_wanted()) {
+            return false;
+        } else {
+            missed = reason;
+        }
+    }
+    if (!missed.empty()) {
+        reason = out.empty() ? missed : "Some songs are missing (a corpus's table: " + missed + ")";
+    }
+    return missed.empty() || !out.empty();
+}
+
 } // namespace
 
 std::uint64_t catalogue_entry_key(CatalogueId source, std::string_view id) {
@@ -116,16 +138,19 @@ void CatalogueService::refresh() {
     net_wake_.notify_all();
 }
 
-void CatalogueService::search(std::string_view query) {
+void CatalogueService::search(std::string_view query, const CategoryFilter& filter) {
     query = query.substr(0, kMaxQueryBytes);
     {
         std::lock_guard lock(mutex_);
-        if (query == query_) {
+        if (query == query_ && filter == filter_) {
             return;
         }
+        if (query != query_) {
+            query_at_ = std::chrono::steady_clock::now();
+        }
         query_.assign(query.data(), query.size());
+        filter_ = filter;
         ++query_serial_;
-        query_at_ = std::chrono::steady_clock::now();
         searching_ = true;
     }
     search_wake_.notify_one();
@@ -150,6 +175,7 @@ bool CatalogueService::poll() {
         snapshot_ = shared_hits_snapshot_;
         hits_.assign(shared_hits_.begin(), shared_hits_.end());
         hits_query_.assign(shared_hits_query_);
+        offered_ = shared_offered_;
         last_search_ns_ = shared_search_ns_;
         changed = true;
     }
@@ -427,6 +453,11 @@ bool fetch_catalogue_index(Fetcher& fetcher, CatalogueId id, std::vector<Catalog
         }
         break;
     }
+    case CatalogueId::Dcml:
+        if (!fetch_dcml(get, hooks, out, reason)) {
+            return false;
+        }
+        break;
     }
     if (out.empty()) {
         reason = "The catalogue's listing could not be read";

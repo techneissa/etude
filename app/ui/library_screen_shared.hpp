@@ -370,6 +370,8 @@ inline ImVec4 catalogue_colour(CatalogueId id) {
         return {0.88f, 0.54f, 0.35f, 1.0f};
     case CatalogueId::OpenScoreLieder:
         return {0.61f, 0.77f, 0.48f, 1.0f};
+    case CatalogueId::Dcml:
+        return {0.88f, 0.46f, 0.62f, 1.0f};
     }
     return col::kText3;
 }

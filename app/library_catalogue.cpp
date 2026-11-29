@@ -184,7 +184,7 @@ std::vector<std::uint64_t> LibraryCatalogue::take_unseen() { return std::exchang
 static bool entry_facts_differ(const SongEntry& e, const CatalogueSong& s) {
     return e.half_stars != s.half_stars || e.left_keys != s.left_keys ||
            e.right_keys != s.right_keys || e.bar_count != s.bars || e.note_count != s.notes ||
-           (e.left_notes > 0) != s.left;
+           e.plays_left() != s.left;
 }
 
 // The values of `v` moved to where their songs went: place i gets what from[i] held, else `empty`.
@@ -425,8 +425,8 @@ static bool take_entry(CatalogueSong& s, const LibraryItem& item, std::string_vi
         s.duration_s = e.duration_s;
         s.difficulty = e.difficulty;
         s.half_stars = e.half_stars;
-        s.left = e.left_notes > 0;
-        s.right = e.right_notes > 0 || (e.unknown_notes > 0 && e.left_notes == 0);
+        s.left = e.plays_left();
+        s.right = e.plays_right();
         s.left_keys = e.left_keys;
         s.right_keys = e.right_keys;
         s.bars = e.bar_count;
@@ -444,7 +444,31 @@ static bool take_entry(CatalogueSong& s, const LibraryItem& item, std::string_vi
     return sorted_by() != before;
 }
 
-void LibraryCatalogue::build_song(std::size_t i, const LibraryItem& item, const Prefs& prefs) {
+// What kind of piece the song is. A downloaded one keeps its catalogue's style word and the
+// composer's birth year.
+static SongCategories song_categories(const CatalogueSong& s, const LibraryItem& item,
+                                      const SongOrigin* origin) {
+    CategoryFacts f;
+    f.title = s.title;
+    f.composer = s.composer;
+    f.genre = s.genre;
+    f.level = s.difficulty;
+    f.duration_s = s.duration_s;
+    if (item.state == EntryState::Loaded) {
+        f.left_notes = item.entry.left_notes;
+        f.right_notes = item.entry.right_notes;
+        f.unknown_notes = item.entry.unknown_notes;
+    }
+    if (origin != nullptr) {
+        f.style_tag = origin->style;
+        f.composer_born = origin->composer_born;
+        f.born_of = origin->composer;
+    }
+    return categories_of(f);
+}
+
+void LibraryCatalogue::build_song(std::size_t i, const LibraryItem& item, const Prefs& prefs,
+                                  const Origins& origins) {
     SongRow& r = row_mut(i);
     CatalogueSong& s = r.song;
     const std::uint64_t old_hash = s.hash;
@@ -485,10 +509,13 @@ void LibraryCatalogue::build_song(std::size_t i, const LibraryItem& item, const 
     s.renamed = p != nullptr && !p->title.empty();
     s.composer.assign(new_composer);
     s.chosen_s = p != nullptr ? p->chosen_utc_s : 0;
+    const BundledSong* shipped = bundled(s.hash);
+    s.bundled = shipped != nullptr;
     const std::string_view first_folder =
         std::string_view(s.folder).substr(0, std::min(s.folder.find('/'), s.folder.size()));
     const std::string_view new_genre =
-        shown_text(p != nullptr ? std::string_view(p->genre) : std::string_view(), first_folder);
+        shown_text(p != nullptr ? std::string_view(p->genre) : std::string_view(),
+                   shipped != nullptr ? std::string_view(shipped->country) : first_folder);
     rank_changed = rank_changed || s.genre != new_genre;
     s.genre.assign(new_genre);
     s.favourite = p != nullptr && p->favourite;
@@ -527,7 +554,9 @@ void LibraryCatalogue::build_song(std::size_t i, const LibraryItem& item, const 
         alpha_slots_[i] = static_cast<std::uint8_t>(alpha_slot(rk->title_key));
         r.rank_key = std::move(rk);
     }
-    index_.set(i, {s.title, s.composer, s.genre, s.folder, s.file_name});
+    const auto origin = s.hash != 0 ? origins.find(s.hash) : origins.end();
+    s.categories = song_categories(s, item, origin != origins.end() ? &origin->second : nullptr);
+    index_.set(i, {s.title, s.composer, s.genre, s.folder, s.file_name, s.categories});
     if (s.state == EntryState::Loaded && s.hash != 0) {
         r.version_input = std::make_shared<const VersionInput>(VersionInput{
             s.hash, {s.title, s.composer, s.file_name, s.folder, s.half_stars, item.entry.melody}});
@@ -561,7 +590,7 @@ void LibraryCatalogue::apply_plays(std::size_t i) {
 }
 
 bool LibraryCatalogue::sync(const LibraryState& library, std::span<const RunRecord> runs,
-                            const Prefs& prefs, std::int64_t budget_ns) {
+                            const Prefs& prefs, std::int64_t budget_ns, const Origins& origins) {
     const std::int64_t start = budget_ns > 0 ? clock_ns() : 0;
     const bool remapped = library_dirty_;
     if (library_dirty_) {
@@ -642,7 +671,7 @@ bool LibraryCatalogue::sync(const LibraryState& library, std::span<const RunReco
         edited_ = edited_ || dirty_flag_[i] == kDirtyEdit;
         dirty_flag_[i] = 0;
         if (i < library.items.size()) {
-            build_song(i, library.items[i], prefs);
+            build_song(i, library.items[i], prefs, origins);
         }
         ++done;
         mark_songs_dirty();
@@ -716,9 +745,13 @@ void LibraryCatalogue::prepare_browse(std::int32_t today, bool search) {
     in_here_flags_.resize(n);
     const bool by_folder =
         scope_.kind == LibraryScope::Kind::All || scope_.kind == LibraryScope::Kind::Folder;
+    offered_ = {};
+    const CategoryFilter chosen = category_filter(order_);
+    base_.resize(n);
+    faceted_.reserve(n);
     for (std::size_t i = 0; i < n; ++i) {
         CatalogueSong& s = song_mut(i);
-        s.inbox = s.state == EntryState::Loaded &&
+        s.inbox = s.state == EntryState::Loaded && !s.bundled &&
                   is_new_import(s.added_s, now_utc_s_, s.runs > 0, s.grouped);
         inbox_count_ += s.inbox ? 1 : 0;
         inbox_flags_[i] = s.inbox ? 1 : 0;
@@ -733,6 +766,7 @@ void LibraryCatalogue::prepare_browse(std::int32_t today, bool search) {
         f.favourite = s.piece_favourite;
         f.left = s.left;
         f.right = s.right;
+        f.categories = s.categories;
         bool in_scope = true;
         switch (scope_.kind) {
         case LibraryScope::Kind::All:
@@ -748,10 +782,14 @@ void LibraryCatalogue::prepare_browse(std::int32_t today, bool search) {
             break;
         }
         // A file that cannot be read is not shown.
-        include_[i] = s.state != EntryState::Failed && in_scope &&
-                              passes_filter(f, order_.filter, today) && passes_facets(f, order_)
-                          ? 1
-                          : 0;
+        const bool base =
+            s.state != EntryState::Failed && in_scope && passes_filter(f, order_.filter, today);
+        base_[i] = base ? 1 : 0;
+        include_[i] = base && passes_facets(f, order_) ? 1 : 0;
+        // A search offers the values of its hits instead (browse).
+        if (base && !search) {
+            offer_facets(f, chosen, order_.hands, offered_);
+        }
     }
     if (version_words_dirty_) {
         rebuild_version_words();
@@ -778,8 +816,16 @@ void LibraryCatalogue::browse(std::int32_t today) {
     near_.reserve(kNearMatches);
     searching_ = false;
     if (search) {
-        const std::vector<SearchHit>& hits =
-            index_.search(query_, {recency_, favourite_}, include_);
+        // The facets go over the hits, which also say what the filter rows may offer.
+        faceted_.clear();
+        const CategoryFilter chosen = category_filter(order_);
+        for (const SearchHit& h : index_.search(query_, {recency_, favourite_}, base_)) {
+            offer_facets(facts_[h.song], chosen, order_.hands, offered_);
+            if (include_[h.song] != 0) {
+                faceted_.push_back(h);
+            }
+        }
+        const std::vector<SearchHit>& hits = faceted_;
         searching_ = true;
         if (view_groups_cards_) {
             collapse_hits(hits);

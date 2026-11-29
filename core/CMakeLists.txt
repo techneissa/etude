@@ -187,6 +187,7 @@ add_library(etude_core
   src/song_board.cpp
   src/song_builder.cpp
   src/song_catalogue.cpp
+  src/song_catalogue_dcml.cpp
   src/song_catalogue_lieder.cpp
   src/song_categories.cpp
   src/song_composers.cpp

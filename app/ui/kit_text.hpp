@@ -27,6 +27,11 @@ std::string_view screen_text(std::string_view text);
 void text_at(const Kit& k, ImDrawList* dl, ImFont* font, float size, ImVec2 pos, ImVec4 colour,
              const char* text);
 ImVec2 text_size(ImFont* font, float size, const char* text);
+// `text` in the regular font wrapped at `wrap` wide: between words, and inside a word or an address
+// longer than a line. The height it takes, and the same drawn from `at`.
+float wrapped_height(const Kit& k, float wrap, float size, const char* text);
+float wrapped_text(const Kit& k, ImDrawList* dl, ImVec2 at, float wrap, float size, ImVec4 ink,
+                   const char* text);
 // `text_size(...).x`, kept per font, size and words until the fonts are rebuilt (`forget_fonts`), for
 // text measured every frame that seldom changes.
 float text_width(ImFont* font, float size, const char* text);

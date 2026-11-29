@@ -1,0 +1,20 @@
+% Songs of the World: Hoedje van papier
+% Melody checked note by note against:
+%   J. van Vloten and M.A. Brandts Buys, Nederlandsche baker- en kinderrijmen, 4th ed.,
+%   Leiden 1894 (DBNL facsimile, https://www.dbnl.org/tekst/vlot002nede11_01/),
+%   transposed from F down a fourth to C.
+% Melody: public domain (traditional).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:Hoedje van papier
+C:Traditional
+M:4/4
+L:1/8
+Q:1/4=100
+K:C
+V:1 clef=treble name="Right hand"
+C2 E2 G2 E2 | FF D2 EE C2 | C2 E2 G2 E2 | FF DD C2 z2 |
+DD DD DE F2 | EE EE EF G2 | C2 E2 G2 E2 | FF DD C2 z2 |]
+V:2 clef=bass name="Left hand"
+C,8 | G,,4 C,4 | C,8 | G,,4 C,4 |
+G,,8 | C,8 | C,8 | G,,4 C,4 |]

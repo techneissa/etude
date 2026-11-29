@@ -164,8 +164,28 @@ float LibraryScreen::draw_get_songs(Kit& k, UiModel& model, LibraryPort& port, I
         label_at(k, dl, k.regular, label, {hx, y, at.x + width - pad - hit, y + hit},
                  LabelAlign::Left, col::kText3, count.c_str());
     }
-    if (round_button(k, "##get-credits", lib_icon::kInfo, {at.x + width - pad - hit * 0.5f, y + hit * 0.5f},
-                     false, Idle::None)) {
+    // Filters, left of the credits, while the matches have something to filter by.
+    const CategoryFilter& chosen = port.catalogue_filter();
+    if (!chosen.empty() || !port.catalogue_offered().empty()) {
+        const int on = (chosen.styles != 0) + (chosen.eras != 0) + (chosen.levels != 0) +
+                       (chosen.lengths != 0);
+        FitText text;
+        if (on > 0) {
+            text.format("Filters %d", on);
+        } else {
+            text.assign("Filters");
+        }
+        const float fw = chip_width(k, lib_icon::kFunnel, text.view(), nullptr);
+        const float fx = at.x + width - pad - hit - k.s(tok::kHitGap) - fw;
+        if (text_chip(k, "##get-filters", lib_icon::kFunnel, text.view(), nullptr, {fx, y}, fw,
+                      over_ == Over::GetFilters || on > 0)) {
+            over_ = Over::GetFilters;
+            anchor_ = {fx + fw, y + hit};
+        }
+        long_press_tip(k, "Filter the free songs");
+    }
+    if (round_button(k, "##get-credits", lib_icon::kInfo,
+                     {at.x + width - pad - hit * 0.5f, y + hit * 0.5f}, false, Idle::None)) {
         credits_back_ = Over::None;
         over_ = Over::Credits;
     }
@@ -244,7 +264,12 @@ float LibraryScreen::draw_get_songs(Kit& k, UiModel& model, LibraryPort& port, I
     // The matches.
     if (snap != nullptr && current && get_list_.empty() && !snap->entries.empty()) {
         FitText line;
-        line.format("No free songs match \xE2\x80\x9C%s\xE2\x80\x9D", cat.query().c_str());
+        // With filters on, the search text stays in its field: a short line is never cut.
+        if (chosen.empty()) {
+            line.format("No free songs match \xE2\x80\x9C%s\xE2\x80\x9D", cat.query().c_str());
+        } else {
+            line.assign("No free songs match these filters");
+        }
         const FitText cut = fit(k.regular, label, line.view(), row_w);
         label_at(k, dl, k.regular, label, {x0, y, x0 + row_w, y + label * 1.6f + k.s(tok::kS1)},
                  LabelAlign::Left, col::kText2, cut.c_str());

@@ -330,7 +330,14 @@ ALTER TABLE runs ADD COLUMN score INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE runs ADD COLUMN covered_percent INTEGER NOT NULL DEFAULT 0;
 )sql";
 
-constexpr std::array<Migration, 13> kMigrations{{
+// Version 14: what a downloaded song's catalogue said it is, for the library's style and era
+// filters: its style word and the composer's birth year, both empty for a song downloaded before.
+constexpr std::string_view kVersion14 = R"sql(
+ALTER TABLE song_sources ADD COLUMN style TEXT NOT NULL DEFAULT '';
+ALTER TABLE song_sources ADD COLUMN composer_born INTEGER NOT NULL DEFAULT 0;
+)sql";
+
+constexpr std::array<Migration, 14> kMigrations{{
     {1, kVersion1},
     {2, kVersion2},
     {3, kVersion3},
@@ -344,6 +351,7 @@ constexpr std::array<Migration, 13> kMigrations{{
     {11, kVersion11},
     {12, kVersion12},
     {13, kVersion13},
+    {14, kVersion14},
 }};
 
 } // namespace

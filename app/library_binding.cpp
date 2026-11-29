@@ -154,7 +154,8 @@ void LibraryBinding::update(bool library_changed, std::int64_t now_utc_s) {
         catalogue_.prefs_changed();
     }
     catalogue_.sync(library_.state(), history_.runs(),
-                    history_.loading() ? held_view_ : history_.song_prefs(), kSyncBudgetNs);
+                    history_.loading() ? held_view_ : history_.song_prefs(), kSyncBudgetNs,
+                    history_.song_origins());
     if (!history_.loading()) {
         // The first time the library lists a song is its date added.
         std::vector<std::uint64_t> unseen = catalogue_.take_unseen();
@@ -699,7 +700,11 @@ const SongOrigin* LibraryBinding::origin(std::size_t i) const {
     }
     const auto& origins = history_.song_origins();
     const auto it = origins.find(catalogue_.song(i).hash);
-    return it == origins.end() ? nullptr : &it->second;
+    if (it != origins.end()) {
+        return &it->second;
+    }
+    const BundledSong* shipped = catalogue_.bundled(catalogue_.song(i).hash);
+    return shipped != nullptr ? &shipped->origin : nullptr;
 }
 
 KeyRange LibraryBinding::preview_keys() const {

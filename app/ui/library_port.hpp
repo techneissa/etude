@@ -154,6 +154,10 @@ class LibraryPort {
     virtual std::uint64_t catalogue_hits_serial() const = 0;
     // The text the hits are for (the search runs a moment after the typing stops).
     virtual std::string_view catalogue_hits_query() const = 0;
+    // The filters over the hits, and the values the filter chips may offer for the search text.
+    virtual void set_catalogue_filter(const CategoryFilter& filter) = 0;
+    virtual const CategoryFilter& catalogue_filter() const = 0;
+    virtual const CategoryFilter& catalogue_offered() const = 0;
     virtual const CatalogueIndexState& catalogue_state(CatalogueId id) const = 0;
     // Fetches every catalogue's index again now.
     virtual void refresh_catalogues() = 0;

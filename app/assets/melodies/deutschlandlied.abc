@@ -1,0 +1,25 @@
+% Songs of the World: Deutschlandlied
+% Melody checked note by note against:
+%   Ludwig Erk's song book of 1839, no. 43 (Wikimedia Commons, File:Gott erhalte Franz, den Kaiser
+%   (Erk 1839).jpg), in its key of F; its repeats written out, its grace notes left out.
+% Melody: public domain (Haydn, d. 1809).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:Deutschlandlied
+C:Joseph Haydn
+M:4/4
+L:1/16
+Q:1/4=80
+K:F
+V:1 clef=treble name="Right hand"
+F6G2 | A4G4B4A4 | G2E2F4 d4c4 | B4A4G4 A2F2 |
+c8 F6G2 | A4G4B4A4 | G2E2F4 d4c4 | B4A4G4 A2F2 |
+c8 G4A4 | G2E2C4 B4A4 | G2E2C4 c4B4 | A6A2 =B4 B2c2 |
+c8 f6e2 | d4c4 d6c2 | B4A4 G6 AB | c2d2B2G2 F4G4 |
+F8 f6e2 | d4c4 d6c2 | B4A4 G6 AB | c2d2B2G2 F4G4 | F8 |]
+V:2 clef=bass name="Left hand"
+z8 | F,8 C,8 | C,4F,4 B,,4F,4 | B,,4F,4C,4F,4 |
+C,8 F,8 | F,8 C,8 | C,4F,4 B,,4F,4 | B,,4F,4C,4F,4 |
+C,16 | C,12 F,4 | C,16 | F,8 G,8 |
+C,8 F,8 | B,,4F,4 B,,4F,4 | C,4F,4 C,8 | F,4B,,4F,4C,4 |
+F,16 | B,,4F,4 B,,4F,4 | C,4F,4 C,8 | F,4B,,4F,4C,4 | F,8 |]

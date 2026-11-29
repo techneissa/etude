@@ -1,0 +1,22 @@
+% Songs of the World: O Tannenbaum
+% Melody checked note by note against:
+%   Friederike Merck, Unser Liederbuch, vol. 1, B. Schott's Soehne, Mainz, copyright 1900,
+%   p. 33 (Der Tannebaum) (Wikimedia Commons, File:Unser Liederbuch - die beliebtesten Kinderlieder (IA unserliederbuchd01merc).pdf),
+%   in its key of F.
+% Melody: public domain (traditional).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:O Tannenbaum
+C:Traditional
+M:3/4
+L:1/8
+Q:1/4=92
+K:F
+V:1 clef=treble name="Right hand"
+C2 | F>F F3 G | A>A A3 A | GA B2 E2 | G2 F2 z c |
+cA d3 c | cB B3 B | BG c3 B | BA A2 C2 |
+F>F F3 G | A>A A3 A | GA B2 E2 | G2 F2 |]
+V:2 clef=bass name="Left hand"
+z2 | F,6 | F,6 | C,6 | C,2 F,4 |
+F,2 B,,4 | C,6 | C,6 | F,6 |
+F,6 | F,6 | C,6 | F,4 |]

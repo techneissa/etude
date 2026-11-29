@@ -1,0 +1,24 @@
+% Songs of the World: Au clair de la lune
+% Melody checked note by note against:
+%   Vieilles chansons et rondes pour les petits enfants, notees par Ch.-M. Widor, Plon, Paris 1884,
+%   p. 6 (Gallica scan on Wikimedia Commons, btv1b8595062f),
+%   in its key of G.
+% Melody: public domain (traditional).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:Au clair de la lune
+C:Traditional
+M:4/4
+L:1/4
+Q:1/4=100
+K:G
+V:1 clef=treble name="Right hand"
+GGGA | B2 A2 | GBAA | G3 z |
+GGGA | B2 A2 | GBAA | G3 z |
+AAAA | E2 E2 | AGFE | D4 |
+GGGA | B2 A2 | GBAA | G3 z |]
+V:2 clef=bass name="Left hand"
+G,4 | G,2 D,2 | G,2 D,2 | G,4 |
+G,4 | G,2 D,2 | G,2 D,2 | G,4 |
+A,,4 | A,,4 | A,,4 | D,4 |
+G,4 | G,2 D,2 | G,2 D,2 | G,4 |]

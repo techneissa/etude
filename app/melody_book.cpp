@@ -14,6 +14,11 @@ MelodyFileFn embedded_melody_files() {
     };
 }
 
+std::string_view embedded_melody_manifest_text() {
+    const std::span<const unsigned char> text = embedded_melody_manifest();
+    return {reinterpret_cast<const char*>(text.data()), text.size()};
+}
+
 void MelodyBook::set_best(const std::unordered_map<std::uint64_t, SongPlays>& plays) {
     for (MelodyPiece& p : pieces) {
         const auto it = plays.find(p.hash);
@@ -63,9 +68,7 @@ MelodyBook load_melody_book(std::string_view manifest_text, const MelodyFileFn& 
 }
 
 MelodyBook load_melody_book() {
-    const std::span<const unsigned char> text = embedded_melody_manifest();
-    return load_melody_book({reinterpret_cast<const char*>(text.data()), text.size()},
-                            embedded_melody_files());
+    return load_melody_book(embedded_melody_manifest_text(), embedded_melody_files());
 }
 
 std::optional<OpenedMelody> open_melody(const MelodyPiece& piece, const MelodyFileFn& files) {

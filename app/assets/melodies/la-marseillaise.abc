@@ -1,0 +1,30 @@
+% Songs of the World: La Marseillaise
+% Melody checked note by note against:
+%   The National Anthems of the Allies, G. Schirmer, New York, copyright 1917, pp. 6-7
+%   (Wikimedia Commons, File:National Anthems of the Allies.djvu), in its key of G, the French
+%   syllables' notes; the chorus once (the print repeats it). Only the voice line is taken.
+% Melody: public domain (Rouget de Lisle, d. 1836).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:La Marseillaise
+C:Claude Joseph Rouget de Lisle
+M:4/4
+L:1/16
+Q:1/4=108
+K:G
+V:1 clef=treble name="Right hand"
+z2D2D2D2 | G4G4A4A4 | d6B2 G3G B3G | E4 c8 A2F2 |
+G8 z4 G3A | B4B4B4 c3B | B2A2 A4 z4 A2B2 | c4c4c4 d3c |
+B8 z4 d2d2 | d4 B2G2 d4 B2G2 | D8 z2 D2D2F2 | A8 c4 A2F2 |
+G4G4 =F8 | E4 G2G2 G4 F2G2 | A8 z4 z2 A2 | _B6 B2 A2B2c2d2 |
+A8 z4 _B2A2 | G4G4 G2_B2A2G2 | G2F2- F8 z3 d | d8- d2d2B2G2 |
+A12 z3 d | d8- d2d2B2G2 | A12 D4 | G8 z4 A4 |
+B16 | c8 d4 e4 | A12 e4 | d8- d2B2c2A2 | G12 z4 |]
+V:2 clef=bass name="Left hand"
+z8 | G,8 D,8 | G,16 | C,8 D,8 |
+G,16 | G,16 | D,16 | D,16 |
+G,16 | G,16 | D,16 | C,8 A,,8 |
+B,,8 G,,8 | C,8 D,8 | D,16 | G,16 |
+D,16 | _E,16 | D,12 z4 | G,16 |
+D,16 | G,16 | D,16 | G,8 D,8 |
+G,16 | C,8 D,8 | D,16 | B,,8 D,8 | G,12 z4 |]

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Song categories, the rules alone: composers, title levels, length, hands and genre. A wrong one
 // hides a song the player asked for, or shows the wrong one.
+#include "etude/library.hpp"
+#include "etude/library_browse.hpp"
 #include "etude/song_categories.hpp"
 
 #include <doctest/doctest.h>
@@ -133,5 +135,67 @@ TEST_CASE("categories: a library song's genre gives a style, never an era") {
     f.title = "My song";
     f.genre = "Classical Jazz";
     CHECK(categories_of(f).styles == category_bit(SongStyle::Jazz));
+    CHECK(categories_of(f).era == SongEra::Unknown);
+}
+
+TEST_CASE("categories: filters combine, and a row offers what the other rows let through") {
+    BrowseSong easy_jazz;
+    easy_jazz.categories.styles = category_bit(SongStyle::Jazz);
+    easy_jazz.categories.era = SongEra::Modern;
+    easy_jazz.categories.length = SongLength::Short;
+    easy_jazz.difficulty = 1;
+    easy_jazz.left = easy_jazz.right = true;
+    BrowseSong hard_jazz = easy_jazz;
+    hard_jazz.difficulty = 4;
+    hard_jazz.left = false;
+    BrowseSong easy_baroque = easy_jazz;
+    easy_baroque.categories.styles = 0;
+    easy_baroque.categories.era = SongEra::Baroque;
+    BrowseSong unread; // nothing known: out of every filtered list, offered nowhere
+
+    BrowseOrder order;
+    order.styles = category_bit(SongStyle::Jazz);
+    order.levels = level_category_bit(1);
+    CHECK(passes_facets(easy_jazz, order));
+    CHECK_FALSE(passes_facets(hard_jazz, order));
+    CHECK_FALSE(passes_facets(easy_baroque, order));
+    CHECK_FALSE(passes_facets(unread, order));
+
+    FacetValues offered;
+    for (const BrowseSong& song : {easy_jazz, hard_jazz, easy_baroque, unread}) {
+        offer_facets(song, category_filter(order), order.hands, offered);
+    }
+    CHECK(offered.categories.styles == category_bit(SongStyle::Jazz));
+    CHECK(offered.categories.levels == (level_category_bit(1) | level_category_bit(4)));
+    CHECK(offered.categories.eras == category_bit(SongEra::Modern));
+    CHECK(offered.categories.lengths == category_bit(SongLength::Short));
+    CHECK(offered.hands == 1u << static_cast<int>(BrowseHands::Both));
+
+    BrowseOrder by_era;
+    by_era.eras = category_bit(SongEra::Baroque);
+    CHECK(passes_facets(easy_baroque, by_era));
+    CHECK_FALSE(passes_facets(easy_jazz, by_era));
+    BrowseOrder by_length;
+    by_length.lengths = category_bit(SongLength::Long);
+    CHECK_FALSE(passes_facets(easy_jazz, by_length));
+
+    // A note with no hand is played by both, so the song is under Both alone.
+    SongEntry unsplit;
+    unsplit.unknown_notes = 8;
+    BrowseSong no_hands;
+    no_hands.left = unsplit.plays_left();
+    no_hands.right = unsplit.plays_right();
+    BrowseOrder by_hands;
+    by_hands.hands = BrowseHands::Both;
+    CHECK(passes_facets(no_hands, by_hands));
+}
+
+TEST_CASE("categories: a renamed composer drops the source's birth year") {
+    CategoryFacts f;
+    f.born_of = "A. Unlisted";
+    f.composer_born = 1700;
+    f.composer = f.born_of;
+    CHECK(categories_of(f).era == SongEra::Baroque);
+    f.composer = "My Teacher";
     CHECK(categories_of(f).era == SongEra::Unknown);
 }

@@ -75,18 +75,37 @@ bool passes_filter(const BrowseSong& song, BrowseFilter filter, std::int32_t tod
 }
 
 int facet_count(const BrowseOrder& order) {
-    return ((order.levels & kLevelBits) != 0 ? 1 : 0) + (order.hands != BrowseHands::Any ? 1 : 0);
+    return ((order.styles & kStyleBits) != 0 ? 1 : 0) + ((order.eras & kEraBits) != 0 ? 1 : 0) +
+           ((order.levels & kLevelBits) != 0 ? 1 : 0) +
+           ((order.lengths & kLengthBits) != 0 ? 1 : 0) + (order.hands != BrowseHands::Any ? 1 : 0);
 }
 
-bool passes_facets(const BrowseSong& song, const BrowseOrder& order) {
-    const int levels = order.levels & kLevelBits;
-    if (levels != 0) {
-        if (song.difficulty < 1 || song.difficulty > 5 ||
-            (levels & (1 << (song.difficulty - 1))) == 0) {
-            return false;
-        }
-    }
-    switch (order.hands) {
+void clear_facets(BrowseOrder& order) {
+    order.styles = order.eras = order.lengths = 0;
+    order.levels = kAllLevels;
+    order.hands = BrowseHands::Any;
+}
+
+CategoryFilter category_filter(const BrowseOrder& order) {
+    CategoryFilter f;
+    f.styles = static_cast<std::uint16_t>(order.styles & kStyleBits);
+    f.eras = static_cast<std::uint8_t>(order.eras & kEraBits);
+    f.levels = static_cast<std::uint8_t>(order.levels & kLevelBits);
+    f.lengths = static_cast<std::uint8_t>(order.lengths & kLengthBits);
+    return f;
+}
+
+namespace {
+
+// The song's categories with the level the library shows.
+SongCategories filtered_categories(const BrowseSong& song) {
+    SongCategories c = song.categories;
+    c.level = song.difficulty <= 5 ? song.difficulty : 0;
+    return c;
+}
+
+bool passes_hands(const BrowseSong& song, BrowseHands hands) {
+    switch (hands) {
     case BrowseHands::Any:
         return true;
     case BrowseHands::Both:
@@ -97,6 +116,29 @@ bool passes_facets(const BrowseSong& song, const BrowseOrder& order) {
         return song.left && !song.right;
     }
     return true;
+}
+
+} // namespace
+
+bool passes_facets(const BrowseSong& song, const BrowseOrder& order) {
+    return passes_hands(song, order.hands) &&
+           passes(filtered_categories(song), category_filter(order));
+}
+
+void offer_facets(const BrowseSong& song, const CategoryFilter& chosen, BrowseHands hands,
+                  FacetValues& offered) {
+    const SongCategories categories = filtered_categories(song);
+    if (passes_hands(song, hands)) {
+        offer_categories(categories, chosen, offered.categories);
+    }
+    if (passes(categories, chosen)) {
+        for (const BrowseHands h :
+             {BrowseHands::Both, BrowseHands::RightOnly, BrowseHands::LeftOnly}) {
+            if (passes_hands(song, h)) {
+                offered.hands |= static_cast<std::uint8_t>(1u << static_cast<int>(h));
+            }
+        }
+    }
 }
 
 namespace {

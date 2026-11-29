@@ -618,6 +618,9 @@ template <class V, class S> void visit_app(V& v, S& s) {
     v.choice("library_filter", s.library.filter, Names(kLibraryFilterNames));
     v.integer("library_levels", s.library.levels, 0, kLevelBits);
     v.choice("library_hands", s.library.hands, Names(kLibraryHandsNames));
+    v.integer("library_styles", s.library.styles, 0, kStyleBits);
+    v.integer("library_eras", s.library.eras, 0, kEraBits);
+    v.integer("library_lengths", s.library.lengths, 0, kLengthBits);
     v.choice("library_view", s.library_view, Names(kLibraryViewNames));
     v.integer("library_scroll", s.library_scroll, 0, kMaxLibraryScroll);
     v.boolean("get_songs_online", s.get_songs_online);
