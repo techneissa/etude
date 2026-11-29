@@ -42,6 +42,7 @@
 #include "resume_keeper.hpp"
 #include "robot.hpp"
 #include "scene.hpp"
+#include "scratch_folder.hpp"
 #include "sections_controller.hpp"
 #include "sheet/sheet_view.hpp"
 #include "song_board_cache.hpp"
@@ -165,29 +166,32 @@ struct FrameCtx {
 // writes no file.
 HistoryOptions history_options_for(const std::filesystem::path& data_dir, bool writes);
 
-// The folders the library lists: the per-user Songs folder, and the repository's test songs in a
-// developer build.
-std::vector<std::filesystem::path> song_roots_for(const std::filesystem::path& data_dir);
+// The folders the library lists: the per-user Songs folder, the repository's test songs in a
+// developer build, and the Songs folder of `write_dir` when that is not the settings folder.
+std::vector<std::filesystem::path> song_roots_for(const std::filesystem::path& data_dir,
+                                                  const std::filesystem::path& write_dir);
 
-// "Get songs": where the catalogues are read from (the network, or a folder with --catalogue-sites) and cached.
+// "Get songs": where the catalogues are read from (the network, or a folder with
+// --catalogue-sites), where their listings are cached, and where previews and downloads go.
 etude::app::CatalogueService::Options
-catalogue_options_for(const WindowOptions& opt, const std::filesystem::path& data_dir);
+catalogue_options_for(const WindowOptions& opt, const std::filesystem::path& data_dir,
+                      const std::filesystem::path& write_dir);
 
 // The Songs folder's watcher: files that arrive from outside the app (the network folder, the phone
-// upload page, a copy in Finder) show up in the library, and its worker wakes the frame loop.
-etude::app::FolderWatcher::Options songs_watch_options(const std::filesystem::path& data_dir,
-                                                       bool writes);
+// upload page, a copy in Finder) show up in the library, and its worker wakes the frame loop. It
+// watches the folder under `write_dir`, where uploads and copies go.
+etude::app::FolderWatcher::Options songs_watch_options(const std::filesystem::path& write_dir);
 
 // The port the Add songs page reads: the real phone upload server (it starts when the page's switch
 // goes on, listening on the private LAN addresses, and never lets the open song be renamed, moved
-// or deleted), or with --upload-demo a fixed view.
+// or deleted), or with --upload-demo a fixed view. Its folders are under `write_dir`.
 std::unique_ptr<etude::app::ui::UploadPort>
-make_upload_port(const WindowOptions& opt, const std::filesystem::path& data_dir,
+make_upload_port(const WindowOptions& opt, const std::filesystem::path& write_dir,
                  etude::app::OpenSongBox& open_song, const etude::app::SongLengthBook& lengths);
 
-// The Add songs page's network folder and USB stick.
+// The Add songs page's network folder and USB stick; songs are copied under `write_dir`.
 std::unique_ptr<etude::app::SourcesController>
-make_sources(const WindowOptions& opt, const std::filesystem::path& data_dir);
+make_sources(const WindowOptions& opt, const std::filesystem::path& write_dir);
 
 // The best title the icon colours are given with no history: --icon-title, else 4 in the About demo
 // (some colours locked, some not), else -1 (the real one, from the profiles).
@@ -241,23 +245,30 @@ struct WindowBase {
 
     // Songs: the library folders, the practice history, and the controller that plays them.
     const std::filesystem::path data_dir{settings_directory(opt.settings_dir)};
-    etude::app::SongLibrary library{song_roots_for(data_dir)};
+    // Songs and previews are written under `write_dir`: the settings folder, or in a developer run
+    // a temporary folder. Declared before everything that writes there, so it is removed after
+    // their threads have ended.
+    const std::unique_ptr<etude::app::ScratchFolder> scratch{
+        writes_files ? nullptr : std::make_unique<etude::app::ScratchFolder>("etude-run")};
+    const std::filesystem::path write_dir{scratch ? scratch->path() : data_dir};
+    etude::app::SongLibrary library{song_roots_for(data_dir, write_dir)};
     etude::app::HistoryStore history{data_dir, history_options_for(data_dir, writes_files)};
     double history_open_ms = 0.0;
-    etude::app::LibraryBinding library_view{library, history, data_dir / "Removed songs"};
-    etude::app::CatalogueService catalogues{catalogue_options_for(opt, data_dir)};
+    etude::app::LibraryBinding library_view{library, history, write_dir / "Removed songs",
+                                              !writes_files};
+    etude::app::CatalogueService catalogues{catalogue_options_for(opt, data_dir, write_dir)};
     // New songs from outside the app: the library lists the folder again and one toast says how
     // many came. A song the app downloaded itself has its own notice, so it is taken off the
     // watcher's count (`own_downloads`, forgotten a few seconds after one, `watch_quiet_until`).
-    etude::app::FolderWatcher songs_watch{songs_watch_options(data_dir, writes_files)};
+    etude::app::FolderWatcher songs_watch{songs_watch_options(write_dir)};
     std::size_t downloads_seen = 0;
     etude::OwnDownloads own_downloads;
     // The song that is open, as the upload server's threads may read it; and the server's port.
     etude::app::OpenSongBox open_song_box;
     std::unique_ptr<etude::app::ui::UploadPort> upload_port{
-        make_upload_port(opt, data_dir, open_song_box, library.lengths())};
+        make_upload_port(opt, write_dir, open_song_box, library.lengths())};
     std::chrono::steady_clock::time_point watch_quiet_until{};
-    std::unique_ptr<etude::app::SourcesController> sources{make_sources(opt, data_dir)};
+    std::unique_ptr<etude::app::SourcesController> sources{make_sources(opt, write_dir)};
     std::unique_ptr<etude::app::ui::AboutPort> about_port{make_about_port(opt, data_dir)};
     // The app icon's colour at run time and the best title for its row on the About page.
     etude::app::IconService icon_service{developer_run(opt), icon_title_for(opt)};

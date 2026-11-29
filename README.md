@@ -4,9 +4,11 @@
 
 <h1>Etude</h1>
 
-**A piano practice station: a Raspberry Pi 5, a touch screen and your keyboard, with notes falling to the keys.**
+**Piano practice for a Raspberry Pi 5 with a touch screen.**
 
-Free and open source. Made for touch first, on a screen of 13 inches or more (15 inches is ideal).
+Plug in your keyboard and play along with falling notes, live sheet music, or both.
+
+Free and open source. Made for touch first; a touch screen of 15 inches or larger is ideal.
 
 ![platform](https://img.shields.io/badge/platform-Raspberry%20Pi%205%20%2B%20touch%20screen-informational)
 ![C++](https://img.shields.io/badge/C%2B%2B-20-blue)
@@ -93,7 +95,7 @@ Also: play with a USB MIDI keyboard, the on-screen keys or a microphone (experim
 | Part | What to get |
 | --- | --- |
 | Computer | Ideally a Raspberry Pi 5 with 4 GB or more, the official active cooler and the official 27 W USB-C power supply. A 2 GB Pi 5 and the Pi 4 are being tested. |
-| Screen | Ideally a touch monitor of 13 inches or larger (22 and 24 inches work too), with HDMI and USB touch. Controls are sized in real millimetres, so they stay easy to tap on any size. |
+| Screen | Ideally a touch screen of 15 inches or larger; bigger ones work too. A touch screen is recommended; a mouse also works. Controls are sized in real millimetres, so they stay easy to tap on any size. |
 | Storage | A 32 GB or larger A2 microSD card, or an NVMe drive |
 | Keyboard | Any USB MIDI keyboard. The reference is the Yamaha PSR-E383 (61 keys). No keyboard? Play the on-screen keys, with 49, 61, 76 or 88 keys. |
 
@@ -102,7 +104,7 @@ Power each monitor from its own supply, not from the Pi's USB ports.
 ## Install on a Raspberry Pi
 
 1. Flash **Raspberry Pi OS Lite (64-bit)** with Raspberry Pi Imager. Set a user, Wi-Fi and SSH in its settings.
-2. Plug in the touch monitor (HDMI and its USB touch cable) and the keyboard, boot, and log in.
+2. Plug in the screen (and its touch cable, if it has one) and the keyboard, boot, and log in.
 3. Install git:
 
    ```

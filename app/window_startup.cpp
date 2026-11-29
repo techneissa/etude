@@ -34,38 +34,39 @@
 
 namespace etude::app {
 
-// The folders the library lists: the per-user Songs folder, and the repository's test songs
-// in a developer build.
-std::vector<std::filesystem::path> song_roots_for(const std::filesystem::path& data_dir) {
+// The folders the library lists: the per-user Songs folder, the repository's test songs in a
+// developer build, and the one a developer run downloads into.
+std::vector<std::filesystem::path> song_roots_for(const std::filesystem::path& data_dir,
+                                                  const std::filesystem::path& write_dir) {
     std::vector<std::filesystem::path> song_roots{data_dir / "Songs"};
 #ifdef ETUDE_DEV_SONGS_DIR
     song_roots.emplace_back(ETUDE_DEV_SONGS_DIR);
 #endif
+    if (write_dir != data_dir) {
+        song_roots.push_back(write_dir / "Songs");
+    }
     return song_roots;
 }
 
-etude::app::FolderWatcher::Options songs_watch_options(const std::filesystem::path& data_dir,
-                                                       bool writes) {
+etude::app::FolderWatcher::Options songs_watch_options(const std::filesystem::path& write_dir) {
     etude::app::FolderWatcher::Options options;
-    options.root = data_dir / "Songs";
-    if (writes) {
-        std::error_code ec;
-        // The watcher needs a folder to watch.
-        std::filesystem::create_directories(options.root, ec);
-    }
+    options.root = write_dir / "Songs";
+    std::error_code ec;
+    // The watcher needs a folder to watch.
+    std::filesystem::create_directories(options.root, ec);
     options.on_report = [] { etude::app::wake_loop(etude::app::WakeSource::FolderWatch); };
     return options;
 }
 
 std::unique_ptr<etude::app::ui::UploadPort>
-make_upload_port(const WindowOptions& opt, const std::filesystem::path& data_dir,
+make_upload_port(const WindowOptions& opt, const std::filesystem::path& write_dir,
                  etude::app::OpenSongBox& open_song, const etude::app::SongLengthBook& lengths) {
     if (!opt.upload_demo.empty()) {
         return std::make_unique<etude::app::DemoUploadPort>(opt.upload_demo);
     }
     etude::app::UploadServerOptions options;
-    options.songs = data_dir / "Songs";
-    options.removed = data_dir / "Removed songs";
+    options.songs = write_dir / "Songs";
+    options.removed = write_dir / "Removed songs";
     options.port = opt.upload_port;
     options.all_interfaces = opt.upload_all_interfaces;
     options.request_deadline = std::chrono::seconds(opt.upload_deadline_s);
@@ -83,10 +84,10 @@ make_upload_port(const WindowOptions& opt, const std::filesystem::path& data_dir
 }
 
 std::unique_ptr<etude::app::SourcesController>
-make_sources(const WindowOptions& opt, const std::filesystem::path& data_dir) {
+make_sources(const WindowOptions& opt, const std::filesystem::path& write_dir) {
     etude::app::SourcesOptions options;
     options.roots = etude::app::default_volume_roots();
-    options.songs_folder = data_dir / "Songs";
+    options.songs_folder = write_dir / "Songs";
     if (!opt.fake_volume.empty()) {
         options.roots.pretend = opt.fake_volume;
     }
@@ -171,10 +172,12 @@ std::unique_ptr<etude::app::ui::AboutPort> make_about_port(const WindowOptions& 
 // searched offline too) and downloads into the Songs folder. Nothing is fetched until the
 // player turns them on.
 etude::app::CatalogueService::Options
-catalogue_options_for(const WindowOptions& opt, const std::filesystem::path& data_dir) {
+catalogue_options_for(const WindowOptions& opt, const std::filesystem::path& data_dir,
+                      const std::filesystem::path& write_dir) {
     etude::app::CatalogueService::Options catalogue_options;
     catalogue_options.cache_dir = data_dir / "Catalogue cache";
-    catalogue_options.songs_dir = data_dir / "Songs";
+    catalogue_options.files_dir = write_dir / "Catalogue cache";
+    catalogue_options.songs_dir = write_dir / "Songs";
     catalogue_options.keeps_cache = !developer_run(opt);
     if (opt.catalogue_sites.empty()) {
         catalogue_options.fetcher = std::make_unique<etude::app::CurlFetcher>();

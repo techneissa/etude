@@ -4,6 +4,7 @@
 #include "history_store_internal.hpp"
 
 #include "runs_file.hpp"
+#include "scratch_folder.hpp"
 #include "etude/run_columns.hpp"
 #include "etude/song_key.hpp"
 
@@ -24,7 +25,6 @@
 #include <variant>
 
 #include <fcntl.h>
-#include <stdlib.h> // mkdtemp
 #include <sys/file.h>
 #include <unistd.h>
 
@@ -465,13 +465,12 @@ int HistoryStore::open_memory_copy() {
     if (rc != SQLITE_OK || !path_present(path())) {
         return rc;
     }
-    std::error_code ec;
-    std::string name = (fs::temp_directory_path(ec) / "etude-history-XXXXXX").string();
-    if (ec || ::mkdtemp(name.data()) == nullptr) {
+    const ScratchFolder scratch("etude-history");
+    if (!scratch.made()) {
         return SQLITE_CANTOPEN;
     }
-    const fs::path scratch = name;
-    const fs::path copy = scratch / kHistoryFileName;
+    std::error_code ec;
+    const fs::path copy = scratch.path() / kHistoryFileName;
     for (std::string_view suffix : {"", "-wal", "-shm", "-journal"}) {
         fs::path from = path();
         from += suffix;
@@ -490,7 +489,6 @@ int HistoryStore::open_memory_copy() {
             rc = db_.copy_from(file);
         }
     }
-    fs::remove_all(scratch, ec);
     return rc;
 }
 

@@ -30,9 +30,10 @@ struct MoveDone {
     std::filesystem::path now; // where the file is: Moved and AlreadyThere
 };
 // `name`, when given, is the file's name in `to` (the upload page stores a temporary file under
-// the name the player sent); empty keeps the file's own.
+// the name the player sent); empty keeps the file's own. `keep_original` copies the file and
+// leaves it where it was (a developer run).
 MoveDone move_into(const std::filesystem::path& file, const std::filesystem::path& to,
-                   std::string* error, std::string_view name = {});
+                   std::string* error, std::string_view name = {}, bool keep_original = false);
 // Renames `file` inside its folder to `new_name`, never over another file: false, with the reason
 // in `error`, when the name is taken or the rename fails.
 bool rename_in_place(const std::filesystem::path& file, const std::string& new_name,
@@ -45,6 +46,7 @@ struct FileJob {
     Kind kind = Kind::Move;
     // Each file and the folder it goes into.
     std::vector<std::pair<std::filesystem::path, std::filesystem::path>> files;
+    bool keep_originals = false; // copies: each file also stays where it was
 };
 
 struct FileResult {

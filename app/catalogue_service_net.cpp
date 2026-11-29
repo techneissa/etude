@@ -219,7 +219,7 @@ bool CatalogueService::run_file(std::size_t at) {
     if (ok && keep) {
         // Copied under its final name beside the cache, then moved into the catalogue's folder
         // (numbered when the name is taken there; never over a file).
-        const fs::path staging = options_.cache_dir / "keep" / catalogue_file_name(entry);
+        const fs::path staging = options_.files_dir / "keep" / catalogue_file_name(entry);
         fs::create_directories(staging.parent_path(), ec);
         fs::remove(staging, ec);
         if (!write_file(staging, bytes)) {
@@ -285,7 +285,7 @@ void CatalogueService::sweep_cache() {
     std::vector<Cached> files;
     std::uint64_t total = 0;
     std::error_code ec;
-    for (fs::recursive_directory_iterator it(options_.cache_dir / "files", ec), end;
+    for (fs::recursive_directory_iterator it(options_.files_dir / "files", ec), end;
          !ec && it != end; it.increment(ec)) {
         std::error_code e2;
         if (!it->is_regular_file(e2)) {

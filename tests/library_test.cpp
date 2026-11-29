@@ -468,6 +468,12 @@ TEST_CASE("move_into keeps the name, numbers it when the folder has one, and nev
         CHECK(read_file(dir / "b" / name) == name);
     }
     CHECK(read_file(dir / "b" / "x (4).mid") == "new");
+
+    // keep_original (a developer run's Delete): a copy goes, the file stays
+    const MoveDone copied = move_into(dir / "b" / "x (4).mid", dir / "removed", &error, {}, true);
+    REQUIRE(copied.outcome == MoveOutcome::Moved);
+    CHECK(read_file(copied.now) == "new");
+    CHECK(read_file(dir / "b" / "x (4).mid") == "new");
 }
 
 TEST_CASE("the file mover runs its jobs off the caller's thread and reports each once") {

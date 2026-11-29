@@ -25,7 +25,10 @@ namespace etude::app {
 class LibraryBinding final : public ui::LibraryPort {
   public:
     // `removed`: the folder Delete moves songs into ("Removed songs" in the settings folder).
-    LibraryBinding(SongLibrary& library, HistoryStore& history, std::filesystem::path removed);
+    // `keeps_originals` (a developer run): Delete copies there and the song stays; Move does
+    // nothing.
+    LibraryBinding(SongLibrary& library, HistoryStore& history, std::filesystem::path removed,
+                   bool keeps_originals = false);
 
     // Once a frame: tells the catalogue what changed (`library_changed`: the library's poll said
     // so) and lets it catch up within its time budget; stores a date added for the songs read for
@@ -198,6 +201,7 @@ class LibraryBinding final : public ui::LibraryPort {
     std::int64_t chosen_clock_ = 0; // the time of the latest choice of a version
 
     std::filesystem::path removed_;
+    bool keeps_originals_ = false;
     LibraryFiles files_;
     std::vector<std::string> notices_;
     std::size_t downloads_landed_ = 0;

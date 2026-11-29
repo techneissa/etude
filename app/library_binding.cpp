@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "library_binding.hpp"
 
+#include "log_ring.hpp"
+
 #include <algorithm>
 #include <chrono>
 #include <map>
@@ -66,8 +68,10 @@ std::string_view folder_of(std::string_view relative) {
 
 } // namespace
 
-LibraryBinding::LibraryBinding(SongLibrary& library, HistoryStore& history, fs::path removed)
-    : library_(library), history_(history), removed_(std::move(removed)) {
+LibraryBinding::LibraryBinding(SongLibrary& library, HistoryStore& history, fs::path removed,
+                               bool keeps_originals)
+    : library_(library), history_(history), removed_(std::move(removed)),
+      keeps_originals_(keeps_originals) {
     preview_sound_.reserve(256);
     catalogue_.set_view_worker(&view_worker_);
 }
@@ -86,9 +90,13 @@ void LibraryBinding::update(bool library_changed, std::int64_t now_utc_s) {
     while (std::optional<FileResult> r = files_.take()) {
         std::string line;
         if (r->moved > 0) {
-            line = r->kind == FileJob::Kind::Remove
-                       ? "Removed " + songs_text(r->moved) + " (in Removed songs, to take back)"
-                       : "Moved " + songs_text(r->moved);
+            if (r->kind != FileJob::Kind::Remove) {
+                line = "Moved " + songs_text(r->moved);
+            } else if (keeps_originals_) {
+                line = "Copied " + songs_text(r->moved) + " to Removed songs (test run)";
+            } else {
+                line = "Removed " + songs_text(r->moved) + " (in Removed songs, to take back)";
+            }
         }
         if (r->skipped > 0) {
             line += (line.empty() ? "" : ". ") + songs_text(r->skipped) +
@@ -578,6 +586,10 @@ std::vector<std::size_t> LibraryBinding::movable_files(std::span<const std::size
 }
 
 void LibraryBinding::move_songs(std::span<const std::size_t> songs, std::string_view folder) {
+    if (keeps_originals_) {
+        log_printf("library: a developer run moves no song\n");
+        return;
+    }
     std::size_t skipped = 0;
     const std::vector<std::size_t> files = movable_files(songs, skipped);
     const fs::path to = library_.roots()[0] / fs::path(clean_folder(folder));
@@ -601,6 +613,7 @@ void LibraryBinding::remove_songs(std::span<const std::size_t> songs) {
     const std::vector<std::size_t> files = movable_files(songs, skipped);
     FileJob job;
     job.kind = FileJob::Kind::Remove;
+    job.keep_originals = keeps_originals_;
     for (const std::size_t i : files) {
         // Under Removed songs in the folders it had, so it can go back where it was.
         job.files.emplace_back(library_.path_at(i),

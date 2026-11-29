@@ -106,7 +106,8 @@ struct CatalogueDownload {
 class CatalogueService {
   public:
     struct Options {
-        std::filesystem::path cache_dir; // the indexes and the previews' files
+        std::filesystem::path cache_dir; // the indexes
+        std::filesystem::path files_dir; // previews' files, downloads under way; empty: cache_dir
         std::filesystem::path songs_dir; // where downloads go, in a folder per catalogue
         std::unique_ptr<Fetcher> fetcher;
         std::chrono::milliseconds debounce{120};

@@ -74,9 +74,10 @@ Step rename_no_replace(const fs::path& from, const fs::path& to, std::error_code
     return Step::Done;
 }
 
-// Copies `from` to `to` unless `to` exists (Taken), then removes `from`. A copy this call made is
-// removed again when the move cannot finish; a file that was there before is never touched.
-Step copy_then_remove(const fs::path& from, const fs::path& to, std::error_code& ec) {
+// Copies `from` to `to` unless `to` exists (Taken), then removes `from` when `remove` says so. A
+// copy this call made is removed again when the move cannot finish; a file that was there before
+// is never touched.
+Step copy_then_remove(const fs::path& from, const fs::path& to, std::error_code& ec, bool remove) {
     ec.clear();
     fs::copy_file(from, to, fs::copy_options::none, ec);
     if (ec == std::errc::file_exists) {
@@ -90,7 +91,9 @@ Step copy_then_remove(const fs::path& from, const fs::path& to, std::error_code&
         }
         return Step::Failed;
     }
-    fs::remove(from, ec);
+    if (remove) {
+        fs::remove(from, ec);
+    }
     if (ec) {
         fs::remove(to, ignored);
         return Step::Failed;
@@ -101,7 +104,7 @@ Step copy_then_remove(const fs::path& from, const fs::path& to, std::error_code&
 } // namespace
 
 MoveDone move_into(const fs::path& file, const fs::path& to, std::string* error,
-                   std::string_view name) {
+                   std::string_view name, bool keep_original) {
     const auto fail = [&](std::string why) {
         if (error != nullptr) {
             *error = std::move(why);
@@ -122,14 +125,14 @@ MoveDone move_into(const fs::path& file, const fs::path& to, std::string* error,
     const fs::path own_name = name.empty() ? file.filename() : fs::path(std::string(name));
     const std::string stem = own_name.stem().string();
     const std::string ext = own_name.extension().string();
-    bool other_disk = false;
+    bool copy = keep_original; // also set when no rename reaches the folder (another disk)
     for (int n = 1; n < kMaxNameTries; ++n) {
         const fs::path target =
             n == 1 ? to / own_name : to / (stem + " (" + std::to_string(n) + ")" + ext);
-        Step step = other_disk ? Step::OtherDisk : rename_no_replace(file, target, ec);
+        Step step = copy ? Step::OtherDisk : rename_no_replace(file, target, ec);
         if (step == Step::OtherDisk) {
-            other_disk = true;
-            step = copy_then_remove(file, target, ec);
+            copy = true;
+            step = copy_then_remove(file, target, ec, !keep_original);
         }
         switch (step) {
         case Step::Done:
@@ -237,7 +240,7 @@ void LibraryFiles::run() {
         r.kind = job.kind;
         for (const auto& [file, to] : job.files) {
             std::string error;
-            const MoveDone done = move_into(file, to, &error);
+            const MoveDone done = move_into(file, to, &error, {}, job.keep_originals);
             switch (done.outcome) {
             case MoveOutcome::Moved:
                 ++r.moved;

@@ -44,6 +44,9 @@ CatalogueService::CatalogueService(Options options) : options_(std::move(options
     if (!options_.now_utc_s) {
         options_.now_utc_s = system_now_utc_s;
     }
+    if (options_.files_dir.empty()) {
+        options_.files_dir = options_.cache_dir;
+    }
     hits_.reserve(options_.max_hits);
     hits_query_.reserve(kMaxQueryBytes);
     query_.reserve(kMaxQueryBytes);
@@ -353,7 +356,7 @@ fs::path CatalogueService::index_file(CatalogueId id) const {
 }
 
 fs::path CatalogueService::cache_file(const CatalogueEntry& e) const {
-    return options_.cache_dir / "files" / std::string(catalogue_info(e.source).key) /
+    return options_.files_dir / "files" / std::string(catalogue_info(e.source).key) /
            (safe_name(e.id) + catalogue_file_extension(e));
 }
 
