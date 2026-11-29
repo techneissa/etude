@@ -14,7 +14,7 @@ bool forward_to_sink(SoundSink& sink, const MidiEvent& ev) {
     }
     switch (ev.type) {
     case MidiEventType::NoteOn:
-        sink.note_on(ev.channel, ev.data1, ev.data2);
+        sink.note_on_at(ev.channel, ev.data1, ev.data2, ev.time_ns);
         return true;
     case MidiEventType::NoteOff:
         sink.note_off(ev.channel, ev.data1);

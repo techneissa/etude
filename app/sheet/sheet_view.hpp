@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Sheet music on screen: the frame-thread half. It asks the sheet worker to engrave the open song
-// at the size the note area wants, turns the systems it draws into textures (at most one a frame),
+// at the size the note area wants, turns the systems it draws into textures (one texture made and filled a frame),
 // and each frame colours the note marks from the song's grades and moves the cursor, writing into
 // buffers sized when the layout arrived: the steady state allocates nothing. A new engraving (a
 // resize, another view) is prepared behind the one on screen, which stays up, scaled, until the
@@ -121,6 +121,13 @@ class SheetView {
         int width = 0;
         int height = 0;
     };
+    // A system's picture on its way to the screen: its textures are made and filled one a frame,
+    // and it joins its engraving once it has all three.
+    struct Upload {
+        SheetPictureReady from;
+        Picture picture;  // system -1: none on its way
+        int textures = 0; // made and filled
+    };
     struct Engraving {
         std::uint64_t generation = 0;
         bool ready = false;
@@ -134,9 +141,13 @@ class SheetView {
         std::vector<int> box_of_written; // written bar -> its SheetBar (index), -1 for none
     };
 
+    static void destroy_textures(const Picture& p);
     void drop_pictures(Engraving& e);
+    void drop_upload();
     const Picture* picture_of(const Engraving& e, int system) const;
+    Engraving* engraving_of(std::uint64_t generation); // front_ or back_, null for neither
     void take_results(std::int64_t now_ns);
+    void upload_texture(std::int64_t now_ns);
     void ask_pictures(Engraving& e, int cursor_system);
     void picture_failed();
     void colour_marks(const SongController& songs, const Engraving& e, int system, double tick);
@@ -172,6 +183,7 @@ class SheetView {
     int failed_pictures_ = 0; // in a row: a picture not drawn or a texture not made
     Engraving front_; // on screen
     Engraving back_;  // being prepared
+    Upload upload_;
     // The page turn: the top slot's system, sliding.
     float turn_from_ = 0.0f;
     float turn_to_ = 0.0f;

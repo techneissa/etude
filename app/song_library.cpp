@@ -51,12 +51,6 @@ void SongLibrary::invalidate_abc() {
     }
 }
 
-std::string SongLibrary::canonical_key(const fs::path& file) const {
-    std::error_code ec;
-    const fs::path canonical = fs::weakly_canonical(file, ec);
-    return (ec ? file.lexically_normal() : canonical).generic_string();
-}
-
 std::vector<SongLibrary::Found> SongLibrary::list_folders(const std::vector<fs::path>& roots,
                                                           const std::vector<fs::path>& root_keys) {
     std::vector<Found> found;
@@ -102,58 +96,76 @@ std::size_t SongLibrary::scan() {
         priority_.clear();
         finished_ = true;
     }
-    adopt(list_folders(roots_, root_keys_));
+    adopt(list_library(roots_, root_keys_, expanded_));
     return state_.items.size();
 }
 
-void SongLibrary::adopt(std::vector<Found> files_found) {
+SongLibrary::Listing SongLibrary::list_library(const std::vector<fs::path>& roots,
+                                               const std::vector<fs::path>& root_keys,
+                                               const std::map<std::string, Expanded>& split) {
+    std::vector<Found> files_found = list_folders(roots, root_keys);
     // An ABC file is one entry; the worker splits it into its tunes. One that was split and has
     // not changed stays split, with the results it had.
+    Listing out;
     std::vector<Found> found;
     found.reserve(files_found.size());
-    std::map<std::string, Expanded> still_expanded;
     for (Found& f : files_found) {
         const std::string& rel = f.file.relative;
-        const auto split = expanded_.find(rel);
-        if (split != expanded_.end() &&
-            split->second.stamp == file_stamp(f.file.size, f.file.mtime) &&
+        const auto at = split.find(rel);
+        if (at != split.end() && at->second.stamp == file_stamp(f.file.size, f.file.mtime) &&
             lower(f.path.extension().string()) == ".abc") {
-            for (const std::string& address : split->second.addresses) {
+            for (const std::string& address : at->second.addresses) {
                 LibraryFile tune_file = f.file;
                 tune_file.relative = join_abc_location(rel, address);
                 found.push_back({f.path, std::move(tune_file), address, f.key});
             }
-            still_expanded[rel] = split->second;
+            out.expanded[rel] = at->second;
             continue;
         }
         found.push_back(std::move(f));
     }
-    expanded_ = std::move(still_expanded);
     std::vector<LibraryFile> files;
     files.reserve(found.size());
-    for (const Found& f : found) {
-        files.push_back(f.file);
-    }
-    LibraryState next = list_state(files, &state_);
-    // The paths and tunes in the order of the new state.
-    std::map<std::string, std::size_t> by_rel;
+    std::unordered_map<std::string_view, std::size_t> by_rel;
+    by_rel.reserve(found.size());
     for (std::size_t i = 0; i < found.size(); ++i) {
+        files.push_back(found[i].file);
         by_rel[found[i].file.relative] = i;
     }
-    paths_.clear();
-    tunes_.clear();
-    file_keys_.clear();
-    paths_.reserve(next.items.size());
-    tunes_.reserve(next.items.size());
-    file_keys_.reserve(next.items.size());
-    for (const LibraryItem& item : next.items) {
+    out.state = list_state(files);
+    // The paths and tunes in the order of the state.
+    out.paths.reserve(out.state.items.size());
+    out.tunes.reserve(out.state.items.size());
+    out.file_keys.reserve(out.state.items.size());
+    for (const LibraryItem& item : out.state.items) {
         Found& f = found[by_rel[item.relative]];
-        paths_.push_back(f.path);
-        tunes_.push_back(f.tune);
-        file_keys_.push_back(f.key);
+        out.paths.push_back(f.path);
+        out.tunes.push_back(f.tune);
+        out.file_keys.push_back(f.key);
     }
-    state_ = std::move(next);
-    index_dirty_ = true;
+    out.index = index_list(out.state, out.paths, out.file_keys, out.tunes);
+    return out;
+}
+
+void SongLibrary::adopt(Listing&& listing) {
+    keep_results(listing.state, state_, listing.index.by_relative);
+    state_ = std::move(listing.state);
+    paths_ = std::move(listing.paths);
+    tunes_ = std::move(listing.tunes);
+    file_keys_ = std::move(listing.file_keys);
+    expanded_ = std::move(listing.expanded);
+    index_ = std::move(listing.index);
+    index_dirty_ = false;
+    has_listing_ = true;
+}
+
+void SongLibrary::wait_for_listing() {
+    while (rescanning()) {
+        if (lister_.joinable()) {
+            lister_.join();
+        }
+        poll(); // takes the list in, and lists again if asked to meanwhile
+    }
 }
 
 void SongLibrary::rescan() {
@@ -168,10 +180,12 @@ void SongLibrary::rescan() {
     if (lister_.joinable()) {
         lister_.join(); // done already
     }
-    lister_ = spawn_thread([this, roots = roots_, keys = root_keys_] {
-        std::vector<Found> found = list_folders(roots, keys);
+    lister_ = spawn_thread([this, roots = roots_, keys = root_keys_, split = expanded_,
+                            version = expanded_version_] {
+        Listing listing = list_library(roots, keys, split);
+        listing.split_version = version;
         const std::lock_guard<std::mutex> lock(mutex_);
-        listed_ = std::move(found);
+        listed_ = std::move(listing);
         listed_ready_ = true; wake_loop(WakeSource::Library);
         lister_running_ = false;
     });
@@ -187,25 +201,32 @@ void SongLibrary::stop_lister() {
         lister_.join();
     }
     const std::lock_guard<std::mutex> lock(mutex_);
-    listed_.clear();
+    listed_ = Listing{};
     listed_ready_ = false;
     lister_running_ = false;
     rescan_again_ = false;
+}
+
+SongLibrary::Index SongLibrary::index_list(const LibraryState& state,
+                                           const std::vector<fs::path>& paths,
+                                           const std::vector<std::string>& file_keys,
+                                           const std::vector<std::string>& tunes) {
+    Index index;
+    index.by_relative.reserve(state.items.size());
+    for (std::size_t i = 0; i < state.items.size(); ++i) {
+        index.by_relative[state.items[i].relative] = i;
+        index.by_path.emplace(paths[i].generic_string(), i);
+        index.by_song.emplace(file_keys[i] + '#' + tunes[i], i);
+        index.by_file.emplace(file_keys[i], i);
+    }
+    return index;
 }
 
 void SongLibrary::ensure_index() const {
     if (!index_dirty_) {
         return;
     }
-    by_relative_.clear();
-    by_song_.clear();
-    by_file_.clear();
-    by_relative_.reserve(state_.items.size());
-    for (std::size_t i = 0; i < state_.items.size(); ++i) {
-        by_relative_[state_.items[i].relative] = i;
-        by_song_.emplace(file_keys_[i] + '#' + tunes_[i], i);
-        by_file_.emplace(file_keys_[i], i);
-    }
+    index_ = index_list(state_, paths_, file_keys_, tunes_);
     index_dirty_ = false;
 }
 
@@ -242,9 +263,10 @@ std::vector<std::string> SongLibrary::take_notices() {
 
 std::optional<AbcKnown> SongLibrary::abc_known(const fs::path& file, std::string_view tune) const {
     if (lower(file.extension().string()) != ".abc") {
-        return std::nullopt; // no other format has a listing: no need to canonicalise the path
+        return std::nullopt; // no other format has a listing
     }
-    return abc_known_by_key(canonical_key(file), tune);
+    const std::string* key = listed_key(file);
+    return key != nullptr ? abc_known_by_key(*key, tune) : std::nullopt;
 }
 
 std::optional<AbcKnown> SongLibrary::abc_known_at(std::size_t i) const {
@@ -278,7 +300,14 @@ AbcStatus SongLibrary::abc_status(const fs::path& file, std::string_view tune) c
     if (lower(file.extension().string()) != ".abc") {
         return AbcStatus::NotInLibrary;
     }
-    const std::string key = canonical_key(file);
+    if (!has_listing_) {
+        return AbcStatus::Pending; // the folders are being listed: not known yet
+    }
+    const std::string* found = listed_key(file);
+    if (found == nullptr) {
+        return AbcStatus::NotInLibrary;
+    }
+    const std::string& key = *found;
     const auto listed = abc_files_.find(key);
     if (listed != abc_files_.end()) {
         for (const AbcTune& t : listed->second.tunes) {
@@ -314,8 +343,8 @@ AbcRestoreStep decide_abc_restore(const AbcRestoreState& state) {
     return AbcRestoreStep::Restore;
 }
 
-std::string SongLibrary::relative_path(const fs::path& file, std::string_view tune) const {
-    const fs::path key = canonical_key(file);
+std::string SongLibrary::relative_path(const SongPlace& place, std::string_view tune) const {
+    const fs::path key = place.key;
     for (const fs::path& root : root_keys_) {
         const fs::path rel = key.lexically_relative(root);
         const std::string text = generic(rel);
@@ -352,30 +381,47 @@ std::optional<SongPath> SongLibrary::resolve_song(std::string_view relative) con
             return std::nullopt;
         }
     }
+    if (!has_listing_ && !roots_.empty()) {
+        // No list to ask yet (a start-up restore): whoever reads the file finds out whether it
+        // is there.
+        return SongPath{roots_.front() / rel, std::string(where.tune)};
+    }
+    ensure_index();
     for (const fs::path& root : roots_) {
-        std::error_code ec;
         const fs::path candidate = root / rel;
-        if (fs::is_regular_file(candidate, ec)) {
+        if (index_.by_path.contains(candidate.generic_string())) {
             return SongPath{candidate, std::string(where.tune)};
         }
     }
     return std::nullopt;
 }
 
-std::optional<std::size_t> SongLibrary::index_of(const fs::path& file,
+std::optional<std::size_t> SongLibrary::index_of(const SongPlace& place,
                                                  std::string_view tune) const {
-    return index_by_key(canonical_key(file), tune);
+    return index_by_key(place.key, tune);
+}
+
+const std::string* SongLibrary::listed_key(const fs::path& file) const {
+    ensure_index();
+    const auto at = index_.by_path.find(file.generic_string());
+    return at != index_.by_path.end() ? &file_keys_[at->second] : nullptr;
+}
+
+std::optional<std::size_t> SongLibrary::listed_index(const fs::path& file,
+                                                     std::string_view tune) const {
+    const std::string* key = listed_key(file);
+    return key != nullptr ? index_by_key(*key, tune) : std::nullopt;
 }
 
 std::optional<std::size_t> SongLibrary::index_by_key(const std::string& key,
                                                      std::string_view tune) const {
     ensure_index();
-    const auto exact = by_song_.find(key + '#' + std::string(tune));
-    if (exact != by_song_.end()) {
+    const auto exact = index_.by_song.find(key + '#' + std::string(tune));
+    if (exact != index_.by_song.end()) {
         return exact->second;
     }
-    const auto first = by_file_.find(key);
-    if (first != by_file_.end()) {
+    const auto first = index_.by_file.find(key);
+    if (first != index_.by_file.end()) {
         return first->second;
     }
     return std::nullopt;

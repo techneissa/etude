@@ -15,6 +15,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <map>
+#include <new>
 #include <numeric>
 #include <vector>
 
@@ -134,10 +135,7 @@ SheetSource from_written(const WrittenScore& written, bool loaded) {
     return out;
 }
 
-} // namespace
-
-
-SheetSource sheet_source_for_score(std::span<const std::uint8_t> bytes, const AbcOptions& abc) {
+SheetSource source_of_score(std::span<const std::uint8_t> bytes, const AbcOptions& abc) {
     const SongFileFormat format = sniff_song_format(bytes.data(), bytes.size());
     WrittenScore written;
     if (format == SongFileFormat::Abc) {
@@ -177,6 +175,21 @@ SheetSource sheet_source_for_score(std::span<const std::uint8_t> bytes, const Ab
                                                  : score_detail::score_from_musicxml(doc).ok;
     }
     return from_written(written, ok);
+}
+
+} // namespace
+
+SheetSource sheet_source_for_score(std::span<const std::uint8_t> bytes, const AbcOptions& abc) {
+    const char* reason = "out of memory";
+    try {
+        return source_of_score(bytes, abc);
+    } catch (const std::bad_alloc&) {
+    } catch (...) {
+        reason = "unreadable file";
+    }
+    SheetSource out;
+    out.reason = reason;
+    return out;
 }
 
 MidiGrid midi_grid(const Song& song) {

@@ -177,7 +177,9 @@ void LibraryScreen::draw_flat(Kit& k, UiModel& model, LibraryPort& port, const B
         return bottom - (origin.y - scroll);
     };
     const bool filtered = cat.order().filter != BrowseFilter::All || facet_count(cat.order()) > 0;
-    if (cat.size() == 0) {
+    if (cat.size() == 0 && port.listing()) {
+        lead = message(icon::kListMusic, "Reading your songs\xE2\x80\xA6", nullptr);
+    } else if (cat.size() == 0) {
         lead = message(icon::kListMusic, "No songs yet",
                        "Put song files (MIDI, MusicXML, MuseScore, ABC) in the Songs folder");
     } else if (order.empty() && cat.searching() && !port.catalogue_hits().empty()) {
@@ -407,7 +409,9 @@ void LibraryScreen::draw_shelves(Kit& k, UiModel& model, LibraryPort& port, cons
         top += places_h;
     }
     if (shelves.empty()) {
-        const char* line = cat.size() == 0 ? "No songs yet" : "No songs here";
+        const char* line = cat.size() > 0   ? "No songs here"
+                           : port.listing() ? "Reading your songs\xE2\x80\xA6"
+                                            : "No songs yet";
         const float ts = k.s(tok::kBody);
         const float line_y = origin.y + top + k.s(tok::kS5) - scroll;
         label_at(k, dl, k.bold, ts,

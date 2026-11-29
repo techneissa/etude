@@ -163,7 +163,7 @@ void IconAudit::write_labels(std::FILE* out, const ui::PixelView& a, const ui::P
             face == nullptr || ui::label_inside(ink.box.left, ink.box.right, face_l, face_r);
         const char* verdict = off_screen         ? "offscreen"
                               : !whole || l.cut  ? "cut"
-                              : overlapped       ? "overlap"
+                              : overlapped || l.covered ? "overlap"
                               : !ink.found       ? "none"
                               : !inside          ? "spill"
                               : off.ok           ? "ok"

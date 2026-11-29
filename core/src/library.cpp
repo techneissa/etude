@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <new>
 
 namespace etude {
 
@@ -128,8 +129,10 @@ SongEntry make_song_entry(const Song& song, std::span<const std::uint8_t> bytes,
     return e;
 }
 
-LibraryLoad load_library_entry(std::span<const std::uint8_t> bytes, std::string_view file_name,
-                               const LibraryLoadOptions& options) {
+namespace {
+
+LibraryLoad load_entry(std::span<const std::uint8_t> bytes, std::string_view file_name,
+                       const LibraryLoadOptions& options) {
     LibraryLoad out;
     out.format = sniff_song_format(bytes);
     if (out.format == SongFileFormat::Abc) {
@@ -201,24 +204,59 @@ LibraryLoad load_library_entry(std::span<const std::uint8_t> bytes, std::string_
     return out;
 }
 
+} // namespace
+
+LibraryLoad load_library_entry(std::span<const std::uint8_t> bytes, std::string_view file_name,
+                               const LibraryLoadOptions& options) {
+    MidiFileError error = MidiFileError::Corrupt;
+    try {
+        return load_entry(bytes, file_name, options);
+    } catch (const std::bad_alloc&) {
+        error = MidiFileError::TooLarge;
+    } catch (...) {
+    }
+    LibraryLoad out;
+    out.error = error;
+    out.message = "the file could not be read";
+    return out;
+}
+
+namespace {
+
+// Takes runs[i], not a repeat of an earlier run, into its song's summary.
+void count_run(std::unordered_map<std::uint64_t, SongPlays>& plays, std::span<const RunRecord> runs,
+               std::size_t i) {
+    const RunRecord& r = runs[i];
+    if (r.song_hash == 0) {
+        return;
+    }
+    SongPlays& p = plays[r.song_hash];
+    ++p.runs;
+    p.last_run_index = static_cast<int>(i);
+    p.last_day = r.local_day;
+    if (r.all.graded >= kMinGradedForBest) {
+        const int permille = static_cast<int>(std::lround(r.all.accuracy().value_or(0.0) * 1000.0));
+        p.best_permille = std::max(p.best_permille, permille);
+    }
+}
+
+} // namespace
+
 std::unordered_map<std::uint64_t, SongPlays> summarise_plays(std::span<const RunRecord> runs) {
     std::unordered_map<std::uint64_t, SongPlays> out;
     for (std::size_t i : unique_run_indices(runs)) {
-        const RunRecord& r = runs[i];
-        if (r.song_hash == 0) {
-            continue;
-        }
-        SongPlays& p = out[r.song_hash];
-        ++p.runs;
-        p.last_run_index = static_cast<int>(i);
-        p.last_day = r.local_day;
-        if (r.all.graded >= kMinGradedForBest) {
-            const int permille =
-                static_cast<int>(std::lround(r.all.accuracy().value_or(0.0) * 1000.0));
-            p.best_permille = std::max(p.best_permille, permille);
-        }
+        count_run(out, runs, i);
     }
     return out;
+}
+
+void add_play(std::unordered_map<std::uint64_t, SongPlays>& plays, std::span<const RunRecord> runs,
+              std::size_t i) {
+    const auto earlier = runs.first(i);
+    if (std::none_of(earlier.begin(), earlier.end(),
+                     [&](const RunRecord& r) { return same_run(r, runs[i]); })) {
+        count_run(plays, runs, i);
+    }
 }
 
 // ---- Browsing

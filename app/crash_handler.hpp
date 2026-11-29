@@ -2,9 +2,10 @@
 // The crash handler: on SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT or an uncaught C++ exception it
 // writes `<data folder>/crashes/<time>.txt` (the version, the OS, the screen, the song's title,
 // the stack and the last log lines) and lets the process die the way it would have, so systemd
-// still sees the crash and starts the crash screen. The signal's side calls only
-// async-signal-safe functions: `open`, `write`, `time`, `backtrace_symbols_fd`, `raise`, over
-// memory that exists since the start. No SDL.
+// still sees the crash and starts the crash screen. One thread writes the report; a thread that
+// crashes meanwhile waits for the process to end. The signal's side calls only async-signal-safe
+// functions: `open`, `write`, `time`, `backtrace_symbols_fd`, `pthread_self`, `pause`, `alarm`,
+// `signal`, `raise`, over memory that exists since the start. No SDL.
 #pragma once
 
 #include <filesystem>

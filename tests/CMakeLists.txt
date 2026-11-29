@@ -10,8 +10,10 @@ add_executable(etude_tests
   history_store_test.cpp
   key_signature_test.cpp
   library_test.cpp
+  mic_test.cpp
   midi_test.cpp
   musicxml_test.cpp
+  piano_synth_test.cpp
   pitch_test.cpp
   release_pack_mac_test.cpp
   repeats_test.cpp
@@ -25,7 +27,7 @@ add_executable(etude_tests
 # The app and helper code under test is built once, in etude_app_core and etude_helper_core; the two
 # helper files with test hooks are built here.
 target_link_libraries(etude_tests PRIVATE etude_app_core etude_helper_core etude::core
-  doctest::doctest etude_warnings)
+  etude_synth doctest::doctest etude_warnings)
 add_test(NAME etude_tests COMMAND etude_tests)
 target_compile_definitions(etude_tests PRIVATE
   ETUDE_HELPER_TEST_HOOKS

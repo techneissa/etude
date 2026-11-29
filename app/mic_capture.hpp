@@ -3,6 +3,7 @@
 #pragma once
 
 #include "mic_pipeline.hpp"
+#include "mic_reopen.hpp"
 
 #include <SDL3/SDL_audio.h>
 
@@ -12,11 +13,6 @@
 #include <vector>
 
 namespace etude::app {
-
-struct MicDevice {
-    SDL_AudioDeviceID id = 0;
-    std::string name;
-};
 
 // The recording devices SDL lists. Needs SDL's audio subsystem initialised. Listing does not open
 // a device, so it never triggers a permission prompt.

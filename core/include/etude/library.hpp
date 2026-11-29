@@ -216,6 +216,10 @@ struct SongPlays {
 // the highest accuracy of a run with at least kMinGradedForBest graded notes, rounded to
 // thousandths). Runs with hash 0 are left out.
 std::unordered_map<std::uint64_t, SongPlays> summarise_plays(std::span<const RunRecord> runs);
+// Takes runs[i] into `plays`, the summary of the runs before it, so that it is the summary of the
+// runs up to and with it.
+void add_play(std::unordered_map<std::uint64_t, SongPlays>& plays, std::span<const RunRecord> runs,
+              std::size_t i);
 
 // ---- Browsing
 

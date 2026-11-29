@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The microphone as the frame loop sees it: opens and closes capture as the chosen input source
-// asks, applies the tuning settings, turns pitch events into MidiEvents (tagged
-// InputSource::Microphone) and "not sure" markers, and serves the Input settings page. Main thread
-// only; the capture callback and the analysis thread are MicPipeline's.
+// asks and as devices come and go, applies the tuning settings, turns pitch events into MidiEvents
+// (tagged InputSource::Microphone) and "not sure" markers, and serves the Input settings page. Main
+// thread only; the capture callback and the analysis thread are MicPipeline's.
 #pragma once
 
 #include "mic_capture.hpp"
 #include "mic_inbox.hpp"
 #include "mic_pipeline.hpp"
+#include "mic_reopen.hpp"
 #include "ui/input_port.hpp"
 #include "wav_feeder.hpp"
 
@@ -73,8 +74,11 @@ class MicSource final : public ui::InputPort {
     void calibrate_noise(std::int64_t now_ns) override;
     void reset_tuning() override;
 
-    // An SDL audio device was added or removed.
-    void devices_changed() { devices_dirty_ = true; }
+    // An SDL recording device was added or removed.
+    void devices_changed() {
+        devices_dirty_ = true;
+        reopen_.devices_changed();
+    }
 
   private:
     void open(const AppSettings& settings, std::int64_t now_ns);
@@ -86,9 +90,8 @@ class MicSource final : public ui::InputPort {
     MicCapture capture_;
     std::unique_ptr<WavFeeder> feeder_;
     bool audio_subsystem_ = false;
-    std::string open_device_; // the setting the capture was opened for
-    std::string open_error_;
-    std::int64_t retry_at_ns_ = 0;
+    MicReopen reopen_;
+    std::string open_error_; // why the last open failed, empty when it did not
 
     MicInbox inbox_;
     std::vector<int> expected_;

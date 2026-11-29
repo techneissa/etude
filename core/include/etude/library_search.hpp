@@ -53,6 +53,8 @@ namespace etude {
 
 inline constexpr std::size_t kOneTypoLetters = 4;
 inline constexpr std::size_t kTwoTypoLetters = 8;
+// reorder(): a place no earlier song moves to.
+inline constexpr std::uint32_t kNoSearchSong = ~std::uint32_t{0};
 // The query's first words that count, and the bytes of a word that count (the rest is ignored).
 inline constexpr std::size_t kMaxQueryWords = 8;
 inline constexpr std::size_t kMaxSearchWordBytes = 32;
@@ -105,6 +107,9 @@ class SearchIndex {
     void set(std::size_t song, const SearchDoc& doc);
     // Keeps the first `n` songs.
     void resize(std::size_t n);
+    // The songs moved: song i is what song from[i] was, empty for kNoSearchSong. No earlier song
+    // is named twice. No text is read again.
+    void reorder(std::span<const std::uint32_t> from);
     std::size_t size() const { return songs_.size(); }
 
     // The songs matching `query`, best first (see above). `include`, when not empty, leaves out a

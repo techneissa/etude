@@ -54,12 +54,14 @@ class SongOpener {
         std::filesystem::path path;
         std::string tune;
         bool found = false; // the path names a regular file (checked on the loader's thread)
+        SongPlace place;    // its names (made on the loader's thread)
         SongFileLoad load;
         PreparedSong prepared; // valid when the request had a plan and the song loaded
     };
 
     // Asks for `path` (its tune in `options.tune`, and everything else the load needs, decided by
-    // the caller: the loader thread reads no state of the caller's). With a `plan`, the song's
+    // the caller: the loader thread reads no state of the caller's). With no tune, a path that ends
+    // in an ABC address is split by the loader (split_song_path). With a `plan`, the song's
     // practice tables are built after it loads. Never waits. Replaces the request before it, if
     // that has not been taken yet.
     void request(const std::filesystem::path& path, SongLoadOptions options,
@@ -107,7 +109,9 @@ class SavedSongRestore {
   public:
     struct Request {
         std::optional<SongPath> library;  // where the saved library path resolves, if anywhere
-        std::optional<SongPath> absolute; // the saved absolute path; empty when none was saved
+        // The saved absolute path, its ABC address still on it (the loader splits it); empty when
+        // none was saved.
+        std::optional<SongPath> absolute;
         SessionState saved;               // its paths and hash say which candidates count
         // How a candidate is read besides its bytes (the ABC tune the library listed, the chord
         // setting), decided on the frame thread.
@@ -117,6 +121,7 @@ class SavedSongRestore {
     struct Result {
         SongSource source = SongSource::Library;
         std::optional<SongPath> song; // the chosen candidate; empty when it had no path to try
+        SongPlace place;              // its names, once read
         SongProbe probe;              // what was found of it
         SongFileLoad load;            // its load, ok or not
         PreparedSong prepared;
@@ -139,11 +144,13 @@ class SavedSongRestore {
     enum class Stage : std::uint8_t { Idle, Library, Absolute };
     struct Candidate {
         std::optional<SongPath> song;
+        SongPlace place;
         SongProbe probe;
         SongFileLoad load;
         PreparedSong prepared;
     };
     void ask(SongOpener& opener, const SongPath& song);
+    void answer(Candidate& c, SongOpener::Opened&& opened) const;
     bool good(const Candidate& c) const;
     std::optional<Result> decide();
 

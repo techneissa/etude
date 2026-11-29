@@ -25,6 +25,9 @@ inline constexpr std::int64_t kMicMergeBeforeNs = 100'000'000;
 // How long a note confirmed by an expected-note verdict stays down, in ns. That mode reports an
 // onset and no note-off, so the key is released after this.
 inline constexpr std::int64_t kMicExpectedHoldNs = 300'000'000;
+// ... and never sooner than this after the verdict: a low chord is answered some 350 ms after its
+// onset, and its keys must still be seen.
+inline constexpr std::int64_t kMicExpectedShowNs = 120'000'000;
 
 // Extra time the evaluators wait for a microphone note beyond a keyboard's, in ms. A note is
 // reported after its pitch is confirmed (10 to 100 ms after the onset it is stamped with); an
@@ -84,8 +87,9 @@ struct MicEventIn {
 //   verdict is Unsure.
 // - Expected-note mode, a chord: every note the detector found present is pressed at the onset;
 //   when a note is neither present nor absent it is also Unsure.
-// - A note confirmed by an expected-note verdict is released kMicExpectedHoldNs later
-//   (release_due), or at once if the same note is pressed again.
+// - A note confirmed by an expected-note verdict is released kMicExpectedHoldNs after the onset,
+//   and no sooner than kMicExpectedShowNs after the verdict (release_due), or at once if the same
+//   note is pressed again.
 // - Both mode: a NoteOn for a note the keyboard pressed within kMicMergeNs before it (or
 //   kMicMergeBeforeNs after it; note_midi_press) is dropped, and so is its NoteOff. That holds
 //   even when the microphone still holds the note from an earlier strike: the keyboard owns the
@@ -123,14 +127,15 @@ class MicNoteBridge {
     int release_all(std::int64_t now_ns, MicOut* out, int capacity);
 
   private:
-    int press(int note, std::int64_t time_ns, bool timed_release, MicOut* out, int n);
+    static constexpr std::int64_t kNever = INT64_MIN / 2;
+    // `release_ns`: when to release it, or kNever to wait for the microphone's note-off.
+    int press(int note, std::int64_t time_ns, std::int64_t release_ns, MicOut* out, int n);
     // The keyboard pressed this note after the microphone did, so its release is the keyboard's.
     bool keyboard_owns(std::size_t i) const;
 
     bool learning_ = false;
     int confident_notes_ = 0; // since learning was switched on
 
-    static constexpr std::int64_t kNever = INT64_MIN / 2;
     std::array<bool, 128> down_{};   // pressed by this source and not released
     std::array<bool, 128> merged_{}; // heard right after the keyboard: its note-off is dropped
     std::array<std::int64_t, 128> midi_press_ns_ = [] {

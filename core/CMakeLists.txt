@@ -126,6 +126,7 @@ add_library(etude_core
   src/pitch_detect_note.cpp
   src/pitch_dsp.cpp
   src/pitch_eval.cpp
+  src/pitch_new_partials.cpp
   src/pitch_synth.cpp
   src/playback.cpp
   src/pointer_keys.cpp

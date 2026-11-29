@@ -24,15 +24,92 @@ float period_of(int note, int sample_rate) {
     return static_cast<float>(sample_rate) / hz_of(note, 440.0f);
 }
 
+int lowest_of(const int* notes, int count) {
+    return count > 0 ? *std::min_element(notes, notes + count) : 127;
+}
+
+// Full chord windows by the lowest note: kMaxChordFrame below C4 (a semitone under 15 Hz), half of
+// it below C5, kMaxFrame from there up.
+constexpr int kLowChordBelow = 60;
+constexpr int kMiddleChordBelow = 72;
+// A window resolves a partial when its main lobe, taken at this share, is within a semitone. Under
+// 1 so a window a hair short of that, as 16384 samples are for G2, still counts.
+constexpr float kResolveLobe = 0.9f;
+
+// Chord check. A partial counts when a spectral peak sits within kChordCents of it and reaches
+// kChordPeakFloor of the strongest peak (-30 dB in amplitude).
+constexpr float kChordCents = 25.0f;
+constexpr float kChordPeakFloor = 0.03f;
+// Another asked note's partial this close (or within the window's main lobe) hides which sounds.
+constexpr float kSharedCents = 50.0f;
+// Share of a note's own partials (weighted 1/n) heard: at least this is present, at most that
+// absent.
+constexpr float kPresentShare = 0.6f;
+constexpr float kAbsentShare = 0.3f;
+// The octave below sounds when a peak between this note's partials reaches this share of the
+// note's own strongest, and kBelowFloor of the strongest of all.
+constexpr float kBelowShare = 0.06f;
+constexpr float kBelowFloor = 0.01f;
+// A note also needs an odd partial: the key an octave up has only the even ones. In a frame under
+// kMaxFrame it must be this strong (-26 dB), since hammer noise can pass for a weak peak. A longer
+// frame spreads that noise thin and takes any counted peak: low keys' odd partials are often weaker
+// than -26 dB, and asking it of them loses whole chords below C3.
+constexpr float kOddPeak = 0.05f;
+
 } // namespace
 
 struct ExpectedNoteChecker::Impl {
-    explicit Impl(int rate) : sample_rate(rate), analyzer(rate, kMaxFrame) {}
+    explicit Impl(int rate) : sample_rate(rate), analyzer(rate, kMaxChordFrame) {}
     int sample_rate;
     dsp::FrameAnalyzer analyzer;
 
     float max_hz() const {
         return std::min(0.45f * static_cast<float>(sample_rate), kMaxPartialHz);
+    }
+
+    // Amplitude of the largest spectral peak within kChordCents of `f` that reaches `floor`;
+    // 0 when there is none. A neighbour key's partial peaks 100 cents away.
+    float peak_at(float f, float floor) const {
+        const float lo = f * std::exp2(-kChordCents / 1200.0f);
+        const float hi = f * std::exp2(kChordCents / 1200.0f);
+        const float bin = analyzer.bin_hz();
+        const float* mag = analyzer.magnitude();
+        const int first = std::max(1, static_cast<int>(std::floor(lo / bin)));
+        const int last = std::min(analyzer.bins() - 2, static_cast<int>(std::ceil(hi / bin)));
+        float best = 0.0f;
+        for (int k = first; k <= last; ++k) {
+            if (mag[k] < floor || mag[k] <= best || mag[k] < mag[k - 1] || mag[k] < mag[k + 1]) {
+                continue;
+            }
+            float at = 0.0f;
+            analyzer.peak(static_cast<float>(k) * bin, 0.4f * bin, &at);
+            if (at >= lo && at <= hi) {
+                best = mag[k];
+            }
+        }
+        return best;
+    }
+
+    // Whether a partial of a chord note other than `skip` lies too close to `f` to tell apart.
+    bool shared(float f, const ChordCheckResult& chord, int skip, float a4, float lobe_hz) const {
+        const float guard = std::max(f * (std::exp2(kSharedCents / 1200.0f) - 1.0f), lobe_hz);
+        for (int j = 0; j < chord.count; ++j) {
+            if (j == skip) {
+                continue;
+            }
+            const float g0 = hz_of(chord.notes[j], a4);
+            const float b = dsp::piano_inharmonicity(chord.notes[j]);
+            for (int m = 1; m <= 16; ++m) {
+                const float g = dsp::partial_hz(g0, m, b);
+                if (g > f + guard) {
+                    break;
+                }
+                if (std::fabs(g - f) <= guard) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     // Energy of partials n >= first_n of `f0` (those a neighbour semitone's partials no longer
@@ -68,13 +145,18 @@ int ExpectedNoteChecker::window_samples(int note, int sample_rate) {
 }
 
 int ExpectedNoteChecker::chord_window_samples(const int* notes, int count, int sample_rate) {
-    int lowest = 127;
-    for (int i = 0; i < count; ++i) {
-        lowest = std::min(lowest, notes[i]);
-    }
+    const int lowest = lowest_of(notes, count);
     // Chord partials sit close together, so the spectrum needs far more periods than one note.
     return std::clamp(static_cast<int>(std::ceil(10.0f * period_of(lowest, sample_rate))), 1024,
                       kMaxFrame);
+}
+
+int ExpectedNoteChecker::chord_full_window_samples(const int* notes, int count, int sample_rate) {
+    const int lowest = lowest_of(notes, count);
+    const int full = lowest < kLowChordBelow      ? kMaxChordFrame
+                     : lowest < kMiddleChordBelow ? 2 * kMaxFrame
+                                                  : kMaxFrame;
+    return std::max(full, chord_window_samples(notes, count, sample_rate));
 }
 
 ExpectedNoteResult ExpectedNoteChecker::check(const float* frame, int length, int expected_note,
@@ -244,74 +326,76 @@ ChordCheckResult ExpectedNoteChecker::check_chord(const float* frame, int length
     if (frame == nullptr || length < 256 || result.count == 0) {
         return result;
     }
-    if (length > kMaxFrame) {
-        frame += length - kMaxFrame;
-        length = kMaxFrame;
+    if (length > kMaxChordFrame) {
+        frame += length - kMaxChordFrame;
+        length = kMaxChordFrame;
     }
     d.analyzer.analyze(frame, length, 2);
     const float lobe = 2.0f * d.analyzer.resolution_hz();
     const float max_hz = d.max_hz();
+    float strongest = 0.0f;
+    for (int k = static_cast<int>(hz_of(kPianoLowNote, a4_hz) / d.analyzer.bin_hz());
+         k < d.analyzer.bins(); ++k) {
+        strongest = std::max(strongest, d.analyzer.magnitude()[k]);
+    }
+    const float floor = std::max(kChordPeakFloor * strongest, 1e-5f);
 
     for (int i = 0; i < result.count; ++i) {
         const int note = result.notes[i];
         const float f0 = hz_of(note, a4_hz);
         const float b = dsp::piano_inharmonicity(note);
         float weight = 0.0f;
-        float present = 0.0f;
-        float absent = 0.0f;
-        for (int n = 1; n <= 6; ++n) {
+        float heard = 0.0f;
+        float own = 0.0f; // the strongest peak at any of the note's partials
+        int usable = 0;
+        int hits = 0;
+        bool odd_hit = false;
+        for (int n = 1; n <= 8; ++n) {
             const float f = dsp::partial_hz(f0, n, b);
             if (f > max_hz) {
                 break;
             }
-            // Use only partials no other chord note shares and the window resolves from a
-            // semitone away.
-            const float guard = std::max(0.03f * f, 2.0f * lobe);
-            if (lobe > 0.045f * f) {
+            const float m = d.peak_at(f, floor);
+            own = std::max(own, m);
+            // Only partials no other chord note shares and the window resolves from a semitone
+            // away say whether this note sounds.
+            if (kResolveLobe * lobe > (kSemitone - 1.0f) * f ||
+                d.shared(f, result, i, a4_hz, lobe)) {
                 continue;
             }
-            bool shared = false;
-            for (int j = 0; j < result.count && !shared; ++j) {
-                if (j == i) {
-                    continue;
-                }
-                const float g0 = hz_of(result.notes[j], a4_hz);
-                const float gb = dsp::piano_inharmonicity(result.notes[j]);
-                for (int m = 1; m <= 16; ++m) {
-                    const float g = dsp::partial_hz(g0, m, gb);
-                    if (g > f + guard) {
-                        break;
-                    }
-                    if (std::fabs(g - f) <= guard) {
-                        shared = true;
-                        break;
-                    }
-                }
-            }
-            if (shared) {
-                continue;
-            }
-            const float tol = std::max(2.0f * d.analyzer.bin_hz(), 0.012f * f);
-            const float own = d.analyzer.peak_magnitude(f, tol);
-            const float ref = std::min(d.analyzer.peak_magnitude(f / kSemitone, tol),
-                                       d.analyzer.peak_magnitude(f * kSemitone, tol));
             const float w = 1.0f / static_cast<float>(n);
             weight += w;
-            if (own > 4.0f * ref && own > 1e-5f) {
-                present += w;
-            } else if (own < 1.5f * ref || own <= 1e-5f) {
-                absent += w;
+            ++usable;
+            if (m > 0.0f) {
+                heard += w;
+                ++hits;
+                odd_hit =
+                    odd_hit || (n % 2 == 1 && (length >= kMaxFrame || m > kOddPeak * strongest));
             }
         }
-        if (weight <= 0.0f) {
-            result.states[i] = ChordNoteState::NotSure;
-            continue;
+        if (usable == 0) {
+            continue; // not sure
         }
-        const float score = present / weight;
+        // The key an octave down has every partial of this one; its own lie halfway between.
+        bool below = false;
+        bool blind = false; // the window is too short to look there
+        if (note - 12 >= kPianoLowNote) {
+            const float b_below = dsp::piano_inharmonicity(note - 12);
+            for (int n = 1; n <= 11 && !below; n += 2) {
+                const float f = dsp::partial_hz(0.5f * f0, n, b_below);
+                if (!d.shared(f, result, -1, a4_hz, lobe)) {
+                    below =
+                        d.peak_at(f, std::max(kBelowShare * own, kBelowFloor * strongest)) > 0.0f;
+                } else if (n <= 3 && !d.shared(f, result, -1, a4_hz, 0.0f)) {
+                    blind = true;
+                }
+            }
+        }
+        const float score = heard / weight;
         result.scores[i] = score;
-        if (score >= 0.5f) {
+        if (score >= kPresentShare && hits >= std::min(2, usable) && odd_hit && !below && !blind) {
             result.states[i] = ChordNoteState::Present;
-        } else if (absent / weight >= 0.7f) {
+        } else if (score <= kAbsentShare && usable >= 2) {
             result.states[i] = ChordNoteState::Absent;
         } else {
             result.states[i] = ChordNoteState::NotSure;

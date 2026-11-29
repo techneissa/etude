@@ -250,12 +250,14 @@ ScoreLoadResult score_from_musicxml(const pugi::xml_document& doc) {
 } // namespace score_detail
 
 ScoreLoadResult load_musicxml(const std::uint8_t* data, std::size_t size) {
-    pugi::xml_document doc;
-    ScoreLoadResult error;
-    if (!parse_xml_bytes(data, size, doc, error)) {
-        return error;
-    }
-    return score_from_musicxml(doc);
+    return guarded_load([&]() -> ScoreLoadResult {
+        pugi::xml_document doc;
+        ScoreLoadResult error;
+        if (!parse_xml_bytes(data, size, doc, error)) {
+            return error;
+        }
+        return score_from_musicxml(doc);
+    });
 }
 
 const char* to_string(ScoreFileError error) {

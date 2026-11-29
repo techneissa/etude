@@ -4,19 +4,25 @@
 #include "crash_notice.hpp"
 #include "crash_thread.hpp"
 #include "log_ring.hpp"
+#include "quit_deadline.hpp"
 #include "upload_test_support.hpp"
 
 #include "etude/crash_report.hpp"
 
 #include <doctest/doctest.h>
 
+#include <atomic>
+#include <chrono>
 #include <csignal>
 #include <cstdint>
+#include <ctime>
+#include <fcntl.h>
 #include <fstream>
 #include <functional>
 #include <stdexcept>
 #include <string>
 #include <sys/resource.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <thread>
 #include <unistd.h>
@@ -144,6 +150,53 @@ TEST_CASE("crash: a real signal, an uncaught exception and a stack overflow each
     CHECK_FALSE(write_crash_report((t.path / "missing").c_str(), SIGSEGV, nullptr)); // no folder, no report
 }
 
+TEST_CASE("crash: a second thread crashing while the report is written does not end the process") {
+    for (const int second : {SIGSEGV, SIGBUS}) {
+        CAPTURE(second);
+        TempDir t;
+        const fs::path dir = t.path / "crashes";
+        const fs::path released = t.path / "released";
+        fs::create_directories(dir);
+        // The report's file is a pipe: its writer stands in the handler until the pipe is read.
+        std::vector<fs::path> pipes;
+        const std::int64_t now = ::time(nullptr);
+        for (std::int64_t at = now; at < now + 10; ++at) {
+            pipes.push_back(dir / name_at(at));
+            REQUIRE(::mkfifo(pipes.back().c_str(), 0600) == 0);
+        }
+        std::atomic<bool> raising{false}; // the second thread is about to crash
+        const int status = crash_in_child(dir, [&] {
+            ::signal(SIGALRM, SIG_IGN); // the handler sets it back: the sign that it is writing
+            std::thread([second, &raising] {
+                struct sigaction alarm_action{};
+                int tries = 0;
+                do {
+                    if (++tries > 10'000) {
+                        ::_exit(1); // no writer ever came: fail, never hang
+                    }
+                    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                    ::sigaction(SIGALRM, nullptr, &alarm_action);
+                } while (alarm_action.sa_handler != SIG_DFL);
+                raising = true;
+                ::raise(second);
+            }).detach();
+            std::thread([&] {
+                while (!raising) {
+                    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                }
+                std::ofstream(released) << "x";
+                for (const fs::path& pipe : pipes) {
+                    (void)::open(pipe.c_str(), O_RDONLY | O_NONBLOCK);
+                }
+            }).detach();
+            ::raise(SIGSEGV);
+        });
+        CHECK(fs::exists(released)); // the process was still there when the writer was let go
+        REQUIRE(WIFSIGNALED(status));
+        CHECK(WTERMSIG(status) == SIGSEGV);
+    }
+}
+
 TEST_CASE("crash: the home folder becomes ~, other paths <path>, profile names <profile>") {
     ScrubRules r;
     r.home = "/home/pat";
@@ -190,4 +243,29 @@ TEST_CASE("crash: profile names are scrubbed only once the history has loaded") 
     REQUIRE(notice.has_value());
     CHECK(notice->text.find("Mia") == std::string::npos);
     CHECK(read_file(t.path / kCrashFolder / name_at(1000)).find("Mia") == std::string::npos);
+}
+
+TEST_CASE("quit: a quit past its time limit ends the process, a finished one is left alone") {
+    int fired = 0; // read once the deadline's thread has ended
+    int code = -1;
+    const auto record = [&](int exit_code) {
+        ++fired;
+        code = exit_code;
+    };
+    {
+        QuitDeadline hung(record, [](auto&, auto&, const auto&) { return false; }); // time is up
+        hung.arm(1);
+    }
+    CHECK(fired == 1);
+    CHECK(code == 1);
+    {
+        QuitDeadline done(record, [](auto& wake, auto& lock, const auto& stopped) {
+            wake.wait(lock, stopped); // the time never runs out
+            return true;
+        });
+        done.arm(0);
+        done.disarm(); // a message box is up
+        done.arm(0);
+    }
+    CHECK(fired == 1);
 }

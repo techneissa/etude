@@ -7,6 +7,7 @@
 #include "etude/pitch_detect.hpp"
 
 #include "pitch_dsp.hpp"
+#include "pitch_new_partials.hpp"
 #include "etude/pitch.hpp"
 #include <algorithm>
 #include <array>
@@ -20,7 +21,13 @@ namespace pitch_detect_detail {
 
 namespace dsp = pitch_dsp;
 
-inline constexpr int kHistory = 8192;      // power of two; the longest frame plus the onset look-back
+inline constexpr int kHistory = 32768;     // power of two; the longest chord frame and more
+
+// How far back the audio before an onset is searched for what rings, from the newest sample.
+inline constexpr int kRingingReach = 8192;
+
+// Between kMaxFrame and its full window a chord is checked every this many hops (21 ms).
+inline constexpr int kChordEvery = 8;
 
 inline constexpr int kMaxFrame = 4096;     // longest analysis frame (85 ms at 48 kHz)
 
@@ -186,6 +193,21 @@ inline constexpr int kShortestUnsure = 2048;
 // No further flux onset this long after one: the same attack keeps raising the flux.
 inline constexpr int kOnsetRefractoryMs = 30;
 
+// The second onset test (NewPartials), for a chord the first one misses under a ringing one. This
+// many new peaks, each at least kNewPartialFloor loud and kNewPartialGateShare of the gate level
+// (so the room's noise has none), and no onset of the first test for kAfterOnsetMs: just after a
+// strike its own partials still build and beat. Its onset is placed kNewPartialsLag before the
+// frame that showed it.
+inline constexpr int kMinNewPartials = 4;
+
+inline constexpr float kNewPartialFloor = 4e-4f;
+
+inline constexpr float kNewPartialGateShare = 0.1f;
+
+inline constexpr int kAfterOnsetMs = 200;
+
+inline constexpr int kNewPartialsLag = 1536; // 32 ms
+
 // Lags analysed past the one read, so its interpolation has both neighbours.
 inline constexpr int kLagMargin = 2;
 
@@ -218,7 +240,7 @@ struct PitchDetector::Impl {
     std::vector<float> onset_time = std::vector<float>(kOnsetWindow);
     std::vector<kiss_fft_cpx> onset_spec = std::vector<kiss_fft_cpx>(kOnsetWindow / 2 + 1);
     std::vector<float> onset_prev = std::vector<float>(kOnsetWindow / 2 + 1, 0.0f);
-    std::vector<float> frame = std::vector<float>(kMaxFrame);
+    std::vector<float> frame = std::vector<float>(ExpectedNoteChecker::kMaxChordFrame);
     // The frame with the previous note combed out: y[n] = x[n] - x[n - its period].
     dsp::FrameAnalyzer comb_analyzer;
     // The audio just before the current onset: what was already sounding, back to the onset
@@ -253,6 +275,8 @@ struct PitchDetector::Impl {
     std::array<float, 16> recent_energy{}; // 2048 samples: longer than the lowest period
     int recent_index = 0;
     std::int64_t last_onset = std::numeric_limits<std::int64_t>::min() / 2;
+    dsp::NewPartials new_partials;
+    std::int64_t last_partials = 0; // when new partials were last reported
 
     // Note state.
     State state = State::Idle;
@@ -375,6 +399,10 @@ struct PitchDetector::Impl {
     // gate was open up to this onset.
     void hear_ringing(std::int64_t last, bool sounding);
 
+    // Open detection only: "not sure" for a strike that shows as new partials and nothing else.
+    // It never starts, ends or changes a note, so it can name no wrong key.
+    void hear_new_partials();
+
     void hop();
 
     int frame_length() const {
@@ -445,6 +473,7 @@ struct PitchDetector::Impl {
     void track_step();
 
     void expected_step();
+    void chord_step();
 
     void learn_tuning(int note, float hz);
 };

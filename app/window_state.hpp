@@ -37,6 +37,7 @@
 #include "open_song_box.hpp"
 #include "persistence.hpp"
 #include "profile_looks.hpp"
+#include "quit_deadline.hpp"
 #include "replay_session.hpp"
 #include "resume_keeper.hpp"
 #include "robot.hpp"
@@ -315,6 +316,7 @@ struct WindowBase {
     // The song that is open, to find its place in the list again when the list is rearranged
     // (an ABC file is replaced by its tunes once the worker has read it).
     std::optional<etude::app::SongPath> open_song_ref;
+    etude::app::SongPlace open_song_place; // its names, while open_song_ref is set
     // The saved song is an ABC tune the worker has not listed yet: it is brought back once it
     // has, and the saved session stays as it is until then. Opening another song first
     // cancels it.
@@ -366,11 +368,11 @@ struct WindowBase {
     const etude::app::UiModel& to_save();
     etude::app::SongLoadOptions load_options(const std::filesystem::path& path, std::string tune);
     void install_song(const std::filesystem::path& path, const std::string& tune,
-                      etude::app::LoadedSong song, etude::app::PreparedSong* prepared = nullptr,
-                      bool from_session = false);
+                      etude::app::SongPlace place, etude::app::LoadedSong song,
+                      etude::app::PreparedSong* prepared = nullptr, bool from_session = false);
     void log_install(const std::string& title, std::size_t notes, std::int64_t began_ns);
     bool adopt_song(const std::filesystem::path& path, const std::string& tune,
-                    etude::app::SongFileLoad load,
+                    etude::app::SongPlace place, etude::app::SongFileLoad load,
                     etude::app::PreparedSong* prepared = nullptr);
     bool open_song(const std::filesystem::path& path, const std::string& tune = {});
     void request_song(const std::filesystem::path& path, const std::string& tune,
@@ -580,7 +582,7 @@ struct WindowState : WindowBase {
 
     // The frame loop and what ends it (window_run.cpp, window_shutdown.cpp).
     void run_frames();
-    void shutdown();
+    void shutdown(etude::app::QuitDeadline& deadline);
 
     // The events (window_events.cpp).
     etude::SoundSink& active_sink();

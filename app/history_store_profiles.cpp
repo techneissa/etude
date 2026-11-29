@@ -51,6 +51,7 @@ bool HistoryStore::switch_profile(std::int64_t id) {
     other_runs_[active_] = std::move(runs_);
     other_practice_[active_] = std::move(practice_);
     runs_ = std::move(other_runs_[id]);
+    ++runs_serial_;
     practice_ = std::move(other_practice_[id]);
     other_runs_.erase(id);
     other_practice_.erase(id);

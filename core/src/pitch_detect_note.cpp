@@ -101,7 +101,7 @@ void PitchDetector::Impl::start_note(std::int64_t at, bool refractory) {
 void PitchDetector::Impl::hear_ringing(std::int64_t last, bool sounding) {
     const std::int64_t end = before_end();
     const int available = static_cast<int>(std::min<std::int64_t>(
-        {end - last, end - (written - kHistory + kMaxFrame), kMaxFrame}));
+        {end - last, end - (written - kRingingReach + kMaxFrame), kMaxFrame}));
     if (available < kMinBeforeSearch) {
         return;
     }

@@ -419,6 +419,7 @@ void finish_frame(Kit& k) {
                 y = k.info_anchor.y - k.s(30.0f) - bh;
             }
             overlay_card(k, dl, {x, y}, {x + bw, y + bh}, k.s(tok::kRadiusCard), col::kRaised);
+            audit::cover({x, y}, {x + bw, y + bh});
             dl->AddText(k.regular, size, {x + pad, y + pad}, u32(col::kText), info, nullptr, wrap);
         }
     }

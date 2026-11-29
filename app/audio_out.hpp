@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "output_retry.hpp"
 #include "piano_synth.hpp"
 #include "sample_clock.hpp"
 #include "synth_sink.hpp"
@@ -16,6 +17,7 @@
 #include <atomic>
 #include <cstdint>
 #include <string>
+#include <thread>
 
 namespace etude::app {
 
@@ -26,10 +28,12 @@ struct AudioOptions {
 };
 
 // The built-in piano on the default audio output: an SDL3 audio stream at 48 kHz, stereo float,
-// whose callback renders PianoSynth. Main thread only, apart from the callback.
+// whose callback renders PianoSynth. Main thread only, apart from the callback and the thread that
+// reads the samples.
 //
-// Without the piano samples (etude-piano.sf2) or an audio device, start() returns false and
-// sink() is a silent sink, so callers never need to check.
+// Until the output is open, and for good without the piano samples (etude-piano.sf2), sink()
+// starts no note, so callers never need to check. An output that would not open, or went away, is
+// tried again when an output device appears.
 class AudioOut {
   public:
     static constexpr int kSampleRate = 48000;
@@ -40,24 +44,36 @@ class AudioOut {
     AudioOut(const AudioOut&) = delete;
     AudioOut& operator=(const AudioOut&) = delete;
 
-    // Loads the samples and opens the default output. Prints one line on stdout saying what it
-    // got (or on stderr why there is no sound).
+    // Starts reading the samples on their own thread and returns at once.
+    void start_loading(const AudioOptions& options);
+    // Opens the default output once the samples are in; before that, and after, does nothing.
+    // Prints one line on stdout saying what it got (or on stderr why there is no sound).
+    void open_when_loaded() {
+        if (load_done_.load(std::memory_order_acquire)) {
+            finish_start();
+        }
+    }
+    // Both at once, waiting for the samples. False when there is no sound.
     bool start(const AudioOptions& options);
     // Silences, closes the device and quits SDL's audio subsystem. Safe to call twice.
     void stop();
     bool running() const { return stream_ != nullptr; }
+    // True once each time the output is found to be unavailable, for a message to the player.
+    bool take_failure_notice() { return retry_.take_notice(); }
 
-    SynthSink& sink();
+    SynthSink& sink() { return gate_; }
     // The synth, or null when silent: for timed note-ons and volume.
     PianoSynth* synth() { return running() ? &synth_ : nullptr; }
 
     // Plays a MIDI note or pedal event, stamped with its arrival time. For --audio-latency-log
     // only: a connected piano makes its own sound.
     void play_midi(const MidiEvent& event);
-    // All notes off when the window loses focus, the app goes to the background, or quits.
+    // All notes off when the window loses focus, the app goes to the background, or quits; notes
+    // output devices that appear and the loss of the one in use.
     void handle_event(const SDL_Event& event);
-    // Call once a frame (or every few ms). Reopens at 256 frames after repeated underruns at 128,
-    // and with --audio-latency-log prints the press-to-sound summary every 5 s.
+    // Call once a frame (or every few ms). Opens an unavailable output again once a device has
+    // appeared, reopens at 256 frames after repeated underruns at 128, and with --audio-latency-log
+    // prints the press-to-sound summary every 5 s.
     void update(std::int64_t now_ns);
     // Prints the latency summary now (if any notes were timed) and the callback counters.
     void report(std::int64_t now_ns);
@@ -71,8 +87,14 @@ class AudioOut {
   private:
     static void SDLCALL callback(void* userdata, SDL_AudioStream* stream, int additional_amount,
                                  int total_amount);
-    bool open_device(int frames);
+    void finish_start(); // waits for the loader, then opens the output
+    // `device` is an SDL playback device, or OutputRetry::kDefaultOutput.
+    bool open_device(int frames, std::uint32_t device = OutputRetry::kDefaultOutput);
     void close_device();
+    // The output is unavailable: no new note queues up until it is back.
+    void lose_output();
+    void reopen_lost_output();
+    int requested_frames() const;
     void print_device_line() const;
     // Estimated time from the callback writing a sample to it leaving the speaker: SDL's own
     // queue plus what the OS reports for the device. 0 parts are unknown.
@@ -83,8 +105,12 @@ class AudioOut {
     };
     DeviceLatency device_latency() const;
 
+    // The loader owns synth_'s loading until it is joined; gate_ only queues commands meanwhile.
     PianoSynth synth_;
-    SilentSynthSink silent_;
+    StartingSynthSink gate_{synth_};
+    OutputRetry retry_;
+    std::thread loader_;
+    std::atomic<bool> load_done_{false};
     AudioOptions options_;
     SDL_AudioStream* stream_ = nullptr;
     bool subsystem_ = false;

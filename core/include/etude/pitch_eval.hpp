@@ -103,9 +103,9 @@ struct SynthEvalOptions {
     // learned the tuning from them, so a melody can come out a little differently. Open chords:
     // the same, the earlier chords drawn but not scored.
     int melody_first = 0;
-    // Open chords: the registers whose chords are rendered and scored (bit n is register n, see
-    // register_of). The others are drawn but skipped, as with melody_first, so a chord that is
-    // kept is the one a run over every register plays.
+    // Open and expected chords: the registers whose chords are rendered and scored (bit n is
+    // register n, see register_of). The others are drawn but skipped, as with melody_first, so a
+    // chord that is kept is the one a run over every register plays.
     unsigned chord_registers = ~0u;
 };
 
@@ -137,16 +137,24 @@ struct ExpectedEvalReport {
 
 ExpectedEvalReport evaluate_expected_synthetic(const SynthEvalOptions& options);
 
-// Chord verification: random major and minor triads, rooted from C2 to C6, either complete or
-// with one note left out. Every expected note is scored as present or absent.
-struct ChordEvalReport {
+// Chord verification: random major and minor triads (root position and inversions), the lowest
+// note from C2 to C6, taken complete, with one note left out, or with one note replaced by a key a
+// semitone, a tone or an octave off. Every expected note is scored as present or absent.
+struct ChordStats {
     int notes = 0;
     int correct = 0;
     int wrong = 0;
     int not_sure = 0;
-    int missing_notes = 0;  // left-out notes asked about
+    int missing_notes = 0;  // asked notes that were not played
     int missing_caught = 0; // ... reported absent
-    int false_present = 0;  // left-out notes reported present: the harmful error
+    int false_present = 0;  // asked notes that were not played, reported present: the harmful error
+    int complete = 0;       // chords played as asked
+    int accepted = 0;       // ... with every note reported present
+};
+
+struct ChordEvalReport {
+    ChordStats total;
+    std::array<ChordStats, kRegisterCount> registers; // by the lowest note asked
     std::vector<float> latency_ms;
 };
 

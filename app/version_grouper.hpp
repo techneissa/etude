@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Finds which songs of the library are versions of one piece (core song_versions.hpp), on a thread
 // of its own: the frame thread hands over a snapshot of the songs when the library loaded or
-// changed, and takes the answer when it is ready. Nothing here is per frame; a pass over thousands
+// changed (pointers to what the catalogue already made of each, which never change), and takes the
+// answer when it is ready. Nothing here is per frame; a pass over thousands
 // of songs takes a fraction of a second, off the frame thread, and a newer request replaces one
 // that has not started. The answer is by content hash, not by place in the list, so it stays good
 // while songs come and go: a song it does not know is simply on its own until the next pass.
@@ -54,6 +55,13 @@ struct VersionInput {
     VersionSong song;
 };
 
+// A snapshot's songs, shared with whoever made them and never written again.
+using VersionSnapshot = std::vector<std::shared_ptr<const VersionInput>>;
+
+// The songs of a snapshot as grouping takes them (copied). A hash the library holds twice (the same
+// bytes under two names) is left out: it is no version of anything.
+std::vector<VersionInput> version_inputs(const VersionSnapshot& songs);
+
 // The groups of `songs`, synchronously (the thread runs this; tests call it). `overrides` are the
 // player's corrections by content hash, laid over the automatic grouping.
 std::shared_ptr<const VersionIndex> group_by_hash(std::vector<VersionInput> songs,
@@ -72,7 +80,7 @@ class VersionGrouper {
 
     // Asks for a pass over `songs` with the player's corrections; one not started yet is replaced.
     // Never waits.
-    void request(std::vector<VersionInput> songs, VersionOverrides overrides = {});
+    void request(VersionSnapshot songs, VersionOverrides overrides = {});
     // The latest finished pass, once; null when none finished since the last call. Never waits.
     std::shared_ptr<const VersionIndex> take();
     // A pass is waiting or running.
@@ -86,7 +94,7 @@ class VersionGrouper {
     mutable std::mutex mutex_;
     std::condition_variable cv_;
     std::condition_variable idle_cv_;
-    std::vector<VersionInput> pending_;
+    VersionSnapshot pending_;
     VersionOverrides pending_overrides_;
     bool has_pending_ = false;
     bool running_ = false;

@@ -605,25 +605,42 @@ ChordEvalReport evaluate_chord_synthetic(const SynthEvalOptions& options, int ch
     const int rate_hz = options.detector.sample_rate;
     SynthClipOptions clip_options = options.clip;
     clip_options.interferer = false;
+    clip_options.note_s = 0.6f;
     std::uint64_t state = options.seed * 0x9E3779B97F4A7C15ull + 5;
     auto next = [&state](int n) {
         state = state * 6364136223846793005ull + 1442695040888963407ull;
         return static_cast<int>((state >> 33) % static_cast<std::uint64_t>(n));
     };
+    static constexpr std::array<std::array<int, 3>, 6> kTriads = {
+        {{0, 4, 7}, {0, 3, 7}, {0, 3, 8}, {0, 4, 9}, {0, 5, 9}, {0, 5, 8}}};
+    static constexpr std::array<int, 6> kSlips = {-1, 1, -2, 2, -12, 12};
     for (int c = 0; c < chords; ++c) {
         const int root = 36 + next(49); // C2..C6
-        const bool minor = next(2) == 1;
-        const int asked[3] = {root, root + (minor ? 3 : 4), root + 7};
-        const int left_out = next(2) == 1 ? next(3) : -1; // half the chords miss one note
+        const auto& shape = kTriads[static_cast<size_t>(next(kTriads.size()))];
+        const int asked[3] = {root + shape[0], root + shape[1], root + shape[2]};
+        // As asked, one note left out, or one note replaced by another key.
+        const int kind = next(4);
+        const int slipped = kind >= 2 ? next(3) : -1;
+        int heard_as[3] = {asked[0], asked[1], asked[2]};
+        if (kind == 2) {
+            heard_as[slipped] = -1;
+        } else if (kind == 3) {
+            const int other = asked[slipped] + kSlips[static_cast<size_t>(next(kSlips.size()))];
+            const bool taken = std::find(asked, asked + 3, other) != asked + 3;
+            heard_as[slipped] = taken ? -1 : other;
+        }
         int played[3];
         int played_count = 0;
-        for (int i = 0; i < 3; ++i) {
-            if (i != left_out) {
-                played[played_count++] = asked[i];
+        for (const int key : heard_as) {
+            if (key >= 0) {
+                played[played_count++] = key;
             }
         }
         const float velocity = options.velocities[static_cast<size_t>(
             next(static_cast<int>(std::max<size_t>(1, options.velocities.size()))))];
+        if (((options.chord_registers >> register_of(asked[0])) & 1u) == 0) {
+            continue;
+        }
         const SynthClip clip =
             make_synth_chord_clip(played, played_count, velocity,
                                   options.seed + static_cast<unsigned>(c), clip_options, rate_hz);
@@ -635,25 +652,34 @@ ChordEvalReport evaluate_chord_synthetic(const SynthEvalOptions& options, int ch
         if (e != nullptr && e->chord_present != 0) {
             report.latency_ms.push_back(to_ms(e->sample - clip.onset, rate_hz));
         }
-        for (int i = 0; i < 3; ++i) {
-            const bool was_played = i != left_out;
-            const bool present = e != nullptr && ((e->chord_present >> i) & 1u) != 0;
-            const bool absent = e != nullptr && ((e->chord_absent >> i) & 1u) != 0;
-            ++report.notes;
-            if (!was_played) {
-                ++report.missing_notes;
-            }
-            if (!present && !absent) {
-                ++report.not_sure;
-            } else if (present == was_played) {
-                ++report.correct;
+        for (ChordStats* s :
+             {&report.total, &report.registers[static_cast<size_t>(register_of(asked[0]))]}) {
+            for (int i = 0; i < 3; ++i) {
+                const bool was_played = heard_as[i] == asked[i];
+                const bool present = e != nullptr && ((e->chord_present >> i) & 1u) != 0;
+                const bool absent = e != nullptr && ((e->chord_absent >> i) & 1u) != 0;
+                ++s->notes;
                 if (!was_played) {
-                    ++report.missing_caught;
+                    ++s->missing_notes;
                 }
-            } else {
-                ++report.wrong;
-                if (!was_played) {
-                    ++report.false_present;
+                if (!present && !absent) {
+                    ++s->not_sure;
+                } else if (present == was_played) {
+                    ++s->correct;
+                    if (!was_played) {
+                        ++s->missing_caught;
+                    }
+                } else {
+                    ++s->wrong;
+                    if (!was_played) {
+                        ++s->false_present;
+                    }
+                }
+            }
+            if (kind < 2) {
+                ++s->complete;
+                if (e != nullptr && e->chord_present == 0b111) {
+                    ++s->accepted;
                 }
             }
         }

@@ -228,6 +228,21 @@ TEST_CASE("expected chord: a complete triad is all present; a left-out note is a
     const auto m = ask_samples(missing.samples, missing.onset, {60, 64, 67});
     CHECK((m.chord_present & 0b010) == 0); // never claims the missing E4
     CHECK(m.verdict != ExpectedVerdict::Expected);
+
+    o.note_s = 0.5f; // G3 B3 D4: the partials of three keys below C4 crowd each other
+    const int low[] = {55, 59, 62};
+    const auto g = make_synth_chord_clip(low, 3, 0.7f, 3, o, kRate);
+    CHECK(ask_samples(g.samples, g.onset, {55, 59, 62}).chord_present == 0b111);
+}
+
+// Random triads in root position and inversions, some with a key left out or replaced.
+TEST_CASE("expected chord: below C4, no wrong verdict and most keys decided") {
+    SynthEvalOptions options;
+    options.chord_registers = (1u << register_of(36)) | (1u << register_of(48)); // C2 to B3
+    const ChordEvalReport r = evaluate_chord_synthetic(options, 10);
+    CHECK(r.total.wrong == 0);
+    REQUIRE(r.total.notes >= 12);
+    CHECK(rate(r.total.correct, r.total.notes) >= 0.8f); // the rest are "not sure"
 }
 
 TEST_CASE("expected note: a wrong, unclear or missing answer is an explicit not sure") {
@@ -363,6 +378,15 @@ TEST_CASE("pitch chords: chords that once gave wrong keys name none now") {
           0); // C#4 G#4 F5, soft: C#3, a comb so low all partials fell in a notch
     CHECK(wrong_in_chord(4, 1839) == 0);      // A5 D6 F#6 over a ringing chord: D4, hammer noise
     CHECK(wrong_in_chord(6, 83, false) == 0); // G#6 D#7 C8 over a ringing chord: C7
+}
+
+TEST_CASE("pitch chords: a chord struck over a ringing one is not passed over in silence") {
+    // Chords of the set that add too little energy for the first onset test. Their new partials
+    // still get them an answer, which wrong_in_chord checks too, and no wrong key.
+    for (const int index : {15, 33, 41, 65}) { // D4 A4, B2 D#3, B4 D#5, A#3 D#4 G4
+        CAPTURE(index);
+        CHECK(wrong_in_chord(1, index) == 0);
+    }
 }
 
 // Legato: the previous note still rings under each onset. The detector never names a wrong key

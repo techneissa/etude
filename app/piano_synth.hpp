@@ -38,9 +38,10 @@ struct SongStart {
 // The built-in piano: TinySoundFont playing the acoustic grand from etude-piano.sf2, behind the
 // SynthSink interface. No SDL in here, so tests render it offline without an audio device.
 //
-// Threads: load, the SynthSink calls, set_volume, take_latency and take_song_start run on the main
+// Threads: the SynthSink calls, set_volume, take_latency and take_song_start run on the main
 // thread; render runs on the audio thread (or the test thread). They share only the lock-free
-// queues and a few atomics. render never allocates, locks, logs or waits.
+// queues and a few atomics. render never allocates, locks, logs or waits. A load may run on
+// another thread while the main thread makes SynthSink calls, which only touch the queues.
 //
 // The metronome's clicks (PlaybackMessage::click) are not piano notes: the synth makes each one
 // itself, a few milliseconds of a damped tone or noise (a wood block, a click or a beep, by the
@@ -63,7 +64,7 @@ class PianoSynth final : public SynthSink {
     PianoSynth(const PianoSynth&) = delete;
     PianoSynth& operator=(const PianoSynth&) = delete;
 
-    // Main thread, before audio starts. Loads a SoundFont and sets the output rate (stereo
+    // Before audio starts. Loads a SoundFont and sets the output rate (stereo
     // interleaved float). Returns false, and keeps the silent state, when the data is not a
     // usable SoundFont; error() then says why.
     bool load_file(const std::string& path, int sample_rate);
@@ -71,7 +72,8 @@ class PianoSynth final : public SynthSink {
     bool loaded() const { return font_ != nullptr; }
     const std::string& error() const { return error_; }
 
-    // SynthSink, main thread. note_on stamps the press with the steady clock.
+    // SynthSink, main thread. note_on stamps the press with the steady clock. A full queue drops
+    // the command; losing anything but a note-on silences every voice, so none stays on.
     void note_on(int note, int velocity) override;
     void note_off(int note) override;
     void sustain(bool down) override;
@@ -80,8 +82,7 @@ class PianoSynth final : public SynthSink {
     // losing anything else stops the song's notes, so none stays on.
     void song_event(const SongSoundEvent& event) override;
 
-    // note_on with the time the press happened (steady clock ns, as midi_clock_ns), for latency.
-    void note_on_at(int note, int velocity, std::int64_t event_ns);
+    void note_on_at(int note, int velocity, std::int64_t event_ns) override;
     // Master volume, 0 to 1 (linear gain, ramped over a few ms).
     void set_volume(float volume);
 
@@ -136,6 +137,7 @@ class PianoSynth final : public SynthSink {
     SpscQueue<SongSoundEvent, 1024> song_events_; // main -> audio
     SpscQueue<SongStart, 256> song_starts_;       // audio -> main
     std::atomic<bool> song_lost_{false};          // main -> audio: an event was lost, stop the song
+    std::atomic<bool> command_lost_{false};       // main -> audio: a command was lost, silence all
     std::atomic<std::uint64_t> dropped_song_notes_{0};
     std::atomic<int> active_voices_{0};
     std::atomic<std::uint64_t> stolen_{0};

@@ -52,7 +52,8 @@ struct PitchEvent {
     int note = -1; // MIDI note; -1 when unknown (NotSure, an unsure verdict)
     // NotSure and unsure verdicts only: the likeliest note of the onset, or the first expected
     // note in expected-note mode; -1 when nothing pitched was heard. It says where on the
-    // keyboard the sound was, never which key was played: do not light it.
+    // keyboard the sound was, never which key was played: do not light it. A strike heard only as
+    // new partials under a ringing sound has none, and its onset_sample is an estimate.
     int guess_note = -1;
     float frequency_hz = 0.0f;     // measured fundamental for NoteOn, 0 otherwise
     float confidence = 0.0f;       // 0..1
@@ -164,11 +165,15 @@ class ExpectedNoteChecker {
     ExpectedNoteChecker(const ExpectedNoteChecker&) = delete;
     ExpectedNoteChecker& operator=(const ExpectedNoteChecker&) = delete;
 
-    // Samples after the onset needed to judge `note` (and its octave below) / a chord.
+    // Samples after the onset needed to judge `note` (and its octave below), and for the first
+    // look at a chord. A chord heard whole may be answered from then on; one with a note missing
+    // or in doubt needs chord_full_window_samples, longer the lower its lowest note.
     static int window_samples(int note, int sample_rate);
     static int chord_window_samples(const int* notes, int count, int sample_rate);
-    // Longest frame either check uses; longer frames keep their most recent part.
+    static int chord_full_window_samples(const int* notes, int count, int sample_rate);
+    // Longest frame of each check; longer frames keep their most recent part.
     static constexpr int kMaxFrame = 4096;
+    static constexpr int kMaxChordFrame = 16384;
 
     ExpectedNoteResult check(const float* frame, int length, int expected_note,
                              float a4_hz = 440.0f);

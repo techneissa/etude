@@ -6,6 +6,7 @@
 #include "etude/sound_sink.hpp"
 
 #include <cstddef>
+#include <cstdint>
 
 namespace etude::app {
 
@@ -16,6 +17,9 @@ class BuiltinPianoSink final : public etude::SoundSink {
     explicit BuiltinPianoSink(app::SynthSink& synth) : synth_(synth) {}
 
     void note_on(int, int note, int velocity) override { synth_.note_on(note, velocity); }
+    void note_on_at(int, int note, int velocity, std::int64_t time_ns) override {
+        synth_.note_on_at(note, velocity, time_ns);
+    }
     void note_off(int, int note) override { synth_.note_off(note); }
     void sustain(int, bool down) override { synth_.sustain(down); }
     void all_off() override { synth_.all_notes_off(); }

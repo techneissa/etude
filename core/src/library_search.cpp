@@ -318,6 +318,26 @@ void SearchIndex::resize(std::size_t n) {
     songs_.resize(n);
 }
 
+void SearchIndex::reorder(std::span<const std::uint32_t> from) {
+    std::size_t refs = 0;
+    for (const Song& s : songs_) {
+        refs += s.count;
+    }
+    std::vector<Song> next(from.size());
+    for (std::size_t i = 0; i < from.size(); ++i) {
+        if (from[i] < songs_.size()) {
+            next[i] = songs_[from[i]];
+            refs -= next[i].count;
+        }
+    }
+    songs_ = std::move(next);
+    garbage_ += refs; // the songs that left
+    if (garbage_ > refs_.size() / 2) {
+        compact();
+    }
+    hits_.reserve(songs_.size());
+}
+
 void SearchIndex::build(std::span<const SearchDoc> docs) {
     chars_.clear();
     words_.clear();

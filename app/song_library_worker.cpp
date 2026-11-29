@@ -5,6 +5,7 @@
 #include "song_library_internal.hpp"
 
 #include "hand_split_cache.hpp"
+#include "log_ring.hpp"
 
 #include "etude/abc.hpp"
 #include "etude/content_hash.hpp"
@@ -14,6 +15,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <exception>
 #include <fstream>
 #include <iterator>
 #include <map>
@@ -26,6 +28,23 @@
 namespace etude::app {
 
 namespace fs = std::filesystem;
+
+namespace {
+
+// For a catch block: logs what stopped the reading and returns the error the entry keeps. A throw
+// that left the thread would end the app, at every start while the file is there.
+std::string reading_threw(const std::string& relative) {
+    try {
+        throw;
+    } catch (const std::exception& e) {
+        log_printf("etude: reading %s failed: %s\n", relative.c_str(), e.what());
+    } catch (...) {
+        log_printf("etude: reading %s failed\n", relative.c_str());
+    }
+    return "the file could not be read";
+}
+
+} // namespace
 
 void SongLibrary::load_file(const fs::path& path, FileCache& file) {
     file = FileCache{};
@@ -93,7 +112,7 @@ SongLibrary::Result SongLibrary::parse_entry(const std::string& relative, std::u
     options.split_hands = [](Song& song, std::uint64_t song_hash, bool abc_chords) {
         split_hands_cached(song, song_hash, abc_chords);
     };
-    const LibraryLoad load = load_library_entry(file.bytes, file.path.filename().string(), options);
+    const LibraryLoad load = load_(file.bytes, file.path.filename().string(), options);
     if (!load.ok) {
         r.error = load.message.empty() ? std::string("not a song file") : load.message;
         return r;
@@ -108,8 +127,26 @@ SongLibrary::Result SongLibrary::parse_entry(const std::string& relative, std::u
 template <class Emit>
 void SongLibrary::run_job(const Job& job, FileCache& file, const JobContext& ctx, Emit&& emit) {
     if (!file.valid || file.path != job.path) {
-        load_file(job.path, file);
+        try {
+            load_file(job.path, file);
+        } catch (...) {
+            file.error = reading_threw(job.relative);
+            file.tunes.clear();
+        }
     }
+    // One entry at a time, so a tune that throws leaves the file's other tunes alone.
+    auto parse = [&](const std::string& relative, const std::string& tune) {
+        try {
+            return parse_entry(relative, job.stamp, tune, file, ctx);
+        } catch (...) {
+            Result r;
+            r.relative = relative;
+            r.stamp = job.stamp;
+            r.generation = ctx.generation;
+            r.error = reading_threw(relative);
+            return r;
+        }
+    };
     // The file's listing goes with the first result of the file, for abc_known().
     auto with_listing = [&](Result r) {
         if (file.format == SongFileFormat::Abc && file.error.empty() && !file.listing_sent) {
@@ -133,12 +170,11 @@ void SongLibrary::run_job(const Job& job, FileCache& file, const JobContext& ctx
             if (stop_) {
                 return;
             }
-            emit(parse_entry(join_abc_location(job.relative, t.address), job.stamp, t.address, file,
-                             ctx));
+            emit(parse(join_abc_location(job.relative, t.address), t.address));
         }
         return;
     }
-    emit(with_listing(parse_entry(job.relative, job.stamp, job.tune, file, ctx)));
+    emit(with_listing(parse(job.relative, job.tune)));
 }
 
 void SongLibrary::launch_worker() {
@@ -223,8 +259,8 @@ bool SongLibrary::expand_all(std::vector<Result>& batch) {
         if (r.kind != Result::Kind::Expand || r.generation != generation_) {
             continue;
         }
-        const auto found = by_relative_.find(r.relative);
-        if (found == by_relative_.end()) {
+        const auto found = index_.by_relative.find(r.relative);
+        if (found == index_.by_relative.end()) {
             continue;
         }
         const LibraryItem& old = state_.items[found->second];
@@ -238,6 +274,7 @@ bool SongLibrary::expand_all(std::vector<Result>& batch) {
             addresses.push_back(t.address);
         }
         expanded_[r.relative] = Expanded{r.stamp, std::move(addresses)};
+        ++expanded_version_;
         if (r.tunes.back().more_tunes_follow) {
             notices_.push_back("Only the first " + std::to_string(kMaxAbcTunes) + " tunes of " +
                                r.relative + " are listed");
@@ -272,6 +309,7 @@ bool SongLibrary::expand_all(std::vector<Result>& batch) {
             LibraryItem item;
             item.relative = join_abc_location(r.relative, t.address);
             item.stamp = r.stamp;
+            item.file_title = state_.items[i].file_title;
             items.push_back(std::move(item));
             paths.push_back(paths_[i]);
             tunes.push_back(t.address);
@@ -287,8 +325,8 @@ bool SongLibrary::expand_all(std::vector<Result>& batch) {
 }
 
 bool SongLibrary::apply(Result& r) {
-    const auto at = by_relative_.find(r.relative);
-    if (at == by_relative_.end()) {
+    const auto at = index_.by_relative.find(r.relative);
+    if (at == index_.by_relative.end()) {
         return false;
     }
     if (r.has_listing) {
@@ -298,41 +336,47 @@ bool SongLibrary::apply(Result& r) {
                 : apply_failed(state_, at->second, r.stamp, std::move(r.error));
 }
 
+bool SongLibrary::take_listing(Listing&& listed, std::vector<Result>& batch, bool again) {
+    // The folders as the lister found them, under the worker's feet: its results for songs
+    // still listed apply as before, those for songs gone are dropped (by name), and a song
+    // new to the list is read by the pass that starts once this one has ended.
+    bool changed = expand_all(batch);
+    ensure_index();
+    for (Result& r : batch) {
+        if (r.kind == Result::Kind::Entry && r.generation == generation_) {
+            changed |= apply(r);
+        }
+    }
+    batch.clear();
+    if (listed.split_version == expanded_version_) {
+        adopt(std::move(listed));
+        relaunch_pending_ = true;
+        changed = true;
+    } else {
+        again = true; // a file was split into its tunes while this was being listed
+    }
+    if (again) {
+        rescan();
+    }
+    return changed;
+}
+
 bool SongLibrary::poll() {
     std::vector<Result> batch;
-    std::vector<Found> listed;
+    Listing listed;
     bool relist = false;
     bool again = false;
     {
         const std::lock_guard<std::mutex> lock(mutex_);
         batch.swap(done_);
         if (listed_ready_) {
-            listed.swap(listed_);
+            listed = std::move(listed_);
             listed_ready_ = false;
             relist = true;
             again = std::exchange(rescan_again_, false);
         }
     }
-    bool changed = false;
-    if (relist) {
-        // The folders as the lister found them, under the worker's feet: its results for songs
-        // still listed apply as before, those for songs gone are dropped (by name), and a song
-        // new to the list is read by the pass that starts once this one has ended.
-        changed |= expand_all(batch);
-        ensure_index();
-        for (Result& r : batch) {
-            if (r.kind == Result::Kind::Entry && r.generation == generation_) {
-                apply(r);
-            }
-        }
-        batch.clear();
-        adopt(std::move(listed));
-        relaunch_pending_ = true;
-        changed = true;
-        if (again) {
-            rescan();
-        }
-    }
+    bool changed = relist && take_listing(std::move(listed), batch, again);
     changed |= expand_all(batch);
     ensure_index();
     for (Result& r : batch) {

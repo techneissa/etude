@@ -392,7 +392,7 @@ void WindowBase::reopen_profile_song() {
     restore_scripted = false;
     if (model.session.has_song()) {
         const auto saved = library.resolve_song(model.session.song_path);
-        const auto saved_abs = etude::app::split_song_path(model.session.song_abs_path);
+        const auto saved_abs = etude::app::split_song_address(model.session.song_abs_path);
         restore_target = saved ? saved
                                : (model.session.song_abs_path.empty()
                                       ? std::nullopt

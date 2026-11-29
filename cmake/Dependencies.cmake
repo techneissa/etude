@@ -121,6 +121,11 @@ if(ETUDE_BUILD_APP)
     SYSTEM)
   if(NOT ETUDE_DEPS_PREFIX)
     FetchContent_MakeAvailable(SDL3_ttf)
+    # Unpacking SDL3_ttf again empties its external/freetype, while FreeType's own stamps still
+    # say it was unpacked. Without them FetchContent unpacks it again.
+    if(NOT EXISTS "${sdl3_ttf_SOURCE_DIR}/external/freetype/CMakeLists.txt")
+      file(REMOVE_RECURSE "${FETCHCONTENT_BASE_DIR}/freetype-subbuild")
+    endif()
   endif()
   etude_declare(freetype
     URL https://download.savannah.gnu.org/releases/freetype/freetype-2.14.1.tar.xz

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "version_grouper.hpp"
 
+#include "crash_thread.hpp"
+
 #include <utility>
 
 namespace etude::app {
@@ -17,6 +19,22 @@ std::shared_ptr<const PieceMap> piece_map(const VersionIndex& index) {
         }
     }
     return pieces;
+}
+
+std::vector<VersionInput> version_inputs(const VersionSnapshot& songs) {
+    std::unordered_map<std::uint64_t, std::uint32_t> copies;
+    copies.reserve(songs.size());
+    for (const std::shared_ptr<const VersionInput>& s : songs) {
+        ++copies[s->hash];
+    }
+    std::vector<VersionInput> out;
+    out.reserve(songs.size());
+    for (const std::shared_ptr<const VersionInput>& s : songs) {
+        if (copies[s->hash] == 1) {
+            out.push_back(*s);
+        }
+    }
+    return out;
 }
 
 std::shared_ptr<const VersionIndex> group_by_hash(std::vector<VersionInput> songs,
@@ -77,7 +95,7 @@ std::shared_ptr<const VersionIndex> group_by_hash(std::vector<VersionInput> song
     return index;
 }
 
-VersionGrouper::VersionGrouper() : thread_([this] { run(); }) {}
+VersionGrouper::VersionGrouper() : thread_(spawn_thread([this] { run(); })) {}
 
 VersionGrouper::~VersionGrouper() {
     {
@@ -88,7 +106,7 @@ VersionGrouper::~VersionGrouper() {
     thread_.join();
 }
 
-void VersionGrouper::request(std::vector<VersionInput> songs, VersionOverrides overrides) {
+void VersionGrouper::request(VersionSnapshot songs, VersionOverrides overrides) {
     {
         std::lock_guard lock(mutex_);
         pending_ = std::move(songs);
@@ -120,14 +138,15 @@ void VersionGrouper::run() {
         if (quit_) {
             return;
         }
-        std::vector<VersionInput> songs = std::move(pending_);
+        VersionSnapshot songs = std::move(pending_);
         VersionOverrides overrides = std::move(pending_overrides_);
         pending_.clear();
         pending_overrides_ = {};
         has_pending_ = false;
         running_ = true;
         lock.unlock();
-        std::shared_ptr<const VersionIndex> index = group_by_hash(std::move(songs), overrides);
+        std::shared_ptr<const VersionIndex> index = group_by_hash(version_inputs(songs), overrides);
+        songs.clear();
         lock.lock();
         done_ = std::move(index);
         running_ = false;

@@ -248,6 +248,9 @@ class HistoryStore {
     // functions take. Until poll() reports `loaded`, only this session's runs are in it. Frame
     // thread only.
     const std::vector<RunRecord>& runs() const { return runs_; }
+    // Bumped when runs() became another list (the loaded runs came in, a profile switch); until
+    // then it only grows at the end.
+    std::uint64_t runs_serial() const { return runs_serial_; }
 
     // ---- Profiles (#79; core profile.hpp, profile_settings.hpp). Frame thread only.
     //
@@ -540,6 +543,7 @@ class HistoryStore {
     HistoryOptions options_;
     std::span<const Migration> migrations_;
     std::vector<RunRecord> runs_; // frame thread: the active profile's
+    std::uint64_t runs_serial_ = 0; // frame thread
     ProfileSet profiles_;         // frame thread
     std::int64_t active_ = kDefaultProfileId; // frame thread
     // Frame thread: the other profiles' runs, practice choices and the settings of all of them.

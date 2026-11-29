@@ -60,7 +60,7 @@ std::pair<long long, long long> tune_order(std::string_view tune) {
 
 } // namespace
 
-LibraryState list_state(std::span<const LibraryFile> files, const LibraryState* previous) {
+LibraryState list_state(std::span<const LibraryFile> files) {
     // The tunes of one ABC file ("a.abc#X=2") sit together after the file's name, in tune order
     // (X=2 before X=10).
     struct Keyed {
@@ -89,26 +89,29 @@ LibraryState list_state(std::span<const LibraryFile> files, const LibraryState* 
         return a.source->relative < b.source->relative;
     });
 
-    std::map<std::string, const LibraryItem*> before;
-    if (previous != nullptr) {
-        for (const LibraryItem& i : previous->items) {
-            before[i.relative] = &i;
-        }
-    }
     LibraryState out;
     out.items.reserve(keyed.size());
     for (const Keyed& k : keyed) {
         LibraryItem item;
         item.relative = k.source->relative;
         item.stamp = file_stamp(k.source->size, k.source->mtime);
-        const auto it = before.find(item.relative);
-        if (it != before.end() && it->second->stamp == item.stamp &&
-            it->second->state != EntryState::Pending) {
-            item = *it->second;
-        }
+        item.file_title = title_from_file_name(k.file);
         out.items.push_back(std::move(item));
     }
     return out;
+}
+
+void keep_results(LibraryState& next, LibraryState& previous,
+                  const std::unordered_map<std::string, std::size_t>& by_name) {
+    for (LibraryItem& old : previous.items) {
+        if (old.state == EntryState::Pending) {
+            continue;
+        }
+        const auto it = by_name.find(old.relative);
+        if (it != by_name.end() && next.items[it->second].stamp == old.stamp) {
+            next.items[it->second] = std::move(old);
+        }
+    }
 }
 
 namespace {

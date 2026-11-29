@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "sheet_worker.hpp"
 #include "../crash_thread.hpp"
+#include "../log_ring.hpp"
 #include "../loop_wake.hpp"
 
 #include "sheet_job.hpp"
 
 #include <algorithm>
 #include <chrono>
+#include <exception>
 
 namespace etude::app {
 namespace {
@@ -21,6 +23,17 @@ int practised_notes(const Song& song) {
         n += note.drum || note.accompaniment ? 0 : 1;
     }
     return n;
+}
+
+// For a catch block: logs what stopped the job. A throw that left the thread would end the app.
+void log_thrown(const char* job) {
+    try {
+        throw;
+    } catch (const std::exception& e) {
+        log_printf("etude: sheet music: %s failed: %s\n", job, e.what());
+    } catch (...) {
+        log_printf("etude: sheet music: %s failed\n", job);
+    }
 }
 
 } // namespace
@@ -132,40 +145,49 @@ void SheetWorker::run() {
             ready.generation = job->generation;
             ready.options = job->options;
             engraved = false;
-            const auto t0 = std::chrono::steady_clock::now();
-            if (job->song == nullptr) {
-                ready.reason = "no song is open";
-            } else if (practised_notes(job->song->song) > kMaxSheetNotes) {
-                ready.reason = "the song is too long for sheet music";
-            } else {
-                if (!have_source || source_serial != job->song_serial) {
-                    source = make_sheet_source(*job->song);
-                    source_serial = job->song_serial;
-                    have_source = true;
-                }
-                ready.source_ms = ms_since(t0);
-                if (source.status != SheetSourceStatus::Ok) {
-                    ready.reason = source.reason;
+            try {
+                const auto t0 = std::chrono::steady_clock::now();
+                if (job->song == nullptr) {
+                    ready.reason = "no song is open";
+                } else if (practised_notes(job->song->song) > kMaxSheetNotes) {
+                    ready.reason = "the song is too long for sheet music";
                 } else {
-                    if (engraver == nullptr) {
-                        engraver = std::make_unique<SheetEngraver>(sheet_resource_dir());
+                    if (!have_source || source_serial != job->song_serial) {
+                        source = make_sheet_source(*job->song);
+                        source_serial = job->song_serial;
+                        have_source = true;
                     }
-                    const auto t1 = std::chrono::steady_clock::now();
-                    std::string error;
-                    if (!engraver->engrave(source.musicxml, job->options, ready.layout, error)) {
-                        ready.reason = error;
+                    ready.source_ms = ms_since(t0);
+                    if (source.status != SheetSourceStatus::Ok) {
+                        ready.reason = source.reason;
                     } else {
-                        ready.map = build_sheet_map(ready.layout, job->song->song);
-                        ready.engrave_ms = ms_since(t1);
-                        if (ready.map.usable()) {
-                            ready.ok = true;
-                            engraved = true;
-                            engraved_generation = job->generation;
+                        if (engraver == nullptr) {
+                            engraver = std::make_unique<SheetEngraver>(sheet_resource_dir());
+                        }
+                        const auto t1 = std::chrono::steady_clock::now();
+                        std::string error;
+                        if (!engraver->engrave(source.musicxml, job->options, ready.layout,
+                                               error)) {
+                            ready.reason = error;
                         } else {
-                            ready.reason = "the score's notes do not line up with the song's";
+                            ready.map = build_sheet_map(ready.layout, job->song->song);
+                            ready.engrave_ms = ms_since(t1);
+                            if (ready.map.usable()) {
+                                ready.ok = true;
+                                engraved = true;
+                                engraved_generation = job->generation;
+                            } else {
+                                ready.reason = "the score's notes do not line up with the song's";
+                            }
                         }
                     }
                 }
+            } catch (...) {
+                log_thrown("the layout");
+                ready.ok = false;
+                ready.reason = "the sheet music could not be made";
+                engraved = false;
+                engraver.reset(); // it may be half way through a score: the next job gets a new one
             }
             const std::lock_guard<std::mutex> lock(mutex_);
             layouts_.push_back(std::move(ready)); wake_loop(WakeSource::Sheet);
@@ -178,7 +200,13 @@ void SheetWorker::run() {
         ready.generation = generation;
         ready.system = system;
         const auto t0 = std::chrono::steady_clock::now();
-        if (!engraver->draw_system(system, ready.picture)) {
+        bool drawn = false;
+        try {
+            drawn = engraver->draw_system(system, ready.picture);
+        } catch (...) {
+            log_thrown("a picture");
+        }
+        if (!drawn) {
             ready.picture = SystemPicture{}; // failed: an empty picture tells the view
         }
         ready.ms = ms_since(t0);

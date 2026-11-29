@@ -129,11 +129,32 @@ void LibraryCatalogue::rebuild_members() {
     }
 }
 
+void LibraryCatalogue::mark_dirty(std::size_t i, std::uint8_t why) {
+    const auto song = static_cast<std::uint32_t>(i);
+    if (dirty_flag_[i] == 0) {
+        dirty_.push_back(song);
+    }
+    dirty_flag_[i] = std::max(dirty_flag_[i], why);
+    if (why == kDirtyEdit) {
+        // The player's own edit is built next, ahead of the songs still queued.
+        const auto head = dirty_.begin() + static_cast<std::ptrdiff_t>(dirty_head_);
+        const auto at = std::find(head, dirty_.end(), song);
+        std::rotate(head, at, at + 1);
+    }
+}
+
 void LibraryCatalogue::prefs_changed(std::uint64_t hash) {
     for (std::size_t i = 0; i < songs_.size(); ++i) {
-        if (songs_[i].hash == hash && dirty_flag_[i] == 0) {
-            dirty_flag_[i] = 1;
-            dirty_.push_back(static_cast<std::uint32_t>(i));
+        if (songs_[i].hash == hash) {
+            mark_dirty(i, kDirtyEdit);
+        }
+    }
+}
+
+void LibraryCatalogue::dates_stored(std::span<const std::uint64_t> hashes) {
+    for (std::size_t i = 0; i < songs_.size(); ++i) {
+        if (std::binary_search(hashes.begin(), hashes.end(), songs_[i].hash)) {
+            mark_dirty(i, kDirty);
         }
     }
 }
@@ -148,6 +169,83 @@ static bool entry_facts_differ(const SongEntry& e, const CatalogueSong& s) {
            e.bar_count != s.bars || e.note_count != s.notes || (e.left_notes > 0) != s.left;
 }
 
+// The values of `v` moved to where their songs went: place i gets what from[i] held, else `empty`.
+template <class T>
+static void move_rows(std::vector<T>& v, const std::vector<std::uint32_t>& from, const T& empty) {
+    std::vector<T> next(from.size(), empty);
+    for (std::size_t i = 0; i < from.size(); ++i) {
+        if (from[i] != kNoSearchSong) {
+            next[i] = std::move(v[from[i]]);
+        }
+    }
+    v = std::move(next);
+}
+
+// Whether the song must be built again from its item.
+static bool item_changed(const LibraryItem& item, const CatalogueSong& s) {
+    return item.stamp != s.stamp || item.state != s.state ||
+           (item.state == EntryState::Loaded &&
+            (item.entry.hash != s.hash || entry_facts_differ(item.entry, s)));
+}
+
+// The list was rearranged (a scan, an ABC file split into its tunes): each song moves, with all
+// that was made of it, to its place under its name; only new and changed songs are built again.
+void LibraryCatalogue::rearrange(const std::vector<LibraryItem>& items) {
+    const std::size_t n = items.size();
+    std::vector<std::uint32_t> from(n, kNoSearchSong);
+    {
+        std::unordered_map<std::string_view, std::uint32_t> old;
+        old.reserve(songs_.size());
+        for (std::uint32_t j = 0; j < songs_.size(); ++j) {
+            old.emplace(songs_[j].relative, j);
+        }
+        for (std::size_t i = 0; i < n; ++i) {
+            if (const auto it = old.find(items[i].relative); it != old.end()) {
+                from[i] = it->second;
+            }
+        }
+    } // its keys are views of the names about to move
+    move_rows(songs_, from, CatalogueSong{});
+    move_rows(dirty_flag_, from, std::uint8_t{0});
+    move_rows(recency_, from, std::int32_t{-1});
+    move_rows(favourite_, from, std::uint8_t{0});
+    move_rows(include_, from, std::uint8_t{1});
+    move_rows(facts_, from, BrowseSong{});
+    move_rows(version_inputs_, from, std::shared_ptr<const VersionInput>());
+    move_rows(title_keys_, from, std::string());
+    move_rows(composer_keys_, from, std::string());
+    move_rows(genre_keys_, from, std::string());
+    move_rows(folders_, from, std::string());
+    index_.reorder(from);
+    dirty_.clear();
+    dirty_head_ = 0;
+    for (std::size_t i = 0; i < n; ++i) {
+        CatalogueSong& s = songs_[i];
+        const bool arrived = from[i] == kNoSearchSong;
+        if (arrived) {
+            s.relative = items[i].relative;
+            s.file_title = !items[i].file_title.empty()
+                               ? items[i].file_title
+                               : title_from_file_name(std::string_view(items[i].relative)
+                                                          .substr(0, items[i].relative.find('#')));
+            s.title = s.file_title;
+        }
+        if (arrived || dirty_flag_[i] != 0 || item_changed(items[i], s)) {
+            dirty_flag_[i] = std::max(dirty_flag_[i], kDirty);
+            dirty_.push_back(static_cast<std::uint32_t>(i));
+        }
+    }
+    // The player's own edits still waiting stay at the front.
+    std::stable_partition(dirty_.begin(), dirty_.end(),
+                          [&](std::uint32_t i) { return dirty_flag_[i] == kDirtyEdit; });
+    ++songs_version_;
+    members_dirty_ = true;
+    collections_dirty_ = true;
+    ranks_dirty_ = true;
+    songs_dirty_ = true;
+    view_dirty_ = true; // the shown list holds the old indices: never left for later
+}
+
 void LibraryCatalogue::remap(const LibraryState& library) {
     const std::vector<LibraryItem>& items = library.items;
     bool structural = items.size() != songs_.size();
@@ -155,68 +253,11 @@ void LibraryCatalogue::remap(const LibraryState& library) {
         structural = items[i].relative != songs_[i].relative;
     }
     if (structural) {
-        // The list was rearranged (a scan, an ABC file split into its tunes): songs keep what they
-        // showed under their name while they are built again.
-        std::unordered_map<std::string_view, std::size_t> old;
-        old.reserve(songs_.size());
-        for (std::size_t j = 0; j < songs_.size(); ++j) {
-            old.emplace(songs_[j].relative, j);
-        }
-        std::vector<CatalogueSong> next(items.size());
-        std::vector<std::uint32_t> moved; // rows whose search document is another song's
-        for (std::size_t i = 0; i < items.size(); ++i) {
-            const auto it = old.find(items[i].relative);
-            if (it == old.end() || it->second != i) {
-                moved.push_back(static_cast<std::uint32_t>(i));
-            }
-            if (it != old.end()) {
-                next[i] = songs_[it->second];
-            } else {
-                next[i].relative = items[i].relative;
-                next[i].file_title = title_from_file_name(
-                    std::string_view(items[i].relative).substr(0, items[i].relative.find('#')));
-                next[i].title = next[i].file_title;
-            }
-        }
-        songs_ = std::move(next);
-        ++songs_version_;
-        const std::size_t n = songs_.size();
-        dirty_flag_.assign(n, 0);
-        dirty_.clear();
-        dirty_head_ = 0;
-        recency_.resize(n, -1);
-        favourite_.resize(n, 0);
-        include_.resize(n, 1);
-        facts_.resize(n);
-        title_keys_.resize(n);
-        composer_keys_.resize(n);
-        genre_keys_.resize(n);
-        folders_.resize(n);
-        members_dirty_ = true;
-        collections_dirty_ = true;
-        index_.resize(n);
-        // Until they are built again the moved rows match nothing, never as the song that was
-        // there.
-        for (const std::uint32_t i : moved) {
-            index_.set(i, SearchDoc{});
-        }
-        for (std::size_t i = 0; i < n; ++i) {
-            dirty_flag_[i] = 1;
-            dirty_.push_back(static_cast<std::uint32_t>(i));
-        }
-        ranks_dirty_ = true;
-        songs_dirty_ = true;
-        view_dirty_ = true; // the shown list holds the old indices: never left for later
+        rearrange(items);
     } else {
         for (std::size_t i = 0; i < items.size(); ++i) {
-            const LibraryItem& item = items[i];
-            const CatalogueSong& s = songs_[i];
-            const bool changed =
-                item.stamp != s.stamp || item.state != s.state ||
-                (item.state == EntryState::Loaded && (item.entry.hash != s.hash || entry_facts_differ(item.entry, s)));
-            if (changed && dirty_flag_[i] == 0) {
-                dirty_flag_[i] = 1;
-                dirty_.push_back(static_cast<std::uint32_t>(i));
+            if (item_changed(items[i], songs_[i])) {
+                mark_dirty(i, kDirty);
             }
         }
     }
@@ -294,14 +335,18 @@ void LibraryCatalogue::build_song(std::size_t i, const LibraryItem& item, const 
         ++facts_version_;
         version_words_dirty_ = true; // a piece is named by its versions' titles
     }
+    // The names are put in order again only when something the order or a header reads changed.
+    ranks_dirty_ = ranks_dirty_ || !same_file || s.composer != new_composer;
     s.title.assign(new_title);
     s.renamed = p != nullptr && !p->title.empty();
     s.composer.assign(new_composer);
     s.chosen_s = p != nullptr ? p->chosen_utc_s : 0;
     const std::string_view first_folder =
         std::string_view(s.folder).substr(0, std::min(s.folder.find('/'), s.folder.size()));
-    s.genre.assign(
-        shown_text(p != nullptr ? std::string_view(p->genre) : std::string_view(), first_folder));
+    const std::string_view new_genre =
+        shown_text(p != nullptr ? std::string_view(p->genre) : std::string_view(), first_folder);
+    ranks_dirty_ = ranks_dirty_ || s.genre != new_genre;
+    s.genre.assign(new_genre);
     s.favourite = p != nullptr && p->favourite;
     s.added_s = p != nullptr ? p->added_utc_s : 0;
     if (s.hash != 0 && s.added_s == 0) {
@@ -314,10 +359,23 @@ void LibraryCatalogue::build_song(std::size_t i, const LibraryItem& item, const 
         folders_[i] = s.folder;
         collections_dirty_ = true;
     }
-    title_keys_[i] = fold_for_search(s.title);
-    composer_keys_[i] = s.composer.empty() ? std::string() : composer_sort_key(s.composer);
-    genre_keys_[i] = fold_for_search(s.genre);
+    const auto take_key = [&](std::string& key, std::string next) {
+        ranks_dirty_ = ranks_dirty_ || key != next;
+        key = std::move(next);
+    };
+    take_key(title_keys_[i], fold_for_search(s.title));
+    take_key(composer_keys_[i],
+             s.composer.empty() ? std::string() : composer_sort_key(s.composer));
+    take_key(genre_keys_[i], fold_for_search(s.genre));
     index_.set(i, {s.title, s.composer, s.genre, s.folder, s.file_name});
+    if (s.state == EntryState::Loaded && s.hash != 0) {
+        version_inputs_[i] = std::make_shared<const VersionInput>(
+            VersionInput{s.hash,
+                         {s.title, s.composer, s.file_name, s.folder, s.half_stars,
+                          item.entry.melody}});
+    } else {
+        version_inputs_[i] = nullptr;
+    }
     apply_plays(i);
 }
 
@@ -355,29 +413,37 @@ bool LibraryCatalogue::sync(const LibraryState& library, std::span<const RunReco
         prefs_dirty_ = false;
         unseen_.clear();
         for (std::size_t i = 0; i < songs_.size(); ++i) {
-            if (dirty_flag_[i] == 0) {
-                dirty_flag_[i] = 1;
-                dirty_.push_back(static_cast<std::uint32_t>(i));
-            }
+            mark_dirty(i, kDirty);
         }
     }
     if (history_dirty_) {
         history_dirty_ = false;
         plays_ = summarise_plays(runs);
+        runs_summed_ = runs.size();
         for (std::size_t i = 0; i < songs_.size(); ++i) {
             apply_plays(i);
         }
         songs_dirty_ = true;
     }
+    for (; runs_summed_ < runs.size(); ++runs_summed_) {
+        add_play(plays_, runs, runs_summed_);
+        const std::uint64_t played = runs[runs_summed_].song_hash;
+        for (std::size_t i = 0; played != 0 && i < songs_.size(); ++i) {
+            if (songs_[i].hash == played) {
+                apply_plays(i);
+                songs_dirty_ = true;
+            }
+        }
+    }
     std::size_t done = 0;
     while (dirty_head_ < dirty_.size()) {
         const std::uint32_t i = dirty_[dirty_head_++];
+        edited_ = edited_ || dirty_flag_[i] == kDirtyEdit;
         dirty_flag_[i] = 0;
         if (i < library.items.size()) {
             build_song(i, library.items[i], prefs);
         }
         ++done;
-        ranks_dirty_ = true;
         songs_dirty_ = true;
         if (budget_ns > 0 && (done & 15) == 0 && clock_ns() - start > budget_ns) {
             break;
@@ -395,36 +461,43 @@ void LibraryCatalogue::rank() {
     std::vector<std::uint32_t> by(n);
     std::iota(by.begin(), by.end(), 0u);
     std::sort(by.begin(), by.end(), [&](std::uint32_t a, std::uint32_t b) {
-        if (title_keys_[a] != title_keys_[b]) {
-            return title_keys_[a] < title_keys_[b];
-        }
-        return songs_[a].relative < songs_[b].relative;
+        const int order = title_keys_[a].compare(title_keys_[b]);
+        return order != 0 ? order < 0 : songs_[a].relative < songs_[b].relative;
     });
     for (std::uint32_t r = 0; r < n; ++r) {
         facts_[by[r]].name_rank = r;
     }
-    // Composers and genres: one rank per distinct key, the name shown from its first song.
+    // Composers and genres: one rank per distinct key, the name shown from its first song in name
+    // order. Only the distinct keys are sorted.
     const auto rank_texts = [&](const std::vector<std::string>& keys, auto shown,
                                 std::vector<std::string>& names, auto set_rank) {
-        std::vector<std::uint32_t> with;
-        with.reserve(n);
-        for (std::uint32_t i = 0; i < n; ++i) {
+        std::unordered_map<std::string_view, std::uint32_t> ids;
+        std::vector<std::pair<std::string_view, std::uint32_t>> distinct; // key, its first song
+        std::vector<std::uint32_t> id_of(n, kNoRank);
+        for (const std::uint32_t i : by) {
             if (keys[i].empty()) {
-                set_rank(i, kNoRank);
-            } else {
-                with.push_back(i);
+                continue;
             }
+            const auto [it, added] =
+                ids.try_emplace(keys[i], static_cast<std::uint32_t>(distinct.size()));
+            if (added) {
+                distinct.emplace_back(keys[i], i);
+            }
+            id_of[i] = it->second;
         }
-        std::sort(with.begin(), with.end(), [&](std::uint32_t a, std::uint32_t b) {
-            return keys[a] != keys[b] ? keys[a] < keys[b]
-                                      : facts_[a].name_rank < facts_[b].name_rank;
+        std::vector<std::uint32_t> sorted(distinct.size());
+        std::iota(sorted.begin(), sorted.end(), 0u);
+        std::sort(sorted.begin(), sorted.end(), [&](std::uint32_t a, std::uint32_t b) {
+            return distinct[a].first < distinct[b].first;
         });
+        std::vector<std::uint32_t> rank_of(distinct.size());
         names.clear();
-        for (std::size_t k = 0; k < with.size(); ++k) {
-            if (k == 0 || keys[with[k]] != keys[with[k - 1]]) {
-                names.push_back(shown(with[k]));
-            }
-            set_rank(with[k], static_cast<std::uint32_t>(names.size() - 1));
+        for (std::uint32_t r = 0; r < sorted.size(); ++r) {
+            rank_of[sorted[r]] = r;
+            names.push_back(shown(distinct[sorted[r]].second));
+        }
+        for (std::uint32_t i = 0; i < n; ++i) {
+            set_rank(i, id_of[i] == kNoRank ? kNoRank : rank_of[id_of[i]]);
         }
     };
     rank_texts(
@@ -435,6 +508,28 @@ void LibraryCatalogue::rank() {
         [&](std::uint32_t i, std::uint32_t r) { facts_[i].genre_rank = r; });
 }
 
+void LibraryCatalogue::rebuild_collections() {
+    const std::string_view parent = scope_.kind == LibraryScope::Kind::Folder
+                                        ? std::string_view(scope_.path)
+                                        : std::string_view();
+    child_collections(folders_, parent, collections_);
+    std::unordered_map<std::string_view, std::uint32_t> by_name;
+    for (std::uint32_t c = 0; c < collections_.size(); ++c) {
+        by_name.emplace(collections_[c].name, c);
+    }
+    song_collection_.assign(folders_.size(), kNoCollection);
+    for (std::size_t i = 0; i < folders_.size(); ++i) {
+        const std::string_view folder = folders_[i];
+        if (!in_collection(folder, parent) || folder.size() == parent.size()) {
+            continue;
+        }
+        const std::string_view rest = folder.substr(parent.empty() ? 0 : parent.size() + 1);
+        if (const auto it = by_name.find(rest.substr(0, rest.find('/'))); it != by_name.end()) {
+            song_collection_[i] = it->second;
+        }
+    }
+}
+
 void LibraryCatalogue::browse(std::int32_t today) {
     if (members_dirty_) {
         members_dirty_ = false;
@@ -442,10 +537,7 @@ void LibraryCatalogue::browse(std::int32_t today) {
     }
     if (collections_dirty_) {
         collections_dirty_ = false;
-        child_collections(folders_,
-                          scope_.kind == LibraryScope::Kind::Folder ? std::string_view(scope_.path)
-                                                                    : std::string_view(),
-                          collections_);
+        rebuild_collections();
     }
     if (versions_dirty_ || versions_built_for_ != songs_version_) {
         rebuild_versions();
@@ -555,8 +647,10 @@ void LibraryCatalogue::browse(std::int32_t today) {
 }
 
 bool LibraryCatalogue::update_view(std::int32_t today, double now_s) {
-    // While songs keep arriving the names are put in order now and then, not on every one.
-    if (ranks_dirty_ && (caught_up() || view_dirty_ || now_s - ranked_at_s_ >= kRankEveryS)) {
+    // While songs keep arriving (still being read, or read and not built here yet) the names are put
+    // in order and the list made again now and then, not on every one.
+    const bool filling = (pending_ > 0 || !caught_up()) && !edited_;
+    if (ranks_dirty_ && (!filling || view_dirty_ || now_s - ranked_at_s_ >= kRankEveryS)) {
         rank();
         ranks_dirty_ = false;
         ranked_at_s_ = now_s;
@@ -566,11 +660,12 @@ bool LibraryCatalogue::update_view(std::int32_t today, double now_s) {
     if (!view_dirty_ && !songs_dirty_) {
         return false;
     }
-    if (background && !caught_up() && now_s - browsed_at_s_ < kRankEveryS) {
+    if (background && filling && now_s - browsed_at_s_ < kRankEveryS) {
         return false;
     }
     browse(today);
     browsed_at_s_ = now_s;
+    edited_ = false;
     view_dirty_ = false;
     songs_dirty_ = false;
     ++view_version_;

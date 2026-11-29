@@ -10,6 +10,7 @@
 #include "kit_icon.hpp"
 #include "kit_label_stack.hpp"
 #include "kit_press.hpp"
+#include "kit_scroll.hpp"
 #include "kit_segmented.hpp"
 #include "kit_state.hpp"
 #include "kit_text.hpp"
@@ -313,7 +314,7 @@ void MedalWall::draw_ladder(Kit& k, ImDrawList* dl, const Box& body, const etude
 // The lines the chosen category's names and captions need, so its medals stand level.
 WallLines MedalWall::lines_under(const Kit& k, const Box& body, const std::array<int, 5>& counts) const {
     WallLines out;
-    const float room = wall_text_room(wall_cell_w(body, counts[static_cast<std::size_t>(category_)]), k.u);
+    const float room = wall_text_room(wall_cell_w(body, k.u, counts[static_cast<std::size_t>(category_)]), k.u);
     for (const int a : members_[static_cast<std::size_t>(category_)]) {
         const etude::AchievementInfo& info = etude::achievement_info(static_cast<etude::Achievement>(a));
         const Under under = under_medal(k, info, words_[static_cast<std::size_t>(a)].caption, room);
@@ -332,18 +333,38 @@ void MedalWall::draw(Kit& k, ImDrawList* dl, const Box& body, etude::AppSettings
     }
     // The rows view needs five rows a hit tall: a short body shows the category view whatever was chosen.
     const BadgeWallView view = wall_rows_fit(body, k.u) ? app.badge_wall_view : BadgeWallView::Category;
-    const WallLayout lay =
-        plan_wall(body, k.u, view, counts, category_, static_cast<int>(near_.size()), lines_under(k, body, counts));
+    const WallLines under = lines_under(k, body, counts);
+    const auto plan = [&](const Box& in) {
+        return plan_wall(in, k.u, view, counts, category_, static_cast<int>(near_.size()), under);
+    };
+    WallLayout lay = plan(body);
     if (ladder_ >= 0) { // the ladder has the body to itself: no words of the wall under its card
         draw_ladder(k, dl, body, set);
         return;
     }
-    if (view == BadgeWallView::Category) {
-        draw_tabs(k, dl, lay);
-        draw_category(k, dl, lay, set);
-        draw_strip(k, dl, lay);
-    } else {
+    if (view == BadgeWallView::Rows) {
         draw_rows(k, dl, lay, set);
+        return;
+    }
+    // A short body: the tabs and the stacked medals scroll under the header (a drag, or the wheel).
+    const bool scrolls = lay.height > body.h();
+    if (scrolls) {
+        ImGui::SetCursorScreenPos({body.x0, body.y0});
+        ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, 0.0f);
+        ImGui::BeginChild("##wall-scroll", {body.w(), body.h()}, ImGuiChildFlags_None,
+                          ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoNav);
+        drag_scroll(k);
+        ImGui::Dummy({body.w(), lay.height});
+        const float top = body.y0 - ImGui::GetScrollY();
+        lay = plan({body.x0, top, body.x1, top + body.h()});
+        dl = ImGui::GetWindowDrawList();
+    }
+    draw_tabs(k, dl, lay);
+    draw_category(k, dl, lay, set);
+    draw_strip(k, dl, lay);
+    if (scrolls) {
+        ImGui::EndChild();
+        ImGui::PopStyleVar();
     }
 }
 

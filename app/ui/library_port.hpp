@@ -103,6 +103,8 @@ class LibraryPort {
     virtual void remove_songs(std::span<const std::size_t> songs) = 0;
     // A move or a delete is still under way.
     virtual bool files_busy() const = 0;
+    // The Songs folder has not been listed yet (the first moments of a run).
+    virtual bool listing() const { return false; }
     // What a finished move or delete did, for the toast, once each.
     virtual std::optional<std::string> take_files_notice() = 0;
 

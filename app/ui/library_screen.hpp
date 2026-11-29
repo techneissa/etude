@@ -296,7 +296,7 @@ class LibraryScreen {
     // `scroll_` and, once the player has stopped, the settings.
     float keep_scroll(const Kit& k, UiModel& model);
     // The view from the settings every frame, and once the scroll the last run was left at.
-    void take_model(const UiModel& model, const LibraryCatalogue& cat);
+    void take_model(const UiModel& model, const LibraryCatalogue& cat, bool listing);
     Edit edit_ = Edit::None;
     osk::Keyboard keyboard_;
     bool keys_ = false; // the on-screen keyboard is wanted: the field was focused by a finger

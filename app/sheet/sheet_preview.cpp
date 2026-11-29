@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "sheet_preview.hpp"
 
-#include "../frame_log.hpp"
 #include "../gfx.hpp"
+#include "sheet_upload.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 
@@ -40,15 +41,21 @@ SheetPreview::SheetPreview(SDL_Renderer* renderer) : renderer_(renderer) {
 
 SheetPreview::~SheetPreview() { drop_pictures(); }
 
-void SheetPreview::drop_pictures() {
-    for (Picture& p : pictures_) {
-        for (SDL_Texture* t : {p.base, p.notes}) {
-            if (t != nullptr) {
-                gfx::destroy_texture(t);
-            }
+void SheetPreview::destroy_textures(const Picture& p) {
+    for (SDL_Texture* t : {p.base, p.notes}) {
+        if (t != nullptr) {
+            gfx::destroy_texture(t);
         }
     }
+}
+
+void SheetPreview::drop_pictures() {
+    for (const Picture& p : pictures_) {
+        destroy_textures(p);
+    }
     pictures_.clear();
+    destroy_textures(pending_);
+    pending_ = Picture{};
 }
 
 void SheetPreview::clear() {
@@ -159,44 +166,7 @@ void SheetPreview::update() {
         status_ = Status::Ready;
         pictures_.reserve(layout_.systems.size());
     }
-    // One picture a frame.
-    SheetPictureReady pic;
-    if (worker_->take_picture(pic) && pic.generation == generation_ && status_ == Status::Ready &&
-        picture_of(pic.system) == nullptr) {
-        if (pic.picture.width <= 0 || pic.picture.height <= 0) {
-            if (++failures_ >= kMaxFailures) {
-                status_ = Status::NoSheet;
-                reason_ = "the score could not be drawn";
-            }
-        } else {
-            const FrameDetailScope timing(FrameDetail::Texture);
-            Picture p;
-            p.system = pic.system;
-            p.width = pic.picture.width;
-            p.height = pic.picture.height;
-            p.base = gfx::create_texture(renderer_, SDL_PIXELFORMAT_RGBA32,
-                                         SDL_TEXTUREACCESS_STATIC, p.width, p.height);
-            p.notes = gfx::create_texture(renderer_, SDL_PIXELFORMAT_RGBA32,
-                                          SDL_TEXTUREACCESS_STATIC, p.width, p.height);
-            if (p.base != nullptr && p.notes != nullptr) {
-                failures_ = 0;
-                gfx::update_texture(p.base, pic.picture.base.data(), p.width * 4);
-                gfx::update_texture(p.notes, pic.picture.notes.data(), p.width * 4);
-                for (SDL_Texture* t : {p.base, p.notes}) {
-                    gfx::set_texture_blend(t, SDL_BLENDMODE_BLEND);
-                    gfx::set_texture_linear(t);
-                }
-                pictures_.push_back(p);
-            } else {
-                for (SDL_Texture* t : {p.base, p.notes}) {
-                    if (t != nullptr) {
-                        gfx::destroy_texture(t);
-                    }
-                }
-                ++failures_;
-            }
-        }
-    }
+    upload_texture();
     if (status_ != Status::Ready) {
         return;
     }
@@ -204,11 +174,7 @@ void SheetPreview::update() {
     // start asks for its first ones again.
     for (std::size_t i = 0; i < pictures_.size();) {
         if (pictures_[i].system < top_ - 1 || pictures_[i].system > top_ + 2 * kAhead) {
-            for (SDL_Texture* t : {pictures_[i].base, pictures_[i].notes}) {
-                if (t != nullptr) {
-                    gfx::destroy_texture(t);
-                }
-            }
+            destroy_textures(pictures_[i]);
             pictures_[i] = pictures_.back();
             pictures_.pop_back();
         } else {
@@ -219,11 +185,47 @@ void SheetPreview::update() {
     wanted_.clear();
     const int systems = static_cast<int>(layout_.systems.size());
     for (int s = top_; s < std::min(systems, top_ + kAhead); ++s) {
-        if (picture_of(s) == nullptr) {
+        if (s != pending_.system && picture_of(s) == nullptr) {
             wanted_.push_back(s);
         }
     }
     worker_->want_pictures(generation_, wanted_);
+}
+
+// One texture a frame (upload_next_texture): a system shows once it has both.
+void SheetPreview::upload_texture() {
+    if (pending_.system < 0) {
+        if (!worker_->take_picture(upload_) || upload_.generation != generation_ ||
+            status_ != Status::Ready || picture_of(upload_.system) != nullptr) {
+            return;
+        }
+        if (upload_.picture.width <= 0 || upload_.picture.height <= 0) {
+            if (++failures_ >= kMaxFailures) {
+                status_ = Status::NoSheet;
+                reason_ = "the score could not be drawn";
+            }
+            return;
+        }
+        pending_.system = upload_.system;
+        pending_.width = upload_.picture.width;
+        pending_.height = upload_.picture.height;
+        made_ = 0;
+    }
+    const std::array<SDL_Texture**, 2> textures{&pending_.base, &pending_.notes};
+    switch (upload_next_texture(renderer_, upload_.picture, textures, made_)) {
+    case SheetUploadStep::More:
+        return;
+    case SheetUploadStep::Failed:
+        destroy_textures(pending_);
+        ++failures_;
+        break;
+    case SheetUploadStep::Done:
+        failures_ = 0;
+        pictures_.push_back(pending_);
+        break;
+    }
+    pending_ = Picture{};
+    upload_.picture = SystemPicture{}; // the pixels are on the GPU now, or not wanted
 }
 
 void SheetPreview::draw(ImDrawList* dl, ImVec2 a, ImVec2 b, double opening_s, float rounding,

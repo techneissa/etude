@@ -162,6 +162,7 @@ void HistoryStore::apply_loaded_profiles(HistoryPoll& result) {
         }
     }
     runs_ = std::move(merged);
+    ++runs_serial_;
     for (ProfiledPractice& stored : loaded_practice_) {
         (stored.profile_id == active_ ? practice_ : other_practice_[stored.profile_id])
             .try_emplace(stored.hash, std::move(stored.practice)); // this session's choice wins

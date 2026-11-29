@@ -402,8 +402,9 @@ void WindowState::poll_events() {
 bool WindowState::route_event(const SDL_Event& event) {
     const bool used_by_ui = ui.process_event(event, midi_clock_ns());
     audio.handle_event(event);
-    if (event.type == SDL_EVENT_AUDIO_DEVICE_ADDED ||
-        event.type == SDL_EVENT_AUDIO_DEVICE_REMOVED) {
+    if ((event.type == SDL_EVENT_AUDIO_DEVICE_ADDED ||
+         event.type == SDL_EVENT_AUDIO_DEVICE_REMOVED) &&
+        event.adevice.recording) {
         mic.devices_changed();
     }
     const bool playing_key = virtual_input.handle(event, window, used_by_ui, virtual_events);

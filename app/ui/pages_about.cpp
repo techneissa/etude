@@ -52,6 +52,7 @@ constexpr const char* kGithubName = "techneissa";
 
 // The same for a text cut into at most two lines, each fitted to the room.
 struct Wrapped {
+    bool cut = false; // two lines did not hold the words whole
     std::string from;
     ImFont* font = nullptr;
     float size = 0.0f;
@@ -59,8 +60,8 @@ struct Wrapped {
     std::vector<std::string> lines;
 };
 
-const std::vector<std::string>& wrapped(Wrapped& slot, ImFont* font, float size,
-                                        const std::string& text, float room) {
+const Wrapped& wrapped(Wrapped& slot, ImFont* font, float size, const std::string& text,
+                       float room) {
     if (slot.font != font || slot.size != size || slot.room != room || slot.from != text) {
         slot.font = font;
         slot.size = size;
@@ -69,11 +70,14 @@ const std::vector<std::string>& wrapped(Wrapped& slot, ImFont* font, float size,
         slot.lines = wrap_words(text, room, 2, [&](const std::string& line) {
             return label_width(font, size, line.c_str());
         });
+        slot.cut = false;
         for (std::string& line : slot.lines) {
+            const std::string whole = line;
             line = fit(font, size, line, room);
+            slot.cut = slot.cut || line != whole;
         }
     }
-    return slot.lines;
+    return slot;
 }
 
 Box box_at(ImVec2 origin, const Rect& r) {
@@ -264,24 +268,18 @@ void draw_status(Kit& k, AboutPort& port, const UpdateView& v, const AboutTexts&
         glyph(k, dl, phase_icon(v.phase), centre_of(icon_box), k.s(tok::kIcon), phase_ink(v.phase));
     }
     const Box text = box_at(origin, s.text);
-    if (with_info) {
-        // The short form on one line, or two where one is not enough.
-        static Wrapped summary_slot;
-        const float size = k.s(tok::kBody);
-        const std::vector<std::string>& lines =
-            wrapped(summary_slot, k.regular, size, t.summary, text.w());
-        const float line_h = size * phone_tok::kLineRatio;
-        const float top = text.cy() - line_h * 0.5f * static_cast<float>(lines.size());
-        for (std::size_t i = 0; i < lines.size(); ++i) {
-            const float y = top + line_h * static_cast<float>(i);
-            label_at(k, dl, k.regular, size, {text.x0, y, text.x1, y + line_h}, LabelAlign::Left,
-                     col::kText, lines[i].c_str());
-        }
-    } else {
-        static Fitted status_slot;
-        label_at(k, dl, k.regular, k.s(tok::kBody), text, LabelAlign::Left, col::kText,
-                 measured(status_slot, k.regular, k.s(tok::kBody), t.status, text.w())
-                     .out.c_str());
+    // The words (a failure's short form behind its icon) on one line, or two where one is not
+    // enough.
+    static Wrapped words_slot;
+    const float size = k.s(tok::kBody);
+    const std::vector<std::string>& lines =
+        wrapped(words_slot, k.regular, size, with_info ? t.summary : t.status, text.w()).lines;
+    const float line_h = size * phone_tok::kLineRatio;
+    const float top = text.cy() - line_h * 0.5f * static_cast<float>(lines.size());
+    for (std::size_t i = 0; i < lines.size(); ++i) {
+        const float y = top + line_h * static_cast<float>(i);
+        label_at(k, dl, k.regular, size, {text.x0, y, text.x1, y + line_h}, LabelAlign::Left,
+                 col::kText, lines[i].c_str());
     }
     if (with_info) {
         info_button(k, t.status.c_str(), centre_of(icon_box), icon::kWarning, &col::kWarning,
@@ -346,10 +344,17 @@ void draw_update(Kit& k, AboutPort& port, const UpdateView& v, ImVec2 origin,
     }
 }
 
-// "Check now" and, at its left, when the last check was: a row `w` wide at the cursor.
+// Whether the time of the last check does not fit beside "Check now" in a box `w` wide.
+bool check_stacks(const Kit& k, const AboutTexts& t, float w) {
+    static Fitted slot;
+    return measured(slot, k.regular, k.s(tok::kLabel), t.last, 1.0e6f).natural >
+           about_check_row(w, k.u).text.w;
+}
+
+// "Check now" and when the last check was: a row `w` wide at the cursor.
 void check_row(Kit& k, AboutPort& port, const UpdateView& v, const AboutTexts& t, float w) {
     const ImVec2 origin = ImGui::GetCursorScreenPos();
-    const AboutCheckRow g = about_check_row(w, k.u);
+    const AboutCheckRow g = about_check_row(w, k.u, check_stacks(k, t, w));
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const Box text = box_at(origin, g.text);
     glyph(k, dl, icon::kClock, {origin.x + k.s(tok::kS3) + k.s(tok::kIcon) * 0.5f, text.cy()},
@@ -372,7 +377,7 @@ void check_row(Kit& k, AboutPort& port, const UpdateView& v, const AboutTexts& t
 // The settings box: a card with "Check automatically" and the check row in it, `w` wide.
 void settings_box(Kit& k, UiModel& model, AboutPort& port, const UpdateView& v, const AboutTexts& t,
                   ImVec2 origin, float w, float height) {
-    const AboutSettings g = about_settings(w, k.u);
+    const AboutSettings g = about_settings(w, k.u, check_stacks(k, t, w));
     ImDrawList* dl = ImGui::GetWindowDrawList();
     card(k, dl, origin, {origin.x + w, origin.y + height}, k.s(tok::kRadiusCard), col::kFill,
          ImDrawFlags_RoundCornersAll, 0.0f);
@@ -404,7 +409,9 @@ void updates_boxes(Kit& k, UiModel& model, AboutPort& port, const UpdateView& v,
     const bool downloading = v.phase == UpdatePhase::Downloading;
     const bool available = v.phase == UpdatePhase::Available;
     const bool with_action = failed || (v.cancellable && !failed);
-    const AboutSettings settings = about_settings(w, k.u); // only its height matters below
+    const float settings_w = about_boxes(w, k.u, 0.0f, 0.0f).settings.w;
+    // Only its height matters below.
+    const AboutSettings settings = about_settings(w, k.u, check_stacks(k, t, settings_w));
     const float settings_h = with_settings ? settings.height : 0.0f;
     const AboutBoxes widths = about_boxes(w, k.u, 0.0f, settings_h);
     const float status_w = with_settings ? widths.status.w : w; // alone it has the page
@@ -416,8 +423,15 @@ void updates_boxes(Kit& k, UiModel& model, AboutPort& port, const UpdateView& v,
     const bool with_info =
         failed &&
         measured(reason_slot, k.regular, k.s(tok::kBody), t.status, 1.0e6f).natural > plain.text.w;
-    const AboutStatus s = about_status(status_w, k.u, with_action, downloading, !t.detail.empty(),
-                                       with_info);
+    AboutStatus s = about_status(status_w, k.u, with_action, downloading, !t.detail.empty(),
+                                 with_info);
+    static Wrapped beside_slot;
+    if (with_action && wrapped(beside_slot, k.regular, k.s(tok::kBody),
+                               with_info ? t.summary : t.status, s.text.w)
+                           .cut) {
+        s = about_status(status_w, k.u, with_action, downloading, !t.detail.empty(), with_info,
+                         true);
+    }
     const int lines = available ? static_cast<int>(std::min<std::size_t>(v.notes.size(), 4)) : 0;
     const AboutUpdate up =
         about_update(status_w, k.u, s.height, lines, wide ? update_button_width(k) : 0.0f);

@@ -69,11 +69,11 @@ etude::app::SongLoadOptions WindowBase::load_options(const std::filesystem::path
 // Puts a loaded song under the controller: its paths, its place in the list, and the
 // card of the run before it goes. Opens and the restore of the saved session share it.
 void WindowBase::install_song(const std::filesystem::path& path, const std::string& tune,
-                              etude::app::LoadedSong song, etude::app::PreparedSong* prepared,
-                              bool from_session) {
+                              etude::app::SongPlace place, etude::app::LoadedSong song,
+                              etude::app::PreparedSong* prepared, bool from_session) {
     drill.reset(); // a song of the library is not a drill
-    song.library_path = library.relative_path(path, tune);
-    song.absolute_path = etude::join_abc_location(etude::app::absolute_path_text(path), tune);
+    song.library_path = library.relative_path(place, tune);
+    song.absolute_path = etude::join_abc_location(place.absolute, tune);
     std::string open_text = song.absolute_path; // for the upload server's guard
     player_title(song);
     practice_sync.song_closing(); // the song that goes keeps its last change
@@ -83,8 +83,9 @@ void WindowBase::install_song(const std::filesystem::path& path, const std::stri
         songs.load(std::move(song), midi_clock_ns());
     }
     practice_sync.song_opened(from_session, midi_clock_ns());
-    song_index = library.index_of(path, tune);
+    song_index = library.index_of(place, tune);
     open_song_ref = etude::app::SongPath{path, tune};
+    open_song_place = std::move(place);
     open_song_box.set(std::move(open_text));
     ++songs_opened;
     results_card.reset();
@@ -125,7 +126,8 @@ void WindowBase::log_install(const std::string& title, std::size_t notes, std::i
 
 // Brings a loaded song into the app: the toast, the list position, the restore's state.
 bool WindowBase::adopt_song(const std::filesystem::path& path, const std::string& tune,
-                            etude::app::SongFileLoad load, etude::app::PreparedSong* prepared) {
+                            etude::app::SongPlace place, etude::app::SongFileLoad load,
+                            etude::app::PreparedSong* prepared) {
     const etude::app::FrameDetailScope loading(etude::app::FrameDetail::OpenSong);
     if (!load.ok) {
         pending_toast.set(load.error, true);
@@ -140,7 +142,7 @@ bool WindowBase::adopt_song(const std::filesystem::path& path, const std::string
     }
     const std::int64_t install_began_ns = etude::app::frame_clock_ns();
     const std::size_t install_notes = load.song.song.notes.size();
-    install_song(path, tune, std::move(load.song), prepared);
+    install_song(path, tune, std::move(place), std::move(load.song), prepared);
     log_install(title, install_notes, install_began_ns);
     restore_cancelled = restore_waiting;
     // The song-opened toast: the name, and under it the composer (the player's, else the
@@ -178,7 +180,8 @@ bool WindowBase::adopt_song(const std::filesystem::path& path, const std::string
 
 // Start-up only, before the first frame: the song is read here.
 bool WindowBase::open_song(const std::filesystem::path& path, const std::string& tune) {
-    return adopt_song(path, tune, etude::app::load_song_file(path, load_options(path, tune)));
+    return adopt_song(path, tune, etude::app::locate_song(path),
+                      etude::app::load_song_file(path, load_options(path, tune)));
 }
 
 // A song asked for by a key or a script: read off the frame thread, adopted by
@@ -191,7 +194,7 @@ void WindowBase::request_song(const std::filesystem::path& path, const std::stri
     pending_bars.reset();
     opener.request(path, load_options(path, tune), songs.load_plan());
     pending_open = PendingOpen{{path, tune}, etude::app::frame_clock_ns(), loop};
-    pending_index = library.index_of(path, tune);
+    pending_index = library.listed_index(path, tune);
     opening_status.clear();
 }
 
@@ -207,8 +210,8 @@ void WindowBase::take_opened_song() {
         if (loop) {
             practice_sync.open_with_loop(loop->hash, loop->start_s, loop->end_s, loop->section_id);
         }
-        const bool adopted =
-            adopt_song(opened->path, opened->tune, std::move(opened->load), &opened->prepared);
+        const bool adopted = adopt_song(opened->path, opened->tune, std::move(opened->place),
+                                        std::move(opened->load), &opened->prepared);
         practice_sync.clear_opening_loop(); // a failed load leaves nothing for the next open
         if (adopted && pending_bars) {
             practise_opened_bars(*pending_bars);
@@ -247,7 +250,7 @@ void WindowBase::begin_saved_restore(bool known_missing) {
     if (!known_missing) {
         request.library = library.resolve_song(model.session.song_path);
         if (!model.session.song_abs_path.empty()) {
-            request.absolute = etude::app::split_song_path(model.session.song_abs_path);
+            request.absolute = etude::app::SongPath{model.session.song_abs_path, {}};
         }
     }
     request.options = [&](const etude::app::SongPath& song) {
@@ -260,7 +263,8 @@ void WindowBase::begin_saved_restore(bool known_missing) {
     if (request.library) {
         restore_name = request.library->path.filename().string();
     } else if (request.absolute) {
-        restore_name = request.absolute->path.filename().string();
+        restore_name =
+            etude::app::split_song_address(model.session.song_abs_path).path.filename().string();
     }
     restore_began_ns = etude::app::frame_clock_ns();
     saved_restore.begin(opener, std::move(request));
@@ -291,8 +295,8 @@ void WindowBase::finish_saved_restore(etude::app::SavedSongRestore::Result resul
             const std::int64_t install_began_ns = etude::app::frame_clock_ns();
             const std::string title = load.song.title;
             const std::size_t install_notes = load.song.song.notes.size();
-            install_song(result.song->path, tune, std::move(load.song), &result.prepared,
-                         from_session);
+            install_song(result.song->path, tune, std::move(result.place), std::move(load.song),
+                         &result.prepared, from_session);
             log_install(title, install_notes, install_began_ns);
         },
         midi_clock_ns());
@@ -340,7 +344,7 @@ bool WindowBase::restore_step() {
     etude::app::AbcRestoreState now;
     now.scripted = restore_scripted;
     now.cancelled = restore_cancelled;
-    now.library_pending = library.state().pending() > 0;
+    now.library_pending = !library.listed() || library.state().pending() > 0;
     if (restore_target) {
         std::string extension = restore_target->path.extension().string();
         for (char& c : extension) {

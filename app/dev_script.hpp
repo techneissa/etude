@@ -81,6 +81,8 @@ class DevScript {
     // written.
     bool parse(const char* option, const char* value);
     bool active() const { return !steps_.empty() || quit_frame_ >= 0; }
+    // Something is scripted for a frame (input, a screenshot), not only the frame to leave on.
+    bool has_steps() const { return !steps_.empty(); }
 
     // Pushes the events due on `frame`. Call before polling events.
     void before_events(SDL_Window* window, long frame);

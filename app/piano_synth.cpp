@@ -139,7 +139,12 @@ bool PianoSynth::finish_load(tsf* font, int sample_rate) {
     return true;
 }
 
-void PianoSynth::push(const SynthCommand& c) { commands_.push(c); }
+// A dropped note-on loses only its own sound; losing a release could leave a note on.
+void PianoSynth::push(const SynthCommand& c) {
+    if (!commands_.push(c) && c.type != SynthCommand::Type::NoteOn) {
+        command_lost_.store(true, std::memory_order_release);
+    }
+}
 
 void PianoSynth::note_on(int note, int velocity) { note_on_at(note, velocity, steady_ns()); }
 
@@ -429,9 +434,15 @@ void PianoSynth::render(float* out, int frames, std::int64_t block_start_ns) {
         return;
     }
 
+    // Read the flag before draining and act on it after: every command older than the lost one is
+    // then applied first, so none of their notes starts after the silence.
+    const bool lost = command_lost_.exchange(false, std::memory_order_acq_rel);
     SynthCommand c;
     while (commands_.pop(c)) {
         apply(c);
+    }
+    if (lost) {
+        apply({SynthCommand::Type::AllNotesOff});
     }
     take_song_events();
     // Render up to each song message that falls inside this block, start it, and go on. The ones

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The toast, the practice history, the results card and the trouble-bar run's check-in.
+#include "log_ring.hpp"
 #include "ui/kit_state.hpp"
 #include "window_state.hpp"
 
@@ -67,10 +68,10 @@ void WindowBase::poll_history() {
     if (opt.startup_log) {
         if (polled.loaded) {
             const etude::app::HistoryStats stats = history.stats();
-            std::printf("history: %d runs read in %.1f ms on the history thread, added "
-                        "to the list on frame %ld (that frame's history work %.0f us; "
-                        "the polls before it took at most %.0f us)\n",
-                        stats.loaded_runs, stats.load_ms, frame_index, us, history_poll_max_us);
+            log_printf("history: %d runs read in %.1f ms on the history thread, added "
+                       "to the list on frame %ld (that frame's history work %.0f us; "
+                       "the polls before it took at most %.0f us)\n",
+                       stats.loaded_runs, stats.load_ms, frame_index, us, history_poll_max_us);
         } else {
             history_poll_max_us = std::max(history_poll_max_us, us);
         }

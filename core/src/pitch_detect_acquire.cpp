@@ -297,74 +297,89 @@ void PitchDetector::Impl::track_step() {
 }
 
 void PitchDetector::Impl::expected_step() {
+    if (expected_count > 1) {
+        chord_step();
+        return;
+    }
     const std::int64_t elapsed = written - onset;
-    const int needed = expected_count == 1
-                           ? ExpectedNoteChecker::window_samples(expected[0], cfg.sample_rate)
-                           : ExpectedNoteChecker::chord_window_samples(
-                                 expected.data(), expected_count, cfg.sample_rate);
+    const int needed = ExpectedNoteChecker::window_samples(expected[0], cfg.sample_rate);
     if (elapsed < needed) {
         return;
     }
     const int length = frame_length();
     copy_recent(frame.data(), written, length);
-    PitchEvent e;
-    e.type = PitchEventType::Expected;
-    e.onset_sample = onset;
-    e.sample = written;
-    bool decided = false;
-    if (expected_count == 1) {
-        const auto r = checker.check(frame.data(), length, expected[0], a4);
-        if (r.verdict != ExpectedVerdict::NotSure && r.verdict == last_verdict) {
-            ++verdict_same;
-        } else {
-            verdict_same = r.verdict != ExpectedVerdict::NotSure ? 1 : 0;
-        }
-        last_verdict = r.verdict;
-        if (verdict_same >= 2) {
-            e.verdict = r.verdict;
-            e.note = r.heard_note;
-            e.confidence = r.confidence;
-            decided = true;
-        }
+    const auto r = checker.check(frame.data(), length, expected[0], a4);
+    if (r.verdict != ExpectedVerdict::NotSure && r.verdict == last_verdict) {
+        ++verdict_same;
     } else {
-        const auto r =
-            checker.check_chord(frame.data(), length, expected.data(), expected_count, a4);
-        std::uint16_t present = 0;
-        std::uint16_t absent = 0;
-        bool unsure = false;
-        float conf = 1.0f;
-        for (int i = 0; i < r.count; ++i) {
-            if (r.states[i] == ChordNoteState::Present) {
-                present = static_cast<std::uint16_t>(present | (1u << i));
-            } else if (r.states[i] == ChordNoteState::Absent) {
-                absent = static_cast<std::uint16_t>(absent | (1u << i));
-            } else {
-                unsure = true;
-            }
-            conf = std::min(conf, r.states[i] == ChordNoteState::Absent ? 1.0f - r.scores[i]
-                                                                        : r.scores[i]);
-        }
-        if (!unsure && present == last_present && absent == last_absent) {
-            ++verdict_same;
-        } else {
-            verdict_same = unsure ? 0 : 1;
-        }
-        last_present = present;
-        last_absent = absent;
-        if (verdict_same >= 2) {
-            e.verdict = absent == 0 ? ExpectedVerdict::Expected : ExpectedVerdict::NotSure;
-            e.chord_present = present;
-            e.chord_absent = absent;
-            e.confidence = conf;
-            decided = true;
-        }
+        verdict_same = r.verdict != ExpectedVerdict::NotSure ? 1 : 0;
     }
-    if (decided) {
+    last_verdict = r.verdict;
+    if (verdict_same >= 2) {
+        PitchEvent e;
+        e.type = PitchEventType::Expected;
+        e.onset_sample = onset;
+        e.sample = written;
+        e.verdict = r.verdict;
+        e.note = r.heard_note;
+        e.confidence = r.confidence;
         emit(e);
         state = State::Done;
         return;
     }
     if (elapsed >= std::max<std::int64_t>(needed, kMaxFrame) + kDeadlineHops * kHop) {
+        not_sure();
+    }
+}
+
+// A chord heard whole twice running is answered at once. Anything less waits for the full window,
+// where low keys a semitone apart can be told apart, and is answered from that frame.
+void PitchDetector::Impl::chord_step() {
+    const std::int64_t elapsed = written - onset;
+    if (elapsed < ExpectedNoteChecker::chord_window_samples(expected.data(), expected_count,
+                                                            cfg.sample_rate)) {
+        return;
+    }
+    const int full = ExpectedNoteChecker::chord_full_window_samples(expected.data(), expected_count,
+                                                                    cfg.sample_rate);
+    const bool at_full = elapsed >= full;
+    if (!at_full && elapsed > kMaxFrame && (elapsed / kHop) % kChordEvery != 0) {
+        return;
+    }
+    const int length = static_cast<int>(std::min<std::int64_t>(elapsed, full));
+    copy_recent(frame.data(), written, length);
+    const auto r = checker.check_chord(frame.data(), length, expected.data(), expected_count, a4);
+    std::uint16_t present = 0;
+    std::uint16_t absent = 0;
+    bool unsure = false;
+    float conf = 1.0f;
+    for (int i = 0; i < r.count; ++i) {
+        if (r.states[i] == ChordNoteState::Present) {
+            present = static_cast<std::uint16_t>(present | (1u << i));
+        } else if (r.states[i] == ChordNoteState::Absent) {
+            absent = static_cast<std::uint16_t>(absent | (1u << i));
+        } else {
+            unsure = true;
+        }
+        conf = std::min(conf,
+                        r.states[i] == ChordNoteState::Absent ? 1.0f - r.scores[i] : r.scores[i]);
+    }
+    const bool whole = !unsure && absent == 0;
+    verdict_same = whole ? verdict_same + 1 : 0;
+    last_present = present;
+    last_absent = at_full ? absent : std::uint16_t{0}; // a short frame cannot say a key is missing
+    if (verdict_same >= 2 || (at_full && !unsure)) {
+        PitchEvent e;
+        e.type = PitchEventType::Expected;
+        e.onset_sample = onset;
+        e.sample = written;
+        e.verdict = absent == 0 ? ExpectedVerdict::Expected : ExpectedVerdict::NotSure;
+        e.chord_present = present;
+        e.chord_absent = absent;
+        e.confidence = conf;
+        emit(e);
+        state = State::Done;
+    } else if (at_full) {
         not_sure();
     }
 }

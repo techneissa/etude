@@ -95,6 +95,7 @@ class LibraryBinding final : public ui::LibraryPort {
     void move_songs(std::span<const std::size_t> songs, std::string_view folder) override;
     void remove_songs(std::span<const std::size_t> songs) override;
     bool files_busy() const override { return files_.busy() || library_.rescanning(); }
+    bool listing() const override { return !library_.listed(); }
     std::optional<std::string> take_files_notice() override;
     // Songs the catalogue service downloaded and this binding took in so far.
     std::size_t downloads_landed() const { return downloads_landed_; }
@@ -176,7 +177,7 @@ class LibraryBinding final : public ui::LibraryPort {
     // Which songs are versions of one piece, by content hash, from the latest grouping pass (the key is the
     // piece's lowest hash); the medals count a piece once.
     std::shared_ptr<const PieceMap> pieces_;
-    std::size_t runs_seen_ = 0;
+    std::uint64_t runs_seen_ = 0; // history_.runs_serial()
     bool history_was_loading_ = true;
     std::vector<SongPrefEdit> held_;       // edits made while the history was being read
     HistoryStore::SongPrefsMap held_view_; // and what they show meanwhile

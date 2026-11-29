@@ -9,6 +9,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace etude {
@@ -41,6 +42,9 @@ struct LibraryItem {
     EntryState state = EntryState::Pending;
     SongEntry entry;   // Loaded only
     std::string error; // Failed only
+    // title_from_file_name of its file, made with the listing so that nobody who shows a new list
+    // works out thousands of them at once; empty for an item made some other way.
+    std::string file_title;
 };
 
 struct LibraryState {
@@ -53,9 +57,14 @@ struct LibraryState {
 };
 
 // The state for a folder listing: one pending item per file, sorted by folded name then by name
-// (so the order never waits for a parse). `previous` is the state of an earlier listing; an item
-// whose name and stamp are unchanged keeps its Loaded or Failed result.
-LibraryState list_state(std::span<const LibraryFile> files, const LibraryState* previous = nullptr);
+// (so the order never waits for a parse).
+LibraryState list_state(std::span<const LibraryFile> files);
+
+// Carries what an earlier listing had read into a new one: an item of `previous` that was Loaded or
+// Failed moves to the item of `next` with the same name and stamp (`by_name`: each name of `next`
+// and its place). `previous` is left with moved-from items.
+void keep_results(LibraryState& next, LibraryState& previous,
+                  const std::unordered_map<std::string, std::size_t>& by_name);
 
 // Records a parse. `stamp` is the stamp the worker read the file under; a result for an item that
 // has since changed (another stamp, or an index past the end) is dropped and false is returned.

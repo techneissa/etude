@@ -35,37 +35,40 @@ using namespace etude;
 namespace {
 
 void usage() {
-    std::puts("usage: pitch-eval [options]\n"
-              "  --method yin|mpm|both   detector method (default both)\n"
-              "  --velocities a,b,...    velocities 0..1 (default 0.25,0.5,0.75,1)\n"
-              "  --variants N            random variants per note and velocity (default 2)\n"
-              "  --seed S                base seed (default 1)\n"
-              "  --step N                every Nth note from A0 (default 1)\n"
-              "  --noise-db D            room noise level in dBFS RMS (default -60)\n"
-              "  --interferer-db D       interfering tone level vs the note (default -20)\n"
-              "  --no-interferer         no interfering tone\n"
-              "  --confirm N             confirmation frames (default 3)\n"
-              "  --min-confidence C      per-frame confidence needed to confirm (default 0.8)\n"
-              "  --octave-periods F      periods before the octave-below check (default 4)\n"
-              "  --block N               samples per process() call (default 256)\n"
-              "  --expected              also evaluate expected-note mode\n"
-              "  --melodies N            also evaluate N random 24-note melodies (legato, notes "
-              "ringing)\n"
-              "  --repeats R             share of melody notes that strike the same key again "
-              "(default 0)\n"
-              "  --note-velocities       each melody note gets its own velocity (default one per "
-              "melody)\n"
-              "  --from-melody M         evaluate only melodies M.. of the N (0-based; the same "
-              "notes, but\n"
-              "                          the tuning is not learned from the melodies skipped), "
-              "and open chords M..\n"
-              "  --chords N              also evaluate N random triads in expected-chord mode\n"
-              "  --open-chords N         also evaluate N dyads and triads in open detection (from\n"
-              "                          silence, over a ringing chord, notes 5-30 ms apart)\n"
-              "  --wav DIR               evaluate labelled WAV files instead of the synthetic set\n"
-              "  --write-wav DIR         write synthetic piano pieces (WAV, labels, MIDI) to DIR\n"
-              "  --failures              list every clip that was not correct, with its events\n"
-              "  --bench                 measure CPU time per block (use a Release build)\n");
+    std::puts(
+        "usage: pitch-eval [options]\n"
+        "  --method yin|mpm|both   detector method (default both)\n"
+        "  --velocities a,b,...    velocities 0..1 (default 0.25,0.5,0.75,1)\n"
+        "  --variants N            random variants per note and velocity (default 2)\n"
+        "  --seed S                base seed (default 1)\n"
+        "  --step N                every Nth note from A0 (default 1)\n"
+        "  --noise-db D            room noise level in dBFS RMS (default -60)\n"
+        "  --interferer-db D       interfering tone level vs the note (default -20)\n"
+        "  --no-interferer         no interfering tone\n"
+        "  --confirm N             confirmation frames (default 3)\n"
+        "  --min-confidence C      per-frame confidence needed to confirm (default 0.8)\n"
+        "  --octave-periods F      periods before the octave-below check (default 4)\n"
+        "  --block N               samples per process() call (default 256)\n"
+        "  --expected              also evaluate expected-note mode\n"
+        "  --melodies N            also evaluate N random 24-note melodies (legato, notes "
+        "ringing)\n"
+        "  --repeats R             share of melody notes that strike the same key again "
+        "(default 0)\n"
+        "  --note-velocities       each melody note gets its own velocity (default one per "
+        "melody)\n"
+        "  --from-melody M         evaluate only melodies M.. of the N (0-based; the same "
+        "notes, but\n"
+        "                          the tuning is not learned from the melodies skipped), "
+        "and open chords M..\n"
+        "  --chords N              also evaluate N random triads in expected-chord mode, some with "
+        "a note\n"
+        "                          left out or wrong\n"
+        "  --open-chords N         also evaluate N dyads and triads in open detection (from\n"
+        "                          silence, over a ringing chord, notes 5-30 ms apart)\n"
+        "  --wav DIR               evaluate labelled WAV files instead of the synthetic set\n"
+        "  --write-wav DIR         write synthetic piano pieces (WAV, labels, MIDI) to DIR\n"
+        "  --failures              list every clip that was not correct, with its events\n"
+        "  --bench                 measure CPU time per block (use a Release build)\n");
 }
 
 std::vector<float> parse_list(const char* text) {
@@ -687,12 +690,24 @@ int main(int argc, char** argv) {
     }
     if (chords > 0) {
         const auto r = evaluate_chord_synthetic(options, chords);
-        std::printf("\nexpected-chord mode: %d triads, %d notes asked\n", chords, r.notes);
-        std::printf("correct %.2f%%  wrong %.2f%%  not sure %.2f%%  left-out notes caught %d/%d, "
-                    "reported present %d  latency p50 %.1f ms p95 %.1f ms\n",
-                    100.0f * rate(r.correct, r.notes), 100.0f * rate(r.wrong, r.notes),
-                    100.0f * rate(r.not_sure, r.notes), r.missing_caught, r.missing_notes,
-                    r.false_present, percentile(r.latency_ms, 50), percentile(r.latency_ms, 95));
+        std::printf("\nexpected-chord mode: %d triads, by lowest note (latency p50 %.1f ms p95 "
+                    "%.1f ms)\n",
+                    chords, percentile(r.latency_ms, 50), percentile(r.latency_ms, 95));
+        std::printf("%-7s %6s %8s %8s %8s %9s %16s %13s\n", "reg", "notes", "correct", "wrong",
+                    "notsure", "accepted", "not played found", "false present");
+        const auto row = [](const char* name, const ChordStats& s) {
+            std::printf("%-7s %6d %7.2f%% %7.2f%% %7.2f%% %8.2f%% %10d/%-5d %13d\n", name, s.notes,
+                        100.0f * rate(s.correct, s.notes), 100.0f * rate(s.wrong, s.notes),
+                        100.0f * rate(s.not_sure, s.notes), 100.0f * rate(s.accepted, s.complete),
+                        s.missing_caught, s.missing_notes, s.false_present);
+        };
+        for (int i = 0; i < kRegisterCount; ++i) {
+            const ChordStats& s = r.registers[static_cast<size_t>(i)];
+            if (s.notes > 0) {
+                row(register_name(i), s);
+            }
+        }
+        row("all", r.total);
     }
     return 0;
 }

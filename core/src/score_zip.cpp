@@ -268,7 +268,9 @@ SongFileFormat sniff_song_format(const std::uint8_t* data, std::size_t size) {
     return looks_like_abc(data, size) ? SongFileFormat::Abc : SongFileFormat::Unknown;
 }
 
-ScoreLoadResult load_mxl(const std::uint8_t* data, std::size_t size) {
+namespace {
+
+ScoreLoadResult read_mxl(const std::uint8_t* data, std::size_t size) {
     Zip zip;
     ScoreLoadResult error;
     if (!zip.open(data, size, error)) {
@@ -292,7 +294,15 @@ ScoreLoadResult load_mxl(const std::uint8_t* data, std::size_t size) {
     return load_musicxml(bytes.data(), bytes.size());
 }
 
-ScoreLoadResult load_mscz(const std::uint8_t* data, std::size_t size) {
+} // namespace
+
+ScoreLoadResult load_mxl(const std::uint8_t* data, std::size_t size) {
+    return guarded_load([&] { return read_mxl(data, size); });
+}
+
+namespace {
+
+ScoreLoadResult read_mscz(const std::uint8_t* data, std::size_t size) {
     Zip zip;
     ScoreLoadResult error;
     if (!zip.open(data, size, error)) {
@@ -309,13 +319,27 @@ ScoreLoadResult load_mscz(const std::uint8_t* data, std::size_t size) {
     return load_mscx(bytes.data(), bytes.size());
 }
 
-ScoreLoadResult load_mscx(const std::uint8_t* data, std::size_t size) {
+} // namespace
+
+ScoreLoadResult load_mscz(const std::uint8_t* data, std::size_t size) {
+    return guarded_load([&] { return read_mscz(data, size); });
+}
+
+namespace {
+
+ScoreLoadResult read_mscx(const std::uint8_t* data, std::size_t size) {
     pugi::xml_document doc;
     ScoreLoadResult error;
     if (!parse_xml_bytes(data, size, doc, error)) {
         return error;
     }
     return score_from_mscx(doc);
+}
+
+} // namespace
+
+ScoreLoadResult load_mscx(const std::uint8_t* data, std::size_t size) {
+    return guarded_load([&] { return read_mscx(data, size); });
 }
 
 namespace score_detail {
@@ -344,7 +368,9 @@ bool score_xml_bytes(const std::uint8_t* data, std::size_t size, std::vector<std
 
 } // namespace score_detail
 
-ScoreLoadResult load_score(const std::uint8_t* data, std::size_t size) {
+namespace {
+
+ScoreLoadResult read_score(const std::uint8_t* data, std::size_t size) {
     switch (sniff_song_format(data, size)) {
     case SongFileFormat::Xml: {
         pugi::xml_document doc;
@@ -389,6 +415,12 @@ ScoreLoadResult load_score(const std::uint8_t* data, std::size_t size) {
         break;
     }
     return make_error(ScoreFileError::NotScore, "the file is not MusicXML, MuseScore, ABC or MIDI");
+}
+
+} // namespace
+
+ScoreLoadResult load_score(const std::uint8_t* data, std::size_t size) {
+    return guarded_load([&] { return read_score(data, size); });
 }
 
 } // namespace etude

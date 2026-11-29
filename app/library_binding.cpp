@@ -134,9 +134,9 @@ void LibraryBinding::update(bool library_changed, std::int64_t now_utc_s) {
             preview_failed_ = true;
         }
     }
-    if (history_.runs().size() != runs_seen_) {
-        runs_seen_ = history_.runs().size();
-        catalogue_.history_changed();
+    if (history_.runs_serial() != runs_seen_) {
+        runs_seen_ = history_.runs_serial();
+        catalogue_.history_changed(); // other runs; the sync takes added ones in by itself
     }
     if (history_was_loading_ && !history_.loading()) {
         // The settings saved in the history are in now: the edits held meanwhile go over them,
@@ -169,7 +169,7 @@ void LibraryBinding::update(bool library_changed, std::int64_t now_utc_s) {
             }
             if (!dated.empty()) {
                 history_.set_song_prefs(dated);
-                catalogue_.prefs_changed();
+                catalogue_.dates_stored(unseen);
             }
         }
     }
@@ -206,29 +206,14 @@ void LibraryBinding::update_versions() {
     if (catalogue_.size() != items.size()) {
         return; // the catalogue has not followed a rescan yet
     }
-    // A file the library holds twice (the same bytes under two names) is left out: it is no
-    // version of anything.
-    std::unordered_map<std::uint64_t, std::uint32_t> copies;
-    for (std::size_t i = 0; i < catalogue_.size(); ++i) {
-        ++copies[catalogue_.song(i).hash];
-    }
-    std::vector<VersionInput> songs;
+    VersionSnapshot songs;
     songs.reserve(items.size());
     for (std::size_t i = 0; i < items.size(); ++i) {
-        const CatalogueSong& s = catalogue_.song(i);
-        if (s.state != EntryState::Loaded || s.hash == 0 || copies[s.hash] != 1 ||
-            items[i].state != EntryState::Loaded || items[i].relative != s.relative) {
-            continue;
+        // A song being read again (the ABC chords setting) waits for its new facts.
+        if (catalogue_.version_input(i) != nullptr && items[i].state == EntryState::Loaded &&
+            items[i].relative == catalogue_.song(i).relative) {
+            songs.push_back(catalogue_.version_input(i));
         }
-        VersionInput in;
-        in.hash = s.hash;
-        in.song.title = s.title;
-        in.song.composer = s.composer;
-        in.song.file_name = s.file_name;
-        in.song.folder = s.folder;
-        in.song.half_stars = s.half_stars;
-        in.song.melody = items[i].entry.melody;
-        songs.push_back(std::move(in));
     }
     versions_asked_for_ = catalogue_.facts_version();
     overrides_asked_for_ = history_.version_overrides_serial();

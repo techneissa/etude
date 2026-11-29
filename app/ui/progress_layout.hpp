@@ -372,7 +372,8 @@ inline ProgressLayout plan_progress(const Box& area, float u, const ProgressCont
     const float snap_hit = std::round(hit);
     l.back = {std::round(area.x0 + pad), std::round(top), std::round(area.x0 + pad) + snap_hit,
               std::round(top) + snap_hit};
-    const float mode_w = pg::kModeW * u;
+    // The views narrow where three of them would reach under Back (a short title is then left out).
+    const float mode_w = std::min(pg::kModeW * u, (area.x1 - pad - l.back.x1 - gap) / 3.0f);
     l.mode_medals = {area.x1 - pad - mode_w, top, area.x1 - pad, top + hit};
     l.mode_household = {l.mode_medals.x0 - mode_w, top, l.mode_medals.x0, top + hit};
     l.mode_me = {l.mode_household.x0 - mode_w, top, l.mode_household.x0, top + hit};

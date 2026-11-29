@@ -145,10 +145,12 @@ int run_window(WindowOptions& opt) {
     }
     SDL_Renderer* renderer = nullptr;
     bool renderer_gone = false;
+    // Outlives `state` and the window, so it also covers their ends and SDL's.
+    QuitDeadline deadline;
     {
         WindowState state(opt, handles);
         state.run_frames();
-        state.shutdown();
+        state.shutdown(deadline);
         renderer = state.renderer; // the first one, or the one that replaced it
         renderer_gone = state.renderer_gone;
     }

@@ -160,6 +160,10 @@ TEST_CASE("entry: hash, duration, notes per hand and pitch range; a file with no
     LibraryLoad junk = load_library_entry(Bytes{1, 2, 3, 4}, "junk.mid"); // reported, never thrown
     CHECK_FALSE(junk.ok);
     CHECK(junk.error == MidiFileError::NotMidi);
+    LibraryLoadOptions broken; // a step that throws, as a file too big for the memory left would
+    broken.split_hands = [](Song&, std::uint64_t, bool) { throw std::bad_alloc(); };
+    const Bytes unnamed = etude::test::smf({Track().on(0, 0, 60).off(480, 0, 60).end()});
+    CHECK_FALSE(load_library_entry(unnamed, "big.mid", broken).ok);
 }
 
 TEST_CASE("content_hash: the FNV-1a 64 test vectors; one flipped bit, an appended byte or a swap changes it") {
@@ -258,6 +262,136 @@ TEST_CASE("library row: an added song with neither its hash nor its path in the 
     CHECK(back.songs[1].added);
 }
 
+TEST_CASE("library view: songs that move when others come and go are found by search at their new places") {
+    Fixture f;
+    f.library.items = {song(1, "Aria", 3, false, 8), song(2, "Berceuse", 3, false, 8), song(3, "Cradle", 3, false, 8)};
+    f.cat.library_changed();
+    f.cat.sync(f.library, f.runs, f.prefs);
+    f.library.items.erase(f.library.items.begin() + 1);
+    f.library.items.insert(f.library.items.begin(), song(4, "Allemande", 3, false, 8));
+    f.cat.library_changed();
+    f.cat.sync(f.library, f.runs, f.prefs);
+    const auto found = [&](std::string_view query) {
+        f.cat.set_query(query);
+        f.cat.update_view(20000, 1.0);
+        std::string out;
+        for (const std::uint32_t i : f.cat.shown()) {
+            out += f.cat.song(i).title + " " + std::to_string(f.cat.song(i).hash) + ";";
+        }
+        return out;
+    };
+    CHECK(found("cradle") == "Cradle 3;");
+    CHECK(found("aria") == "Aria 1;");
+    CHECK(found("allemande") == "Allemande 4;");
+    CHECK(found("") == "Allemande 4;Aria 1;Cradle 3;");
+}
+
+TEST_CASE("library: a rescan keeps what was read, the tunes of an ABC file too, and lists what came and went in order") {
+    TempDir t;
+    const fs::path data(ETUDE_TEST_DATA_DIR);
+    fs::copy_file(data / "edge-pickup.mid", t.path / "b.mid");
+    fs::copy_file(data / "abc-collection.abc", t.path / "m.abc");
+    fs::copy_file(data / "satie-gymnopedie-1.mid", t.path / "z.mid");
+    SongLibrary library({t.path});
+    library.scan();
+    library.load_all_now();
+    const auto listed = [&] {
+        std::string out;
+        for (std::size_t i = 0; i < library.size(); ++i) {
+            const LibraryItem& item = library.state().items[i];
+            out += item.relative + (item.state == EntryState::Loaded ? "" : "?") + " ";
+            CHECK(library.relative_path(locate_song(library.path_at(i)), library.tune_at(i)) ==
+                  item.relative);
+            CHECK(library.listed_index(library.path_at(i), library.tune_at(i)) == i);
+        }
+        return out;
+    };
+    const std::string before = listed();
+    REQUIRE(before == "b.mid m.abc#X=1 m.abc#X=2 m.abc#X=10 z.mid ");
+    const std::uint64_t second_tune = library.state().items[2].entry.hash;
+    fs::remove(t.path / "z.mid");
+    fs::copy_file(data / "edge-fast-32nds.mid", t.path / "a.mid");
+    library.rescan();
+    bool in = false;
+    for (int frame = 0; frame < 5000 && !in; ++frame) {
+        in = library.poll();
+        if (!in) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+    }
+    REQUIRE(in);
+    // At once: the songs read before are still read, the new one waits for a later poll().
+    CHECK(listed() == "a.mid? b.mid m.abc#X=1 m.abc#X=2 m.abc#X=10 ");
+    CHECK(library.state().items[3].entry.hash == second_tune);
+    library.wait_until_settled();
+    CHECK(listed() == "a.mid b.mid m.abc#X=1 m.abc#X=2 m.abc#X=10 ");
+}
+
+TEST_CASE("library: the plays shown are the profile's own, counted run by run as they finish") {
+    TempDir t;
+    const fs::path data(ETUDE_TEST_DATA_DIR);
+    fs::create_directories(t.path / "Songs");
+    fs::copy_file(data / "edge-pickup.mid", t.path / "Songs" / "a.mid");
+    fs::copy_file(data / "satie-gymnopedie-1.mid", t.path / "Songs" / "b.mid");
+    SongLibrary library({t.path / "Songs"});
+    library.scan();
+    library.load_all_now();
+    HistoryOptions options;
+    options.sync_commits = false;
+    options.log = [](std::string_view) {};
+    HistoryStore history(t.path, options);
+    history.open();
+    LibraryBinding binding(library, history, t.path / "Removed songs");
+    const auto frame = [&] {
+        history.poll();
+        binding.update(library.poll(), 2'000'000'000);
+    };
+    do {
+        frame();
+    } while (history.loading() || binding.catalogue().size() != 2 ||
+             !binding.catalogue().caught_up());
+    REQUIRE(history.add_profile("Anna") == ProfileResult::Ok);
+    const std::uint64_t a = library.state().items[0].entry.hash;
+    const std::uint64_t b = library.state().items[1].entry.hash;
+    // A finished run of `graded` notes, `hit` of them hit; `start` tells it from the others.
+    const auto played = [&](std::int64_t profile, std::uint64_t hash, int start, int hit,
+                            int graded = 10) {
+        RunRecord r;
+        r.song_hash = hash;
+        r.start_utc_s = r.end_utc_s = start;
+        r.local_day = 20000 + start;
+        r.all = {graded, hit};
+        history.add_run(r, {}, RunEvents{}, profile);
+        frame();
+    };
+    // Of each song: runs, best, the latest run's place and day.
+    const auto shown = [&] {
+        std::string out;
+        for (std::size_t i = 0; i < 2; ++i) {
+            const CatalogueSong& s = binding.catalogue().song(i);
+            out += std::to_string(s.runs) + " " + std::to_string(s.best_permille) + " " +
+                   std::to_string(s.recency) + " " + std::to_string(s.last_day) + "; ";
+        }
+        return out;
+    };
+    played(1, a, 1, 5);
+    CHECK(shown() == "1 500 0 20001; 0 -1 -1 0; ");
+    played(1, a, 2, 9);
+    played(1, b, 3, 7);
+    played(1, a, 1, 5);    // the same run again counts once
+    played(1, a, 4, 4, 4); // too short for a best
+    const std::string mine = "3 900 4 20004; 1 700 2 20003; ";
+    CHECK(shown() == mine);
+    // Another player with as many runs: their numbers, not the last player's.
+    for (int start = 10; start < 15; ++start) {
+        played(2, b, start, 3);
+    }
+    CHECK(shown() == mine);
+    REQUIRE(history.switch_profile(2));
+    frame();
+    CHECK(shown() == "0 -1 -1 0; 5 300 4 20014; ");
+}
+
 TEST_CASE("move_into keeps the name, numbers it when the folder has one, and never writes over a file") {
     TempDir t;
     const fs::path dir = t.path;
@@ -350,7 +484,8 @@ TEST_CASE("restore: the saved song is the copy whose content hash matches, else 
     saved.song_hash = load_song_file(bach).song.hash;
     SavedSongRestore::Request request;
     request.saved = saved;
-    request.library = SongPath{library, {}};
+    // Asked before the folders are listed, as at start-up: the saved library path still counts.
+    request.library = SongLibrary({dir / "library"}).resolve_song(saved.song_path);
     request.absolute = split_song_path(saved.song_abs_path);
     request.options = [](const SongPath&) { return SongLoadOptions{}; };
     const auto restore = [&] {
@@ -376,6 +511,17 @@ TEST_CASE("restore: the saved song is the copy whose content hash matches, else 
     CHECK(result.source == SongSource::Library);
     CHECK_FALSE(result.probe.hash_matches);
     CHECK(plan_restore(saved, result.probe.found, result.probe.hash_matches, &result.load.song.song).outcome == RestoreOutcome::SongChanged);
+    // A saved ABC tune is handed over with its address still on the path: the loader splits it.
+    const fs::path tunes = dir / "elsewhere" / "tunes.abc";
+    put(std::string(ETUDE_TEST_DATA_DIR) + "/abc-collection.abc", tunes);
+    request.saved.song_hash = 0;
+    request.library.reset();
+    request.absolute = SongPath{tunes.generic_string() + "#X=2", {}};
+    result = restore();
+    CHECK(result.probe.loaded);
+    REQUIRE(result.song);
+    CHECK(result.song->path == tunes);
+    CHECK(result.song->tune == "X=2");
 }
 
 TEST_CASE("library: the open song and a developer's song never move, '..' stays inside Songs, a delete keeps its folders") {
@@ -434,6 +580,25 @@ TEST_CASE("library: the open song and a developer's song never move, '..' stays 
     frames_until([&] { return binding.catalogue().size() == 2 && !binding.files_busy(); });
     CHECK(fs::exists(dir / "Removed songs" / "Book 2" / "pickup.mid"));
     CHECK_FALSE(fs::exists(songs / "Book 2" / "pickup.mid"));
+}
+
+TEST_CASE("library: a song whose reading throws fails alone, and the rest still load") {
+    TempDir t;
+    const fs::path data(ETUDE_TEST_DATA_DIR);
+    fs::copy_file(data / "edge-pickup.mid", t.path / "a.mid");
+    fs::copy_file(data / "satie-gymnopedie-1.mid", t.path / "b.mid");
+    SongLibrary library({t.path}, [](std::span<const std::uint8_t> bytes, std::string_view name, const LibraryLoadOptions& options) {
+        if (name == "a.mid") {
+            throw std::bad_alloc();
+        }
+        return load_library_entry(bytes, name, options);
+    });
+    library.scan();
+    library.start_loading();
+    library.wait_until_settled();
+    REQUIRE(library.size() == 2);
+    CHECK(library.state().items[0].state == EntryState::Failed);
+    CHECK(library.state().items[1].state == EntryState::Loaded);
 }
 
 TEST_CASE("opening: the answer of a load that was replaced while it ran is dropped") {

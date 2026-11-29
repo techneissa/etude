@@ -5,19 +5,21 @@
 // Rules:
 // - From the top, at every window size: one row with the app's icon, its name and its version line
 //   at the left and the links (the GitHub mark with its owner's name, and the Buy Me a Coffee cup)
-//   at the right end; then the Updates card.
+//   at the right end; then the Updates card. Where the words do not fit whole beside the links, the
+//   links go under the icon and the words, centred.
 // - Every link is at least `tok::kHit` wide and tall, with at least `tok::kHitGap` between them,
 //   and the row stays inside the page's width.
 // - The Updates are two boxes: the status box (the status row, what is new and "Update") and the
 //   settings box ("Check automatically", then "Check now" with the time of the last check). From
 //   `kAboutWideW` wide they sit side by side, else the settings box is under the status box.
 // - The status row is `kStatusH` tall; its one action (Retry, Cancel) is at the right, `tok::kHit`
-//   tall at least, clear of the words, which take what the action and the reason's icon leave. A
-//   failure's reason that does not fit the line opens from the status icon itself, which is then a
-//   touch target (`tok::kHit`) with `tok::kHitGap` before the words; else it is a plain icon.
+//   tall at least, clear of the words, which take what the action and the reason's icon leave. Where
+//   two lines of that do not hold the words whole, the action goes under them. A failure's reason
+//   that does not fit the line opens from the status icon itself, which is then a touch target
+//   (`tok::kHit`) with `tok::kHitGap` before the words; else it is a plain icon.
 // - A download's bar sits under the status words, inside the row's side padding.
 // - "Check now" is at the row's right end, the time of the last check at its left, in the room the
-//   button leaves.
+//   button leaves; where it does not fit there, the button goes under it.
 // - "Update" is `tok::kHit` tall at least and as wide as its words want; where the card is one
 //   column it may fill the card's width instead.
 // - The QR sheet that replaces the page's body for a link has Back at the left, the title beside
@@ -90,8 +92,7 @@ struct AboutTop {
 inline constexpr float kAboutRowIcon = 48.0f; // the icon in the top row
 inline constexpr float kAboutRowPad = tok::kS2;
 
-// `text_w` is the wider of the name and the version line, `name_w` the GitHub name's width. A page
-// too narrow for all of it gives the words what the links leave.
+// `text_w` is the wider of the name and the version line, `name_w` the GitHub name's width.
 inline AboutTop about_top(float w, float u, float text_w, float name_w) {
     AboutTop g;
     const AboutLinks links = about_links(w, u, name_w);
@@ -103,13 +104,20 @@ inline AboutTop about_top(float w, float u, float text_w, float name_w) {
     const float hit = tok::kHit * u;
     const float coffee_x = w - pad - links.coffee.w;
     const float github_x = std::max(text_x, coffee_x - about_tok::kLinkGap * u - links.github.w);
-    const float words_w = std::clamp(github_x - tok::kS3 * u - text_x, 0.0f, text_w);
+    const float words_room = coffee_x - about_tok::kLinkGap * u - links.github.w - tok::kS3 * u - text_x;
+    const bool stacked = words_room < text_w;
+    const float words_w = stacked ? std::max(0.0f, w - pad - text_x) : text_w;
     g.icon = {pad, (row_h - icon) * 0.5f, icon, icon};
     g.name = {text_x, (row_h - words_h) * 0.5f, words_w, about_tok::kNameH * u};
     g.version = {text_x, g.name.bottom(), words_w, about_tok::kVersionH * u};
     g.github = {github_x, (row_h - hit) * 0.5f, links.github.w, hit};
     g.coffee = {coffee_x, (row_h - hit) * 0.5f, links.coffee.w, hit};
     g.height = row_h;
+    if (stacked) {
+        g.github = {links.github.x, row_h, links.github.w, hit};
+        g.coffee = {links.coffee.x, row_h, links.coffee.w, hit};
+        g.height = row_h + links.height;
+    }
     return g;
 }
 
@@ -126,7 +134,8 @@ struct AboutStatus {
 };
 
 inline AboutStatus about_status(float w, float u, bool with_action, bool with_bar,
-                                bool with_detail, bool with_info = false) {
+                                bool with_detail, bool with_info = false,
+                                bool action_below = false) {
     AboutStatus g;
     const float h = about_tok::kStatusH * u;
     const float pad = tok::kS3 * u;
@@ -137,9 +146,13 @@ inline AboutStatus about_status(float w, float u, bool with_action, bool with_ba
     const float action_w = with_action ? std::min(about_tok::kActionW * u, w * 0.4f) : 0.0f;
     g.action = {w - pad - action_w, (h - tok::kHit * u) * 0.5f, action_w, tok::kHit * u};
     const float text_x = g.icon.right() + (with_info ? tok::kHitGap : tok::kS3) * u;
-    const float text_right = with_action ? g.action.x - tok::kS2 * u : w - pad;
+    const float text_right = with_action && !action_below ? g.action.x - tok::kS2 * u : w - pad;
     g.text = {text_x, 0.0f, std::max(0.0f, text_right - text_x), h};
     float y = h;
+    if (with_action && action_below) {
+        g.action.y = y;
+        y = g.action.bottom() + tok::kS2 * u;
+    }
     g.bar = {text_x, y, std::max(0.0f, w - pad - text_x), 0.0f};
     if (with_bar) {
         g.bar.h = about_tok::kBarH * u;
@@ -183,6 +196,28 @@ inline AboutUpdate about_update(float w, float u, float y, int lines, float butt
     return g;
 }
 
+// "Last checked" at the left, "Check now" at the right end of one row `tok::kHit` tall; stacked,
+// the button is under the words.
+struct AboutCheckRow {
+    Rect row;
+    Rect text;
+    Rect button;
+};
+
+inline AboutCheckRow about_check_row(float w, float u, bool stacked = false) {
+    AboutCheckRow g;
+    const float h = tok::kHit * u;
+    const float line = stacked ? about_tok::kNotesLineH * u : h;
+    const float pad = tok::kS3 * u;
+    const float button_w = std::min(about_tok::kCheckW * u, w * 0.4f);
+    g.button = {w - pad - button_w, stacked ? line + tok::kS1 * u : 0.0f, button_w, h};
+    g.row = {0.0f, 0.0f, w, g.button.bottom()};
+    const float text_x = pad + tok::kIcon * u + pad;
+    const float text_right = stacked ? w - pad : g.button.x - tok::kS2 * u;
+    g.text = {text_x, 0.0f, std::max(0.0f, text_right - text_x), line};
+    return g;
+}
+
 // The settings box's rows, in the box's own coordinates, for a box `w` wide: "Check automatically",
 // then the check row ("Last checked" and "Check now"), each `tok::kHit` tall.
 struct AboutSettings {
@@ -191,12 +226,12 @@ struct AboutSettings {
     float height = 0.0f; // the box, padding included
 };
 
-inline AboutSettings about_settings(float w, float u) {
+inline AboutSettings about_settings(float w, float u, bool check_stacked = false) {
     AboutSettings g;
     const float top = tok::kS1 * u; // centres the first row on a status row beside it
-    const float hit = tok::kHit * u;
-    g.switch_row = {0.0f, top, w, hit};
-    g.check_row = {0.0f, g.switch_row.bottom() + tok::kS2 * u, w, hit};
+    g.switch_row = {0.0f, top, w, tok::kHit * u};
+    g.check_row = {0.0f, g.switch_row.bottom() + tok::kS2 * u, w,
+                   about_check_row(w, u, check_stacked).row.h};
     g.height = g.check_row.bottom() + top;
     return g;
 }
@@ -264,25 +299,6 @@ std::vector<std::string> wrap_words(const std::string& text, float max_w, int ma
         lines.push_back(line);
     }
     return lines;
-}
-
-// "Last checked" at the left, "Check now" at the right end of one row `tok::kHit` tall.
-struct AboutCheckRow {
-    Rect row;
-    Rect text;
-    Rect button;
-};
-
-inline AboutCheckRow about_check_row(float w, float u) {
-    AboutCheckRow g;
-    const float h = tok::kHit * u;
-    const float pad = tok::kS3 * u;
-    g.row = {0.0f, 0.0f, w, h};
-    const float button_w = std::min(about_tok::kCheckW * u, w * 0.4f);
-    g.button = {w - pad - button_w, 0.0f, button_w, h};
-    const float text_x = pad + tok::kIcon * u + pad;
-    g.text = {text_x, 0.0f, std::max(0.0f, g.button.x - tok::kS2 * u - text_x), h};
-    return g;
 }
 
 // The code, the address and a line of what to do, on the link's sheet, in a body `w` by `body_h`.

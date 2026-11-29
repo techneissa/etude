@@ -118,24 +118,28 @@ const char* source_name(InputMode m) {
     return "";
 }
 
-// The input level: a bar with the calibrated noise floor marked on it, a line of status above.
+// The input level: a bar with the calibrated noise floor marked on it, the status above, wrapped.
 // Only drawn, nothing to tap. Red over the last tenth, where a loud room or a close microphone
 // clips.
 void meter_row(Kit& k, const InputView& v) {
     const float w = ImGui::GetContentRegionAvail().x;
     const ImVec2 pos = ImGui::GetCursorScreenPos();
-    const float h = k.s(tok::kHit) + k.s(8.0f);
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    const bool live = v.capturing;
     const float x = pos.x + k.s(tok::kS3);
-    glyph(k, dl, icon::kMic, {x + k.s(tok::kIcon) * 0.5f, pos.y + h * 0.5f}, k.s(tok::kIcon) * 0.9f,
-          live ? col::kText2 : col::kText3);
     const float bx = x + k.s(tok::kIcon) + k.s(tok::kS3);
     const float bw = pos.x + w - k.s(tok::kS3) - bx;
     const float cap = k.s(tok::kLabel);
-    const FitText status = fit(k.regular, cap, v.status, bw);
-    text_at(k, dl, k.regular, cap, {bx, pos.y + k.s(4.0f)}, live ? col::kText2 : col::kText3,
-            status.c_str());
+    // A long status (two device names) wraps and the row grows by the lines it adds.
+    const char* status = screen_text(v.status.c_str());
+    const float line_h = k.regular->CalcTextSizeA(cap, FLT_MAX, 0.0f, "M").y;
+    const float extra =
+        std::max(0.0f, k.regular->CalcTextSizeA(cap, FLT_MAX, bw, status).y - line_h);
+    const float h = k.s(tok::kHit) + k.s(8.0f) + extra;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const bool live = v.capturing;
+    glyph(k, dl, icon::kMic, {x + k.s(tok::kIcon) * 0.5f, pos.y + h * 0.5f}, k.s(tok::kIcon) * 0.9f,
+          live ? col::kText2 : col::kText3);
+    dl->AddText(k.regular, cap, {std::round(bx), std::round(pos.y + k.s(4.0f))},
+                u32(live ? col::kText2 : col::kText3), status, nullptr, bw);
     const float bar_h = k.s(12.0f);
     const float by = pos.y + h - bar_h - k.s(8.0f);
     dl->AddRectFilled({bx, by}, {bx + bw, by + bar_h}, u32(col::kFill), bar_h * 0.5f);

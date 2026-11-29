@@ -8,6 +8,7 @@
 #include <cxxabi.h>
 #include <execinfo.h>
 #include <fcntl.h>
+#include <pthread.h>
 #include <signal.h>
 #include <sys/mman.h>
 #include <sys/utsname.h>
@@ -55,7 +56,8 @@ FixedLine<96> g_screen;
 FixedLine<160> g_song;
 
 char g_dir[1024];                // `<data>/crashes`, set at the start
-std::atomic<bool> g_writing{false};
+std::atomic<pthread_t> g_writer{}; // the thread that writes the report, none before a crash
+static_assert(std::atomic<pthread_t>::is_always_lock_free);
 
 // Output without stdio: each piece is one `write`.
 void put(int fd, const char* text) {
@@ -105,6 +107,24 @@ void arm_alarm() {
 
 const char* const kFatal[] = {"SIGSEGV", "SIGBUS", "SIGILL", "SIGFPE", "SIGABRT"};
 const int kFatalNumbers[] = {SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT};
+
+// True for the first thread that crashes: it writes the report and ends the process. A thread that
+// crashes after it would end the process in the middle of the report, so it waits here for that
+// end; the alarm is the backstop. False for the writer crashing again, which goes on to die.
+bool claim_report() {
+    pthread_t writer{};
+    const pthread_t self = ::pthread_self();
+    if (g_writer.compare_exchange_strong(writer, self)) {
+        arm_alarm();
+        return true;
+    }
+    if (writer == self) {
+        return false;
+    }
+    for (;;) {
+        ::pause();
+    }
+}
 
 } // namespace
 
@@ -186,8 +206,7 @@ bool write_crash_report(const char* dir, int signo, const char* detail) {
 }
 
 extern "C" void etude_crash_signal(int signo, siginfo_t* /*info*/, void* /*context*/) {
-    arm_alarm();
-    if (!g_writing.exchange(true)) {
+    if (claim_report()) {
         write_crash_report(g_dir, signo, nullptr);
     }
     // The default action again: the process dies of the same signal, so systemd sees it.
@@ -198,16 +217,15 @@ extern "C" void etude_crash_signal(int signo, siginfo_t* /*info*/, void* /*conte
 namespace {
 
 [[noreturn]] void on_terminate() {
-    arm_alarm();
-    char detail[160] = "";
-    if (const std::type_info* type = abi::__cxa_current_exception_type()) {
-        int status = 0;
-        char* readable = abi::__cxa_demangle(type->name(), nullptr, nullptr, &status);
-        std::strncpy(detail, readable != nullptr && status == 0 ? readable : type->name(),
-                     sizeof detail - 1);
-        std::free(readable);
-    }
-    if (!g_writing.exchange(true)) {
+    if (claim_report()) {
+        char detail[160] = "";
+        if (const std::type_info* type = abi::__cxa_current_exception_type()) {
+            int status = 0;
+            char* readable = abi::__cxa_demangle(type->name(), nullptr, nullptr, &status);
+            std::strncpy(detail, readable != nullptr && status == 0 ? readable : type->name(),
+                         sizeof detail - 1);
+            std::free(readable);
+        }
         write_crash_report(g_dir, 0, detail);
     }
     ::signal(SIGABRT, SIG_DFL);
@@ -277,7 +295,7 @@ void install_crash_handler(const std::filesystem::path& data_dir) {
     crash_thread_init();
     struct sigaction action{};
     action.sa_sigaction = etude_crash_signal;
-    action.sa_flags = SA_SIGINFO | SA_ONSTACK | SA_RESETHAND;
+    action.sa_flags = SA_SIGINFO | SA_ONSTACK; // no reset: a later thread must reach it too
     sigemptyset(&action.sa_mask);
     for (const int signo : kFatalNumbers) {
         ::sigaction(signo, &action, nullptr);

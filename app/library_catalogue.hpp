@@ -6,9 +6,10 @@
 //
 // Cost. Nothing is redone per frame. A song is rebuilt when its listing changed (a parse arrived,
 // the file changed, the player renamed it), in slices of a time budget per frame, so a library of
-// thousands of songs listed at start-up fills in over a few frames instead of stalling one; the
-// history is summarised in one pass when it changes. The order is worked out again only when the
-// view asks for it after something changed (`update_view`), and a keystroke allocates nothing.
+// thousands of songs listed at start-up fills in over a few frames instead of stalling one; a run
+// added to the history updates its song alone, and the whole history is summarised only when it is
+// another one. The order is worked out again only when the view asks for it after something changed
+// (`update_view`), and a keystroke allocates nothing.
 #pragma once
 
 #include "version_grouper.hpp"
@@ -103,12 +104,17 @@ class LibraryCatalogue {
   public:
     using Prefs = std::unordered_map<std::uint64_t, SongPrefs>;
 
-    // What changed since the last sync (each a flag; cheap).
+    // What changed since the last sync (each a flag; cheap). history_changed(): the history's runs
+    // are other ones (loaded, another profile's); runs only added at the end need no call.
     void library_changed() { library_dirty_ = true; }
     void history_changed() { history_dirty_ = true; }
     void prefs_changed() { prefs_dirty_ = true; }
-    // Only the songs with this content hash have new settings (the player renamed one).
+    // Only the songs with this content hash have new settings: the player's own edit, which shows
+    // at once even while songs keep arriving.
     void prefs_changed(std::uint64_t hash);
+    // The songs with these content hashes (sorted) got their date added: only they are built
+    // again.
+    void dates_stored(std::span<const std::uint64_t> hashes);
 
     // Brings the songs in line with the library's list (`library`, whose items it shadows one for
     // one), the history's runs and the player's settings, spending at most `budget_ns` on songs
@@ -135,8 +141,8 @@ class LibraryCatalogue {
     void set_order(const BrowseOrder& order);
     const BrowseOrder& order() const { return order_; }
     // Works the shown list out again when the songs, the query or the order changed since the
-    // last call. Names are put in order again at most every `kRankEveryS` seconds while songs keep
-    // arriving (until then a song not ranked yet may sort out of its place). `today` is the local
+    // last call. While songs keep arriving, songs that only filled in are taken in at most every
+    // `kRankEveryS` seconds (until then one may sort out of its place). `today` is the local
     // day for the Recent filter, `now_s` any steady clock in seconds. True when the shown list
     // changed.
     bool update_view(std::int32_t today, double now_s);
@@ -204,6 +210,11 @@ class LibraryCatalogue {
             rebuild_versions();
         }
     }
+    // What grouping reads of song `i`, made when the song is built and never written again, so a
+    // pass can hold it on its thread; null while the song is not read.
+    const std::shared_ptr<const VersionInput>& version_input(std::size_t i) const {
+        return version_inputs_[i];
+    }
     // Bumped when something grouping reads changed (a song's hash, title, composer, file name or
     // rating), so the binding asks for a new pass.
     std::uint64_t facts_version() const { return facts_version_; }
@@ -228,19 +239,24 @@ class LibraryCatalogue {
     // Some piece has two or more versions in the library.
     bool has_versions() const { return has_versions_; }
 
-    // Names are put in order again at most this often while songs keep changing.
+    // The list is made again at most this often while songs keep arriving.
     static constexpr double kRankEveryS = 0.3;
     // The most songs a shelf shows (its header opens the rest).
     static constexpr std::uint32_t kShelfSongs = 40;
 
   private:
     void remap(const LibraryState& library);
+    void rearrange(const std::vector<LibraryItem>& items);
     void build_song(std::size_t i, const LibraryItem& item, const Prefs& prefs);
     void apply_plays(std::size_t i);
     void rank();
     void browse(std::int32_t today);
     void rebuild_members();
     void build_shelves();
+    void add_collection_shelves(const std::vector<std::uint32_t>& shown);
+    void add_group_shelves(const std::vector<std::uint32_t>& shown);
+    // The collections inside the scope's folder, and which of them each song is in.
+    void rebuild_collections();
     void rebuild_versions();
     void rebuild_version_words();
     void pick_cards(bool prune);
@@ -250,6 +266,11 @@ class LibraryCatalogue {
     void collapse_hits(const std::vector<SearchHit>& hits);
 
     std::vector<CatalogueSong> songs_;
+    std::vector<std::shared_ptr<const VersionInput>> version_inputs_; // by song
+    static constexpr std::uint8_t kDirty = 1;
+    static constexpr std::uint8_t kDirtyEdit = 2; // the player's own edit
+    void mark_dirty(std::size_t i, std::uint8_t why);
+    bool edited_ = false; // a song the player edited was built since the last browse
     std::vector<std::uint8_t> dirty_flag_;
     std::vector<std::uint32_t> dirty_;
     std::size_t pending_ = 0;
@@ -257,6 +278,7 @@ class LibraryCatalogue {
     bool history_dirty_ = true;
     bool prefs_dirty_ = true;
     std::unordered_map<std::uint64_t, SongPlays> plays_;
+    std::size_t runs_summed_ = 0; // the history's runs that are in plays_
     std::vector<std::uint64_t> unseen_;
 
     SearchIndex index_;
@@ -288,7 +310,12 @@ class LibraryCatalogue {
     std::vector<LibraryShelf> shelves_;
     std::vector<std::uint32_t> shelf_order_;
     std::vector<std::uint32_t> shelf_scratch_;
-    std::vector<std::uint8_t> shelf_mark_; // by song: in the group whose shelf is being made
+    static constexpr std::uint32_t kNoCollection = ~std::uint32_t{0};
+    static constexpr std::uint32_t kNoPlace = ~std::uint32_t{0};
+    std::vector<std::uint32_t> song_collection_; // by song: into collections_, or kNoCollection
+    std::vector<std::uint32_t> shelf_total_;     // by collection, for its shelf
+    std::vector<std::uint32_t> shelf_at_;        // by collection: where its shelf starts
+    std::vector<std::uint32_t> shelf_place_;     // by song: its place in the shown list
     bool has_alpha_ = false;
     AlphaIndex alpha_{};
 

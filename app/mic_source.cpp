@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "mic_source.hpp"
 
+#include "log_ring.hpp"
 #include "wav_file.hpp"
 
 #include <SDL3/SDL.h>
@@ -14,7 +15,6 @@ namespace etude::app {
 namespace {
 
 constexpr std::int64_t kReportNs = 5'000'000'000;
-constexpr std::int64_t kRetryNs = 3'000'000'000;
 constexpr std::int64_t kFloorWaitNs = 500'000'000;
 // The meter falls by this much of its range per second.
 constexpr float kMeterFallPerS = 1.6f;
@@ -75,20 +75,23 @@ void MicSource::open(const AppSettings& s, std::int64_t now_ns) {
             }
         }
         if (audio_subsystem_) {
-            SDL_AudioDeviceID id = 0;
-            for (const MicDevice& d : list_mic_devices()) {
-                if (!s.mic_device.empty() && d.name == s.mic_device) {
-                    id = d.id;
-                }
-            }
+            refresh_devices();
+            const char* default_name = SDL_GetAudioDeviceName(SDL_AUDIO_DEVICE_DEFAULT_RECORDING);
+            const std::optional<std::uint32_t> id =
+                pick_mic(devices_, s.mic_device, default_name != nullptr ? default_name : "");
             // The pipeline takes the device's own channel count and rate, so SDL has no channel or
             // rate conversion to do in the callback (a non-float sample format is still converted
             // there).
-            if (MicCapture::device_format(id, &config.input_rate, &config.input_channels, &error)) {
+            if (id && MicCapture::device_format(*id, &config.input_rate, &config.input_channels,
+                                                &error)) {
                 pipeline->start(config);
             }
-            if (pipeline->running() && capture_.open(*pipeline, id, &error)) {
+            if (pipeline->running() && capture_.open(*pipeline, *id, &error)) {
                 description = "Listening to " + capture_.device_name();
+                if (!s.mic_device.empty() && find_mic(devices_, s.mic_device) == nullptr) {
+                    description =
+                        s.mic_device + " is not connected: listening to " + capture_.device_name();
+                }
                 if (options_.log) {
                     std::printf(
                         "microphone: %s, %d Hz, %d channel%s, %d frames per buffer; analysis "
@@ -104,14 +107,16 @@ void MicSource::open(const AppSettings& s, std::int64_t now_ns) {
     }
     if (description.empty()) {
         pipeline->stop();
+        reopen_.failed(s.mic_device);
         open_error_ = error.empty() ? "no microphone" : error;
-        retry_at_ns_ = now_ns + kRetryNs;
         view_.status = "Can't open the microphone: " + open_error_;
+        log_printf("microphone off: %s\n", open_error_.c_str());
         return;
     }
     pipeline_ = std::move(pipeline);
+    reopen_.opened(s.mic_device, devices_, capture_.device_name());
+    log_printf("microphone on\n");
     open_error_.clear();
-    open_device_ = s.mic_device;
     learn_applied_ = s.mic_learn_tuning;
     // A new detector has learned nothing, whatever the last one had.
     inbox_.bridge().reset_tuning(s.mic_learn_tuning);
@@ -135,6 +140,7 @@ void MicSource::apply(const AppSettings& s, std::int64_t now_ns) {
             // Switching to MIDI only releases the device, so no permission is asked again.
             inbox_.release_all(now_ns); // the keys the microphone holds are let go
             close();
+            reopen_.closed();
             open_error_.clear();
         }
         view_.status = "Microphone off";
@@ -142,18 +148,22 @@ void MicSource::apply(const AppSettings& s, std::int64_t now_ns) {
         view_.floor_level = mic_meter_fraction(static_cast<float>(s.mic_noise_floor_ppm) / 1e6f);
         return;
     }
-    if (pipeline_ && options_.wav_path.empty() && s.mic_device != open_device_) {
-        inbox_.release_all(now_ns);
-        close(); // another microphone was chosen
+    const auto list = [this]() -> const std::vector<MicDevice>& {
+        refresh_devices();
+        return devices_;
+    };
+    // A recording is fed in once, whatever the devices do.
+    if (options_.wav_path.empty() ? reopen_.due(s.mic_device, list)
+                                  : !pipeline_ && open_error_.empty()) {
+        if (pipeline_) {
+            inbox_.release_all(now_ns); // another microphone was chosen, or this one went
+            close();
+        }
+        open(s, now_ns);
     }
     if (!pipeline_) {
-        if (open_error_.empty() || now_ns >= retry_at_ns_) {
-            open(s, now_ns);
-        }
-        if (!pipeline_) {
-            view_.a4_hz = static_cast<float>(s.mic_a4_tenths) / 10.0f;
-            return;
-        }
+        view_.a4_hz = static_cast<float>(s.mic_a4_tenths) / 10.0f;
+        return;
     }
 
     if (s.mic_learn_tuning != learn_applied_) {

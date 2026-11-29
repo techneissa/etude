@@ -18,6 +18,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <new>
 #include <set>
 #include <system_error>
 #include <utility>
@@ -196,6 +197,12 @@ std::string absolute_path_text(const fs::path& path) {
     return ec ? std::string() : generic(abs.lexically_normal());
 }
 
+SongPlace locate_song(const fs::path& file) {
+    std::error_code ec;
+    const fs::path canonical = fs::weakly_canonical(file, ec);
+    return {generic(ec ? file.lexically_normal() : canonical), absolute_path_text(file)};
+}
+
 bool is_song_file_name(const fs::path& path) {
     static constexpr std::string_view kExtensions[] = {".mid",  ".midi",     ".kar", ".smf",
                                                        ".rmi",  ".musicxml", ".xml", ".mxl",
@@ -253,26 +260,34 @@ std::shared_ptr<const HandSplit> hand_split_for(const Song& unsplit, std::uint64
 
 SongFileLoad load_song_bytes(std::span<const std::uint8_t> bytes, std::string_view file_name,
                              const SongLoadOptions& options) {
-    return load_song_impl(bytes, file_name, options, nullptr, 0);
-}
-
-SongPath split_song_path(std::string_view text) {
-    SongPath out;
-    out.path = fs::path(std::string(text));
-    const AbcLocation where = split_abc_location(text);
-    if (where.tune.empty()) {
-        return out;
+    SongFileLoad out;
+    try {
+        return load_song_impl(bytes, file_name, options, nullptr, 0);
+    } catch (const std::bad_alloc&) {
+        out.error = "out of memory";
+    } catch (...) {
+        out.error = "the file could not be read";
     }
-    std::error_code ec;
-    if (fs::is_regular_file(out.path, ec)) {
-        return out; // a file really named so
-    }
-    out.path = fs::path(std::string(where.file));
-    out.tune = std::string(where.tune);
     return out;
 }
 
-SongFileLoad load_song_file(const fs::path& path, const SongLoadOptions& options) {
+SongPath split_song_address(std::string_view text) {
+    const AbcLocation where = split_abc_location(text);
+    return {fs::path(std::string(where.file)), std::string(where.tune)};
+}
+
+SongPath split_song_path(std::string_view text) {
+    SongPath out = split_song_address(text);
+    std::error_code ec;
+    if (!out.tune.empty() && fs::is_regular_file(fs::path(std::string(text)), ec)) {
+        return {fs::path(std::string(text)), {}}; // a file really named so
+    }
+    return out;
+}
+
+namespace {
+
+SongFileLoad read_and_load(const fs::path& path, const SongLoadOptions& options) {
     SongPath named{path, options.tune};
     if (options.tune.empty()) {
         named = split_song_path(path.generic_string());
@@ -305,7 +320,23 @@ SongFileLoad load_song_file(const fs::path& path, const SongLoadOptions& options
     return out;
 }
 
-SongLibrary::SongLibrary(std::vector<fs::path> roots) : roots_(std::move(roots)) {
+} // namespace
+
+SongFileLoad load_song_file(const fs::path& path, const SongLoadOptions& options) {
+    const char* why = "the file could not be read";
+    try {
+        return read_and_load(path, options);
+    } catch (const std::bad_alloc&) {
+        why = "out of memory";
+    } catch (...) {
+    }
+    SongFileLoad out;
+    out.error = "Can't open " + path.filename().string() + ": " + why;
+    return out;
+}
+
+SongLibrary::SongLibrary(std::vector<fs::path> roots, LoadFn load)
+    : load_(load ? std::move(load) : LoadFn(load_library_entry)), roots_(std::move(roots)) {
     for (const fs::path& root : roots_) {
         std::error_code ec;
         fs::path key = fs::weakly_canonical(root, ec);

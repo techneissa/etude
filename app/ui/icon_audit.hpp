@@ -39,7 +39,8 @@
 //   --audit-label TEXT        the scenario's name, the first column of each line
 //   --audit-tap NAME[,NAME]   first tap the first button whose name contains each NAME (opens a
 //                             popover or card before the audit looks at the screen); "touch:NAME"
-//                             taps with a finger, "right:NAME" with the right button (a hold menu)
+//                             taps with a finger, "right:NAME" with the right button (a hold menu);
+//                             "scroll:NAME" first scrolls down until the button is on screen
 //   --audit-wheel N           after the taps, scroll the window under the middle of the screen by N
 //                             wheel clicks (negative: down), so the rows below the fold are drawn
 //   --audit-png FILE.png      also save the settled frame
@@ -182,11 +183,14 @@ struct Label {
     bool cut = false;        // its window's clip cuts its capitals: only part of them is on screen
     bool out = false;        // its window's clip leaves its capitals out altogether
     const ImDrawList* dl = nullptr; // the list it is drawn on
+    bool covered = false;           // a popup drawn later lies over it (`cover`)
 };
 void label(const ImDrawList* dl, const char* text, ImVec2 slot_min, ImVec2 slot_max,
            ImVec2 area_min, ImVec2 area_max, ImVec2 band_min, ImVec2 band_max, float cap_h,
            LabelAlign align, bool descenders, bool standing);
 const std::vector<Label>& labels();
+// A popup's card over the screen: the labels drawn before it that it covers are not judged.
+void cover(ImVec2 min, ImVec2 max);
 
 // A chip this frame: its face, whether it has words (an icon-only chip is round and has no minimum
 // width of the words' chips), and whether the bar sized it (a bar's chip takes the height its card
@@ -284,6 +288,7 @@ class IconAudit {
     void snapshot_settled();
     bool frames_match(const SDL_Surface* again) const;
     void tap_next(SDL_Window* window, long frame);
+    static void turn_wheel(SDL_Window* window, float clicks, float down);
     bool unsettled_ = false; // the frame was still moving when the verify frames ran out
     void write_icons(std::FILE* out, const ui::PixelView& a, const ui::PixelView& b, float fb) const;
     void write_labels(std::FILE* out, const ui::PixelView& a, const ui::PixelView& b, float fb) const;
@@ -303,6 +308,7 @@ class IconAudit {
     float ui_scale_ = 1.0f;
     std::size_t next_tap_ = 0;
     long last_action_frame_ = 0;
+    long last_scroll_frame_ = 0; // the last turn of a "scroll:" tap
     Uint64 last_action_ms_ = 0; // the start, or the last tap
     std::vector<Seen> seen_;       // the buttons of the frame before
     std::vector<Seen> settled_;    // the buttons of the settled frame

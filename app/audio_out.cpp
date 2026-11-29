@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "audio_out.hpp"
+#include "crash_thread.hpp"
 #include "log_ring.hpp"
+#include "loop_wake.hpp"
 
 #include <SDL3/SDL.h>
 
@@ -115,46 +117,94 @@ double coreaudio_output_ms() {
 
 AudioOut::~AudioOut() { stop(); }
 
-bool AudioOut::start(const AudioOptions& options) {
+void AudioOut::start_loading(const AudioOptions& options) {
     options_ = options;
-    bool loaded = false;
-    std::string why = "no etude-piano.sf2 found (build with ETUDE_PIANO_SF2_FILE or "
-                      "ETUDE_PIANO_SF2_URL, or pass --sound-font PATH)";
     for (const std::string& path : sound_font_candidates(options.sound_font)) {
         if (!options.sound_font.empty() || std::filesystem::exists(path)) {
-            loaded = synth_.load_file(path, kSampleRate);
-            if (!loaded) {
-                why = synth_.error();
-            }
-            break;
+            loader_ = spawn_thread([this, path] {
+                synth_.load_file(path, kSampleRate);
+                load_done_.store(true, std::memory_order_release);
+                wake_loop(); // an idle loop opens the output now, not at its next timeout
+            });
+            return;
         }
     }
-    if (!loaded) {
-        log_printf( "built-in piano off: %s\n", why.c_str());
-        return false;
-    }
-    if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
-        log_printf( "built-in piano off: SDL audio failed: %s\n", SDL_GetError());
-        return false;
-    }
-    subsystem_ = true;
-    if (!open_device(std::max(options.sample_frames, 16))) {
-        stop();
-        return false;
-    }
-    print_device_line();
-    return true;
+    log_printf("built-in piano off: no etude-piano.sf2 found (build with ETUDE_PIANO_SF2_FILE or "
+               "ETUDE_PIANO_SF2_URL, or pass --sound-font PATH)\n");
 }
 
-bool AudioOut::open_device(int frames) {
+void AudioOut::finish_start() {
+    if (!loader_.joinable()) {
+        return;
+    }
+    loader_.join();
+    if (!synth_.loaded()) {
+        log_printf("built-in piano off: %s\n", synth_.error().c_str());
+        return;
+    }
+    // SDL starts its subsystems on the main thread only.
+    if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
+        log_printf("built-in piano off: SDL audio failed: %s\n", SDL_GetError());
+        retry_.lost();
+        return;
+    }
+    subsystem_ = true;
+    // The subsystem stays up when the open fails: it is what reports a device that appears.
+    if (!open_device(requested_frames())) {
+        lose_output();
+        return;
+    }
+    gate_.open();
+    print_device_line();
+}
+
+int AudioOut::requested_frames() const {
+    return fell_back_ ? kFallbackFrames : std::max(options_.sample_frames, 16);
+}
+
+void AudioOut::lose_output() {
+    close_device();
+    gate_.close();
+    // Nothing that was sounding or scheduled comes back with the next output.
+    synth_.all_notes_off();
+    synth_.song_event({SongSoundEvent::Kind::StopAll, {}});
+    retry_.lost();
+}
+
+void AudioOut::reopen_lost_output() {
+    if (!retry_.due()) {
+        return;
+    }
+    SDL_AudioSpec spec{};
+    const bool has_default =
+        SDL_GetAudioDeviceFormat(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr);
+    const auto open = [this](std::uint32_t device) {
+        return open_device(requested_frames(), device);
+    };
+    if (retry_.retry(has_default, open)) {
+        gate_.open();
+        log_printf("built-in piano on: audio output opened\n");
+        print_device_line();
+    }
+}
+
+bool AudioOut::start(const AudioOptions& options) {
+    start_loading(options);
+    finish_start();
+    return running();
+}
+
+bool AudioOut::open_device(int frames, std::uint32_t device) {
     // A request, set before the device opens; the backend may give something else.
     SDL_SetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, std::to_string(frames).c_str());
     const SDL_AudioSpec spec{SDL_AUDIO_F32, 2, kSampleRate};
     // The device can only be asked after it is open, so period_ns_ starts from the request and is
     // corrected below, before the stream is resumed and the callback first runs.
-    stream_ = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, &callback, this);
+    stream_ = SDL_OpenAudioDeviceStream(
+        device != OutputRetry::kDefaultOutput ? device : SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec,
+        &callback, this);
     if (stream_ == nullptr) {
-        log_printf( "built-in piano off: no audio output: %s\n", SDL_GetError());
+        log_printf("built-in piano off: no audio output: %s\n", SDL_GetError());
         return false;
     }
     SDL_AudioSpec device_spec{};
@@ -175,7 +225,7 @@ bool AudioOut::open_device(int frames) {
     opened_ns_ = steady_ns();
     late_seen_ = late_callbacks_.load(std::memory_order_relaxed);
     if (!SDL_ResumeAudioStreamDevice(stream_)) {
-        log_printf( "built-in piano off: cannot start audio: %s\n", SDL_GetError());
+        log_printf("built-in piano off: cannot start audio: %s\n", SDL_GetError());
         close_device();
         return false;
     }
@@ -191,6 +241,9 @@ void AudioOut::close_device() {
 }
 
 void AudioOut::stop() {
+    if (loader_.joinable()) {
+        loader_.join(); // quit while the samples were still being read
+    }
     if (stream_ != nullptr) {
         // Let the quick release play out before the device goes, so quitting does not click.
         synth_.all_notes_off();
@@ -204,13 +257,6 @@ void AudioOut::stop() {
     }
 }
 
-SynthSink& AudioOut::sink() {
-    if (running()) {
-        return synth_;
-    }
-    return silent_;
-}
-
 void AudioOut::handle_event(const SDL_Event& event) {
     switch (event.type) {
     case SDL_EVENT_WINDOW_FOCUS_LOST:
@@ -218,6 +264,19 @@ void AudioOut::handle_event(const SDL_Event& event) {
     case SDL_EVENT_QUIT:
     case SDL_EVENT_TERMINATING:
         sink().all_notes_off();
+        break;
+    case SDL_EVENT_AUDIO_DEVICE_ADDED:
+        if (!event.adevice.recording) {
+            retry_.device_added(event.adevice.which);
+        }
+        break;
+    case SDL_EVENT_AUDIO_DEVICE_REMOVED:
+        // SDL sends this for our own stream only when it stands on a named device; one on the
+        // default output moves to the new default by itself.
+        if (stream_ != nullptr && event.adevice.which == SDL_GetAudioStreamDevice(stream_)) {
+            log_printf("built-in piano off: the audio output was removed\n");
+            lose_output();
+        }
         break;
     default:
         break;
@@ -280,6 +339,7 @@ void AudioOut::callback(void* userdata, SDL_AudioStream* stream, int additional_
 
 void AudioOut::update(std::int64_t now_ns) {
     if (!running()) {
+        reopen_lost_output();
         return;
     }
     // Underruns at the small buffer: reopen once at the fallback size.
@@ -293,6 +353,7 @@ void AudioOut::update(std::int64_t now_ns) {
         fell_back_ = true;
         close_device();
         if (!open_device(kFallbackFrames)) {
+            lose_output();
             return;
         }
         print_device_line();

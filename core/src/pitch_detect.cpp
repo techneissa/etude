@@ -27,8 +27,8 @@ int pitch_window_samples(int note, int sample_rate, float octave_check_periods) 
 PitchDetector::Impl::Impl(const PitchDetectorConfig& c)
     : cfg(c), analyzer(c.sample_rate, kMaxFrame), comb_analyzer(c.sample_rate, kMaxFrame),
       before_analyzer(c.sample_rate, kBeforeSpectrum),
-      after_analyzer(c.sample_rate, kBeforeSpectrum), checker(c.sample_rate), a4(c.a4_hz),
-      a4_base(c.a4_hz) {
+      after_analyzer(c.sample_rate, kBeforeSpectrum), checker(c.sample_rate),
+      new_partials(c.sample_rate), a4(c.a4_hz), a4_base(c.a4_hz) {
     cfg.low_note = std::clamp(cfg.low_note, 0, 127);
     cfg.high_note = std::clamp(cfg.high_note, cfg.low_note, 127);
     cfg.confirm_frames = std::max(1, cfg.confirm_frames);
@@ -90,6 +90,8 @@ void PitchDetector::reset() {
     d.recent_energy.fill(0.0f);
     d.recent_index = 0;
     d.last_onset = std::numeric_limits<std::int64_t>::min() / 2;
+    d.new_partials.reset();
+    d.last_partials = 0;
     d.state = Impl::State::Idle;
     d.onset = 0;
     d.prev_note = -1;
@@ -111,6 +113,7 @@ void PitchDetector::begin_noise_calibration() {
 void PitchDetector::end_noise_calibration() {
     Impl& d = *impl_;
     d.calibrating = false;
+    d.new_partials.reset(); // what it remembers is from before the calibration
     if (d.calib_hops > 0) {
         d.noise_floor = static_cast<float>(d.calib_sum / static_cast<double>(d.calib_hops));
     }

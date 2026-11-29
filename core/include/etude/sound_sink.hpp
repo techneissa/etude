@@ -3,6 +3,7 @@
 
 #include "etude/midi_event.hpp"
 
+#include <cstdint>
 #include <span>
 #include <string>
 #include <string_view>
@@ -18,6 +19,12 @@ class SoundSink {
 
     // `channel` 0..15, `note` and `velocity` 0..127 (velocity 1..127 for note_on).
     virtual void note_on(int channel, int note, int velocity) = 0;
+    // note_on for a press made at `time_ns` (MidiEvent::time_ns), for a sink that measures how long
+    // the press takes to sound.
+    virtual void note_on_at(int channel, int note, int velocity, std::int64_t time_ns) {
+        (void)time_ns;
+        note_on(channel, note, velocity);
+    }
     virtual void note_off(int channel, int note) = 0;
     virtual void sustain(int channel, bool down) = 0;
     // Silences everything now: every note this sink started, and the pedal. Safe to call when

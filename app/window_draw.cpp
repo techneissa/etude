@@ -2,6 +2,7 @@
 // The frame, second half: lays the frame out, draws the scene and the UI, and presents it.
 #include "window_state.hpp"
 
+#include "log_ring.hpp"
 #include "ui/tokens.hpp"
 #include "update_start.hpp"
 
@@ -565,16 +566,15 @@ void WindowState::present(bool live) {
     recovery.note_present(shown, opt.headless || (SDL_GetWindowFlags(window) &
                                                   (SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED)) == 0);
     if (opt.startup_log && !live && frame_index == 1) {
-        std::printf("first frame after %.1f ms (%zu songs listed)\n",
-                    std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() -
-                                                              g_process_start)
-                        .count(),
-                    library.size());
-        std::printf("history at the first frame: open() took %.3f ms on the frame "
-                    "thread, %s, polls took at most %.0f us\n",
-                    history_open_ms, history.loading() ? "still loading" : "loaded",
-                    history_poll_max_us);
-        std::fflush(stdout);
+        log_printf("first frame after %.1f ms (%zu songs listed%s)\n",
+                   std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() -
+                                                             g_process_start)
+                       .count(),
+                   library.size(), library.listed() ? "" : ", still listing");
+        log_printf("history at the first frame: open() took %.3f ms on the frame "
+                   "thread, %s, polls took at most %.0f us\n",
+                   history_open_ms, history.loading() ? "still loading" : "loaded",
+                   history_poll_max_us);
     }
     if (shown && !live && !opt.headless) {
         // A freshly installed version tells the update helper it is ready (once): its first frame is

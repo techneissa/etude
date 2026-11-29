@@ -86,6 +86,29 @@ std::int64_t PitchDetector::Impl::locate_onset() const {
     return written - 256;
 }
 
+void PitchDetector::Impl::hear_new_partials() {
+    if (expected_count > 0) { // nothing to report: skip the FFT and forget the frames
+        new_partials.reset();
+        return;
+    }
+    if (written % dsp::NewPartials::kStep != 0) {
+        return;
+    }
+    copy_recent(new_partials.input(), written, dsp::NewPartials::kFrame);
+    const int count = new_partials.count_new(
+        std::max(kNewPartialFloor, kNewPartialGateShare * gate_threshold()));
+    const std::int64_t quiet = std::int64_t{cfg.sample_rate} * kAfterOnsetMs / 1000;
+    if (count < kMinNewPartials || written - std::max(onset, last_partials) < quiet) {
+        return;
+    }
+    PitchEvent e;
+    e.type = PitchEventType::NotSure;
+    e.onset_sample = written - kNewPartialsLag;
+    e.sample = written;
+    emit(e);
+    last_partials = written;
+}
+
 void PitchDetector::Impl::hop() {
     const float rms = gate_rms();
     if (calibrating) {
@@ -118,6 +141,7 @@ void PitchDetector::Impl::hop() {
         energy_avg = energy;
         recent_energy[static_cast<size_t>(recent_index)] = energy;
         recent_index = (recent_index + 1) % static_cast<int>(recent_energy.size());
+        new_partials.reset(); // silence: no FFT, and the next sound starts afresh
         return;
     }
     // A note onset is new spectral content (flux well above its recent level) arriving with
@@ -159,6 +183,7 @@ void PitchDetector::Impl::hop() {
     case State::Done:
         break;
     }
+    hear_new_partials();
 }
 
 } // namespace etude

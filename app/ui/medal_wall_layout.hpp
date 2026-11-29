@@ -5,7 +5,8 @@
 // Two views of the same 24 medals (#396), one icon toggles them:
 // - Category: the five categories as tabs along the top, the medals of the chosen one large (ribbon
 //   and all) in one row of up to six with their names and counts, and under them the strip of the
-//   achievements nearest their next tier (given up first when the body is short).
+//   achievements nearest their next tier (given up first when the body is short). A body too short
+//   for even one row of readable medals stacks them three to a row and scrolls, tabs included.
 // - Rows: every category on one screen, a row each: the category at the left, its medals small along
 //   the row with their names under them.
 // A tap on a medal in either opens the ladder: a card over the wall with the eight tiers of that
@@ -40,6 +41,7 @@ inline constexpr float kCaptionMin = 9.0f;    // the least size, in pixels, a li
                                               // wraps (the least a label is read at: `kMinLabelFontPx`)
 inline constexpr float kLargeMax = 148.0f;    // a large medal's disc, at most
 inline constexpr float kLargeMin = 40.0f;
+inline constexpr int kShortColumns = 3;       // medals to a row on a body too short for one row of them
 // The large medal's frame, over the disc's diameter (medal_art.hpp: 192 x 272 around a disc of 168).
 inline constexpr float kLargeW = 192.0f / 168.0f;
 inline constexpr float kLargeAbove = 174.0f / 168.0f; // from the frame's top to the disc's centre
@@ -85,6 +87,7 @@ struct WallLines {
 
 struct WallLayout {
     Box body;
+    float height = 0.0f; // the category view's content, from the body's top; more than the body's: it scrolls
     WallLines under; // the lines under each large medal: what was asked for, or one each when a medal would shrink too far
     // Category view.
     std::array<Box, 5> tab{};
@@ -123,9 +126,19 @@ inline float wall_drawn_pt(float size) {
     return size < kRoundBelow ? std::max(1.0f, std::round(size)) : size;
 }
 
+// Whether the body has no room under the tabs for one row of medals at their least size, names and
+// counts of one line each.
+inline bool wall_short(const Box& body, float u) {
+    namespace w = wall_tok;
+    const float least = (w::kLargeMin * w::kLargeH + w::kNameH + w::kCaptionH + w::kGap) * u;
+    return body.h() - (tok::kHit + w::kGap) * u < least;
+}
+
 // The width of a cell the medals of one category share, and the room a line has in it: the medal's hit
 // area, so words never run under a neighbour's.
-inline float wall_cell_w(const Box& body, int medals) { return body.w() / static_cast<float>(std::max(medals, 4)); }
+inline float wall_cell_w(const Box& body, float u, int medals) {
+    return body.w() / static_cast<float>(wall_short(body, u) ? wall_tok::kShortColumns : std::max(medals, 4));
+}
 inline float wall_text_room(float cell_w, float u) { return std::max(0.0f, cell_w - tok::kHitGap * u); }
 
 // One or two lines of words and the whole size they are drawn at.
@@ -313,6 +326,21 @@ inline WallLayout plan_wall(const Box& body, float u, BadgeWallView view,
         float cells_bottom = body.y1;
         const float least_h = (w::kLargeMin * w::kLargeH + w::kNameH * static_cast<float>(under.name) +
                                w::kCaptionH * static_cast<float>(under.caption)) * u + gap;
+        const float cell_w = wall_cell_w(body, u, n);
+        l.slots = n;
+        if (wall_short(body, u)) { // three to a row at the least size, below the body's end
+            l.under = under;
+            const float step = least_h + std::max(gap, tok::kHitGap * u);
+            const int columns = std::min(n, w::kShortColumns);
+            const float x0 = body.cx() - cell_w * static_cast<float>(columns) * 0.5f;
+            for (int i = 0; i < n; ++i) {
+                const float x = x0 + cell_w * static_cast<float>(i % w::kShortColumns);
+                const float y = below + step * static_cast<float>(i / w::kShortColumns);
+                l.slot[static_cast<std::size_t>(i)] = wall_detail::large_slot({x, y, x + cell_w, y + least_h}, u, under);
+                l.height = std::max(l.height, y + least_h - body.y0);
+            }
+            return l;
+        }
         if (strip_h > 0.0f && body.y1 - below - strip_h >= least_h) {
             l.strip = {body.x0, body.y1 - w::kStripH * u, body.x1, body.y1};
             cells_bottom = l.strip.y0 - gap;
@@ -326,10 +354,8 @@ inline WallLayout plan_wall(const Box& body, float u, BadgeWallView view,
                 l.near[static_cast<std::size_t>(i)] = {x, card_top, x + card_w, l.strip.y1};
             }
         }
-        const float cell_w = wall_cell_w(body, n);
         const float group_w = cell_w * static_cast<float>(n);
         const float x0 = body.x0 + (body.w() - group_w) * 0.5f;
-        l.slots = n;
         // More lines under the medals are asked for only while the medal keeps its least size.
         const Box first{x0, below, x0 + cell_w, cells_bottom};
         if (wall_detail::large_slot(first, u, under).d < w::kLargeMin * u) {

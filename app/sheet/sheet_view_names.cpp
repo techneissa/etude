@@ -221,6 +221,7 @@ void SheetView::draw_names(const Engraving& e, int system, float x, float y, flo
 }
 
 SheetView::~SheetView() {
+    drop_upload();
     drop_pictures(front_);
     drop_pictures(back_);
 }

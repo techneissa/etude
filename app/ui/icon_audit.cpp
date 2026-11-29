@@ -224,6 +224,13 @@ void label(const ImDrawList* dl, const char* text, ImVec2 slot_min, ImVec2 slot_
                         align, descenders, standing, cut, out, dl});
 }
 
+void cover(ImVec2 min, ImVec2 max) {
+    for (Label& l : g_labels) {
+        l.covered = l.covered || (l.band_min.x < max.x && min.x < l.band_max.x &&
+                                  l.band_min.y < max.y && min.y < l.band_max.y);
+    }
+}
+
 void chip(const char* name, ImVec2 face_min, ImVec2 face_max, bool words, bool bar) {
     if (on() && !g_quiet && !under_overlay(face_min, face_max)) {
         g_chips.push_back({name, face_min, face_max, words, bar});
@@ -497,34 +504,7 @@ void IconAudit::before_frame(SDL_Window* window, long frame) {
                            phase_ == Phase::HiddenLabels);
     if (phase_ == Phase::Settling && next_tap_ >= taps_.size() && wheel_ != 0.0f && !wheeled_ &&
         frame >= last_action_frame_ + kTapGapFrames) {
-        // The pointer goes to the middle of the window, the wheel turns there, and the pointer
-        // leaves so nothing stays hovered.
-        int w = 0;
-        int h = 0;
-        SDL_GetWindowSize(window, &w, &h);
-        const SDL_WindowID id = SDL_GetWindowID(window);
-        const float x = static_cast<float>(w) * 0.5f;
-        const float y = static_cast<float>(h) * 0.5f;
-        SDL_Event e;
-        SDL_zero(e);
-        e.type = SDL_EVENT_MOUSE_MOTION;
-        e.motion.windowID = id;
-        e.motion.x = x;
-        e.motion.y = y;
-        SDL_PushEvent(&e);
-        SDL_zero(e);
-        e.type = SDL_EVENT_MOUSE_WHEEL;
-        e.wheel.windowID = id;
-        e.wheel.y = wheel_;
-        e.wheel.mouse_x = x;
-        e.wheel.mouse_y = y;
-        SDL_PushEvent(&e);
-        SDL_zero(e);
-        e.type = SDL_EVENT_MOUSE_MOTION;
-        e.motion.windowID = id;
-        e.motion.x = 1.0f;
-        e.motion.y = 1.0f;
-        SDL_PushEvent(&e);
+        turn_wheel(window, wheel_, 0.5f);
         wheeled_ = true;
         last_action_frame_ = frame;
         last_action_ms_ = SDL_GetTicks();

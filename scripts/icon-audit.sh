@@ -228,7 +228,7 @@ SCENARIOS=(
     "page-about-downloading|strip|false|--panel about --about-demo downloading"
     "page-about-failed|strip|false|--panel about --about-demo failed"
     "page-about-failed-wrap|strip|false|--panel about --about-demo failed-wrap"
-    "page-about-failed-info|strip|false|--panel about --about-demo failed-install --audit-tap ##info"
+    "page-about-failed-info|strip|false|--panel about --about-demo failed-install --audit-tap scroll:##info"
     "page-about-notset|strip|false|--panel about --about-demo notset"
     "page-about-installing|strip|false|--panel about --about-demo installing"
     "page-about-restarting|strip|false|--panel about --about-demo restarting"

@@ -17,6 +17,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <mutex>
 #include <optional>
@@ -35,6 +36,14 @@ inline constexpr std::uintmax_t kMaxSongFileBytes = 64u * 1024 * 1024;
 // The path as an absolute '/' separated text, for the session's fallback path; empty when it
 // can't be made absolute.
 std::string absolute_path_text(const std::filesystem::path& path);
+
+// A song file's names that only the disk can give. Whoever reads the file makes them, so the frame
+// thread asks the disk nothing.
+struct SongPlace {
+    std::string key;      // canonical (links and ".." resolved): what the library's lookups go by
+    std::string absolute; // absolute_path_text
+};
+SongPlace locate_song(const std::filesystem::path& file);
 
 // An ABC tune the library has already found in its file: where its text is and what its identity
 // is, so opening it reads that text alone (and the file header) and neither lists nor hashes the
@@ -120,6 +129,8 @@ struct SongPath {
     std::string tune; // empty for the file's first tune, or any other format
 };
 SongPath split_song_path(std::string_view text);
+// The same without asking the disk: an address after the last '#' is always cut off.
+SongPath split_song_address(std::string_view text);
 // The whole file, or false (missing, unreadable, too large) with a short reason.
 bool read_song_bytes(const std::filesystem::path& path, std::vector<std::uint8_t>& out,
                      std::string* error);
@@ -129,8 +140,9 @@ bool read_song_bytes(const std::filesystem::path& path, std::vector<std::uint8_t
 bool is_song_file_name(const std::filesystem::path& path);
 
 // The library lists its folders first (names, sizes and times only: no file is opened) and parses
-// the songs afterwards on a worker thread, so the first frame never waits for a song file. The list
-// is in name order from the start; `poll()` brings finished parses into `state()`.
+// the songs afterwards on a worker thread. The app lists with `rescan()`, on a thread of its own,
+// so the first frame waits for neither: the list is empty until a `poll()` takes it in
+// (`listed()`). It is in name order from the start; `poll()` brings finished parses into `state()`.
 //
 // An ABC file is one entry until the worker has read it. A file of several tunes is then replaced,
 // in place, by one entry per tune (`folk.abc#X=3`, in tune order), published through `poll()`
@@ -139,13 +151,21 @@ bool is_song_file_name(const std::filesystem::path& path);
 // tune (`index_of`) after that. The worker reads, hashes and lists each file once; opening an ABC
 // tune (`abc_known`) needs none of that again.
 //
+// A rescan lists, sorts and indexes on its own thread; the poll() that takes it in only moves over
+// what was read already.
+//
 // Threads: the frame thread calls everything except the worker's own functions. `scan()`,
-// `start_loading()`, `load_all_now()` and `wait_until_settled()` may wait for the worker and are
-// for start-up and tools; `poll()`, `set_abc_chords()` and the lookups never wait for it.
+// `start_loading()`, `load_all_now()` and `wait_until_settled()` may wait for the worker or the
+// lister and are for tools and tests; `wait_for_listing()` waits for the lister, for a scripted
+// run's start-up. `rescan()`, `poll()`, `set_abc_chords()` and the lookups never wait for either.
+// The lookups read the list only, never the disk.
 class SongLibrary {
   public:
+    // What reads one song for the list: load_library_entry unless a test hands in its own.
+    using LoadFn = std::function<LibraryLoad(std::span<const std::uint8_t>, std::string_view,
+                                             const LibraryLoadOptions&)>;
     // The folders, first first: a relative path is looked up in each in this order.
-    explicit SongLibrary(std::vector<std::filesystem::path> roots);
+    explicit SongLibrary(std::vector<std::filesystem::path> roots, LoadFn load = {});
     ~SongLibrary();
     SongLibrary(const SongLibrary&) = delete;
     SongLibrary& operator=(const SongLibrary&) = delete;
@@ -162,6 +182,11 @@ class SongLibrary {
     void rescan();
     // A rescan has not come in yet.
     bool rescanning() const;
+    // The folders have been listed once: until then the list is empty and says nothing about what
+    // they hold.
+    bool listed() const { return has_listing_; }
+    // Waits for a rescan under way and takes its list in (a scripted run).
+    void wait_for_listing();
     // Parses the Pending songs on a worker thread, in list order.
     void start_loading();
     // Parses them on this thread (tests, tools). Returns when none is Pending.
@@ -194,27 +219,31 @@ class SongLibrary {
     std::vector<std::string> take_notices();
 
     // The tune as the worker listed it, for SongLoadOptions::known; empty until the worker has
-    // read that file. `tune` empty is the file's first tune.
+    // read that file. `tune` empty is the file's first tune. Here and in abc_status, `file` is
+    // spelled as the list has it (path_at): any other spelling is not found.
     std::optional<AbcKnown> abc_known(const std::filesystem::path& file,
                                       std::string_view tune = {}) const;
     // The same for item `i`, by the key its listing made (no path is made canonical).
     std::optional<AbcKnown> abc_known_at(std::size_t i) const;
-    // What the library knows of that file and tune, without reading anything.
+    // What the library knows of that file and tune.
     AbcStatus abc_status(const std::filesystem::path& file, std::string_view tune = {}) const;
 
-    // `file` relative to the first folder that holds it, '/' separated; empty when none does. With
-    // `tune` (an ABC address) it is the listed song's path when the file is listed per tune
+    // The file relative to the first folder that holds it, '/' separated; empty when none does.
+    // With `tune` (an ABC address) it is the listed song's path when the file is listed per tune
     // (`folk.abc#X=3`), else the file's.
-    std::string relative_path(const std::filesystem::path& file, std::string_view tune = {}) const;
-    // The file a saved relative path names, in the first folder that has it. An ABC address after
-    // the file name is left off (resolve_song gives it).
+    std::string relative_path(const SongPlace& place, std::string_view tune = {}) const;
+    // The file a saved relative path names, in the first folder that lists it; before the folders
+    // are listed (listed()), the first folder's, there or not. An ABC address after the file name
+    // is left off (resolve_song gives it).
     std::optional<std::filesystem::path> resolve(std::string_view relative) const;
     // The same with the address.
     std::optional<SongPath> resolve_song(std::string_view relative) const;
-    // Position of a song in the list, by path and tune; a tune the list does not have (yet) for
-    // that file gives the file's first song. One map lookup after the path is made canonical.
-    std::optional<std::size_t> index_of(const std::filesystem::path& file,
-                                        std::string_view tune = {}) const;
+    // Position of a song in the list, by file and tune; a tune the list does not have (yet) for
+    // that file gives the file's first song.
+    std::optional<std::size_t> index_of(const SongPlace& place, std::string_view tune = {}) const;
+    // The same for a file not read yet, by its path as the list has it (path_at).
+    std::optional<std::size_t> listed_index(const std::filesystem::path& file,
+                                            std::string_view tune = {}) const;
     // The song after (step 1) or before (step -1) `current`, wrapping and passing over songs that
     // failed to parse; the first song when `current` is not in the library. Empty when there is
     // none.
@@ -278,8 +307,37 @@ class SongLibrary {
     // Lists the folders (any thread): the files only, before any ABC file is split.
     static std::vector<Found> list_folders(const std::vector<std::filesystem::path>& roots,
                                            const std::vector<std::filesystem::path>& root_keys);
+    // The lookups into a list.
+    struct Index {
+        std::unordered_map<std::string, std::size_t> by_relative;
+        std::unordered_map<std::string, std::size_t> by_path; // path_at: its first song
+        std::unordered_map<std::string, std::size_t> by_song; // file key + '#' + tune
+        std::unordered_map<std::string, std::size_t> by_file; // file key: its first song
+    };
+    static Index index_list(const LibraryState& state,
+                            const std::vector<std::filesystem::path>& paths,
+                            const std::vector<std::string>& file_keys,
+                            const std::vector<std::string>& tunes);
+    // The folders as a list ready to take in: sorted, indexed, the ABC files that were split into
+    // tunes split again.
+    struct Listing {
+        LibraryState state; // every song Pending
+        std::vector<std::filesystem::path> paths;
+        std::vector<std::string> tunes;
+        std::vector<std::string> file_keys;
+        Index index;
+        std::map<std::string, Expanded> expanded; // those of `split` still listed unchanged
+        std::uint64_t split_version = 0;          // expanded_version_ when `split` was taken
+    };
+    // Any thread. `split`: the ABC files that are listed per tune.
+    static Listing list_library(const std::vector<std::filesystem::path>& roots,
+                                const std::vector<std::filesystem::path>& root_keys,
+                                const std::map<std::string, Expanded>& split);
     // Makes that listing the list, keeping what is known of the songs in it.
-    void adopt(std::vector<Found> found);
+    void adopt(Listing&& listing);
+    // Takes in a rescan's listing and the results `batch` holds (left empty); `again` lists once
+    // more afterwards. True when the list changed.
+    bool take_listing(Listing&& listed, std::vector<Result>& batch, bool again);
     void stop_lister();
     // The setting and generation a pass of the worker runs under.
     struct JobContext {
@@ -299,31 +357,33 @@ class SongLibrary {
     bool apply(Result& r);
     bool expand_all(std::vector<Result>& batch);
     void ensure_index() const;
-    std::string canonical_key(const std::filesystem::path& file) const;
+    // The key of the file listed at exactly this path, or null.
+    const std::string* listed_key(const std::filesystem::path& file) const;
     std::optional<AbcKnown> abc_known_by_key(const std::string& key, std::string_view tune) const;
     std::optional<std::size_t> index_by_key(const std::string& key, std::string_view tune) const;
 
+    LoadFn load_;
     std::vector<std::filesystem::path> roots_;
     std::vector<std::filesystem::path> root_keys_; // canonical, parallel to roots_
     std::vector<std::filesystem::path> paths_;     // parallel to state_.items
     std::vector<std::string> tunes_;     // parallel to state_.items: an ABC address, or ""
     std::vector<std::string> file_keys_; // parallel to state_.items: the file, canonical
     LibraryState state_;
+    bool has_listing_ = false;
     std::atomic<bool> abc_chords_{false};
     std::uint64_t generation_ = 1; // counts the ABC setting's changes; results of an older one go
     bool restart_pending_ = false; // set_abc_chords() ran: poll() restarts the worker
     std::map<std::string, Expanded> expanded_; // by relative path of the file
+    std::uint64_t expanded_version_ = 0;       // counts the files split since the start
     std::map<std::string, AbcFile> abc_files_; // by canonical path
     std::vector<std::string> notices_;
     // Lookups, rebuilt when the list changed (the frame thread only).
     mutable bool index_dirty_ = true;
-    mutable std::unordered_map<std::string, std::size_t> by_relative_;
-    mutable std::unordered_map<std::string, std::size_t> by_song_; // file key + '#' + tune
-    mutable std::unordered_map<std::string, std::size_t> by_file_; // file key: its first song
+    mutable Index index_;
 
     mutable std::mutex mutex_; // guards done_, priority_, cache_, finished_ and the lister's
     std::thread lister_;
-    std::vector<Found> listed_; // a rescan's listing, until poll() takes it
+    Listing listed_; // a rescan's listing, until poll() takes it
     bool listed_ready_ = false;
     bool lister_running_ = false;
     bool rescan_again_ = false;

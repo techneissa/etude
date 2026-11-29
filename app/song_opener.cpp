@@ -111,9 +111,15 @@ void SongOpener::run() {
         opened.path = job.path;
         opened.tune = job.options.tune;
         try {
+            if (job.options.tune.empty()) {
+                SongPath named = split_song_path(job.path.generic_string());
+                opened.path = std::move(named.path);
+                opened.tune = job.options.tune = std::move(named.tune);
+            }
             std::error_code ec;
-            opened.found = std::filesystem::is_regular_file(job.path, ec);
-            opened.load = load_(job.path, job.options);
+            opened.found = std::filesystem::is_regular_file(opened.path, ec);
+            opened.place = locate_song(opened.path);
+            opened.load = load_(opened.path, job.options);
             if (opened.load.ok) {
                 opened.load.song.fingerprint = song_fingerprint(opened.load.song.song);
                 if (job.plan) {
@@ -165,13 +171,7 @@ std::optional<SavedSongRestore::Result> SavedSongRestore::poll(SongOpener& opene
         if (!opened) {
             return std::nullopt;
         }
-        library_.probe.found = opened->found;
-        library_.probe.loaded = opened->load.ok;
-        library_.probe.hash_matches =
-            opened->load.ok &&
-            (request_.saved.song_hash == 0 || opened->load.song.hash == request_.saved.song_hash);
-        library_.load = std::move(opened->load);
-        library_.prepared = std::move(opened->prepared);
+        answer(library_, std::move(*opened));
     }
     if (stage_ == Stage::Library) {
         // The library's candidate is in (or there was none). The absolute path is tried only when
@@ -187,14 +187,19 @@ std::optional<SavedSongRestore::Result> SavedSongRestore::poll(SongOpener& opene
     if (!opened) {
         return std::nullopt;
     }
-    absolute_.probe.found = opened->found;
-    absolute_.probe.loaded = opened->load.ok;
-    absolute_.probe.hash_matches =
-        opened->load.ok &&
-        (request_.saved.song_hash == 0 || opened->load.song.hash == request_.saved.song_hash);
-    absolute_.load = std::move(opened->load);
-    absolute_.prepared = std::move(opened->prepared);
+    answer(absolute_, std::move(*opened));
     return decide();
+}
+
+void SavedSongRestore::answer(Candidate& c, SongOpener::Opened&& opened) const {
+    c.song = SongPath{std::move(opened.path), std::move(opened.tune)};
+    c.place = std::move(opened.place);
+    c.probe.found = opened.found;
+    c.probe.loaded = opened.load.ok;
+    c.probe.hash_matches = opened.load.ok && (request_.saved.song_hash == 0 ||
+                                              opened.load.song.hash == request_.saved.song_hash);
+    c.load = std::move(opened.load);
+    c.prepared = std::move(opened.prepared);
 }
 
 std::optional<SavedSongRestore::Result> SavedSongRestore::decide() {
@@ -203,6 +208,7 @@ std::optional<SavedSongRestore::Result> SavedSongRestore::decide() {
     r.source = choose_song_source(request_.saved, library_.probe, absolute_.probe);
     Candidate& chosen = r.source == SongSource::Library ? library_ : absolute_;
     r.song = std::move(chosen.song);
+    r.place = std::move(chosen.place);
     r.probe = chosen.probe;
     r.load = std::move(chosen.load);
     r.prepared = std::move(chosen.prepared);

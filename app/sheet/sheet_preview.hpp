@@ -2,8 +2,8 @@
 // Sheet music in the library's preview: the score of a song that is not open (a library song's or
 // a catalogue song's, read for its preview), engraved by a sheet worker of its own, started the
 // first time it is asked for. Its systems are drawn small on the paper, from the one the cursor is
-// on, with the cursor following the preview's clock. At most one system's pictures are made a
-// frame, and nothing is engraved, made or drawn while the sheet is not shown.
+// on, with the cursor following the preview's clock. One texture is made and filled a frame, and
+// nothing is engraved, made or drawn while the sheet is not shown.
 #pragma once
 
 #include "../gfx.hpp"
@@ -33,7 +33,7 @@ class SheetPreview {
     // The song to show, engraved `width_px` wide with `staff_space_px` between staff lines. The
     // same song at about the same size changes nothing; another song or size starts again.
     void want(const std::shared_ptr<const LoadedSong>& song, float width_px, float staff_space_px);
-    // Takes the worker's results and makes at most one system's pictures. Each frame it is shown.
+    // Takes the worker's results and makes at most one texture. Each frame it is shown.
     void update();
     Status status() const { return status_; }
     // Why there is no sheet music, when NoSheet.
@@ -56,7 +56,9 @@ class SheetPreview {
         int width = 0;
         int height = 0;
     };
-    void drop_pictures();
+    static void destroy_textures(const Picture& p);
+    void drop_pictures(); // the one on its way too
+    void upload_texture();
     const Picture* picture_of(int system) const;
 
     SDL_Renderer* renderer_;
@@ -75,6 +77,10 @@ class SheetPreview {
     float resize_px_ = -1.0f;
     std::chrono::steady_clock::time_point resize_since_{};
     std::vector<Picture> pictures_;
+    // The system on its way to the screen: pending_.system -1 when none is.
+    SheetPictureReady upload_;
+    Picture pending_;
+    int made_ = 0; // pending_'s textures made and filled
     std::vector<int> wanted_;
     int top_ = 0;      // the system drawn first
     int failures_ = 0; // pictures that came back empty, in a row

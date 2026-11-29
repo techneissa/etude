@@ -264,9 +264,9 @@ float LibraryScreen::keep_scroll(const Kit& k, UiModel& model) {
     return scroll;
 }
 
-void LibraryScreen::take_model(const UiModel& model, const LibraryCatalogue& cat) {
+void LibraryScreen::take_model(const UiModel& model, const LibraryCatalogue& cat, bool listing) {
     view_ = model.app.library_view;
-    filling_ = cat.pending() > 0;
+    filling_ = listing || cat.pending() > 0;
     scroll_plain_ = !cat.searching() && cat.scope().kind == LibraryScope::Kind::All &&
                     model.app.library.filter == BrowseFilter::All;
     if (scroll_loaded_) {
@@ -302,7 +302,7 @@ void LibraryScreen::draw(Kit& k, UiModel& model, LibraryPort& port, const Frame&
         return;
     }
     LibraryCatalogue& cat = port.catalogue();
-    take_model(model, cat);
+    take_model(model, cat, port.listing());
     query_.reserve(static_cast<std::size_t>(osk_tok::kTextMax) + 8);
     cat.set_order(model.app.library);
     cat.set_query(query_);

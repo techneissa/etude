@@ -88,9 +88,7 @@ std::vector<FoundTune> find_tunes(const char* text, std::size_t size, std::size_
     return tunes;
 }
 
-} // namespace
-
-std::vector<AbcTune> list_abc_tunes(const std::uint8_t* data, std::size_t size) {
+std::vector<AbcTune> listed_tunes(const std::uint8_t* data, std::size_t size) {
     std::vector<AbcTune> out;
     if (data == nullptr || size == 0) {
         return out;
@@ -128,7 +126,7 @@ std::vector<AbcTune> list_abc_tunes(const std::uint8_t* data, std::size_t size) 
     return out;
 }
 
-ScoreLoadResult load_abc(const std::uint8_t* data, std::size_t size, const AbcOptions& options) {
+ScoreLoadResult load_tune(const std::uint8_t* data, std::size_t size, const AbcOptions& options) {
     if (data == nullptr || size == 0) {
         return score_detail::make_error(ScoreFileError::NotScore, "the file is empty");
     }
@@ -142,7 +140,7 @@ ScoreLoadResult load_abc(const std::uint8_t* data, std::size_t size, const AbcOp
                                             "the tune does not fit the file");
         }
     } else {
-        const std::vector<AbcTune> listed = list_abc_tunes(data, size);
+        const std::vector<AbcTune> listed = listed_tunes(data, size);
         if (listed.empty()) {
             return score_detail::make_error(ScoreFileError::NotScore,
                                             "the file holds no ABC tune (no X: line)");
@@ -165,6 +163,20 @@ ScoreLoadResult load_abc(const std::uint8_t* data, std::size_t size, const AbcOp
     }
     TuneParser parser(options);
     return parser.run(text, chosen);
+}
+
+} // namespace
+
+std::vector<AbcTune> list_abc_tunes(const std::uint8_t* data, std::size_t size) {
+    try {
+        return listed_tunes(data, size);
+    } catch (...) {
+        return {};
+    }
+}
+
+ScoreLoadResult load_abc(const std::uint8_t* data, std::size_t size, const AbcOptions& options) {
+    return score_detail::guarded_load([&] { return load_tune(data, size, options); });
 }
 
 AbcLocation split_abc_location(std::string_view text) {

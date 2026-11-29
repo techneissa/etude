@@ -64,7 +64,13 @@ void WindowState::finish_frame(std::int64_t work_start_ns, bool live) {
     ctx.live = live;
     drain_input(live);
     ctx.now = midi_clock_ns();
+    if (frame_index > 0) {
+        audio.open_when_loaded(); // opening takes tens of ms: never before the first frame
+    }
     audio.update(ctx.now);
+    if (audio.take_failure_notice()) {
+        show_message("No audio output: the built-in piano is silent", true);
+    }
     update_song_settings(ctx.now);
     run_robot(ctx.now);
     take_songs();
@@ -134,9 +140,12 @@ void WindowState::drain_input(bool live) {
         virtual_input.set_keyboard(typing_keyboard);
     }
     gather_presses();
-    // The microphone's settings; its notes were gathered with the keyboard's above.
-    mic.apply(model.app, midi_clock_ns());
-    mic.write_back(model.app);
+    // The microphone's settings; its notes were gathered with the keyboard's above. Opening it
+    // starts SDL audio, tens of ms: never before the first frame.
+    if (frame_index > 0) {
+        mic.apply(model.app, midi_clock_ns());
+        mic.write_back(model.app);
+    }
     gather_presses(); // the keys a microphone that just closed let go
     {
         const etude::app::FrameDetailScope ports(etude::app::FrameDetail::Ports);
@@ -264,10 +273,11 @@ void WindowState::poll_library() {
             // A file of several tunes was replaced by them: the open song moved in the
             // list.
             if (open_song_ref) {
-                song_index = library.index_of(open_song_ref->path, open_song_ref->tune);
+                song_index = library.index_of(open_song_place, open_song_ref->tune);
             }
             if (pending_open) {
-                pending_index = library.index_of(pending_open->song.path, pending_open->song.tune);
+                pending_index =
+                    library.listed_index(pending_open->song.path, pending_open->song.tune);
             }
         }
         // The phone page's list shows each song's length: made from the library's parsed entries,

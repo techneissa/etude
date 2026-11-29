@@ -11,6 +11,7 @@
 
 #include <cstdint>
 #include <map>
+#include <new>
 #include <string>
 #include <tuple>
 #include <vector>
@@ -134,6 +135,24 @@ bool add_chord_symbol(RawScore& raw, int measure, std::int64_t offset, const Cho
 BarMarks* marks_at(RawScore& raw, long long measure);
 
 ScoreLoadResult make_error(ScoreFileError error, std::string message);
+
+// Runs a public loader so that nothing it throws reaches the caller. The messages are short enough
+// to be stored without allocating, so building the error cannot throw again.
+template <class Load> ScoreLoadResult guarded_load(const Load& load) {
+    ScoreFileError error = ScoreFileError::TooLarge;
+    const char* message = "out of memory";
+    try {
+        return load();
+    } catch (const std::bad_alloc&) {
+    } catch (...) {
+        error = ScoreFileError::Corrupt;
+        message = "unreadable file";
+    }
+    ScoreLoadResult result;
+    result.error = error;
+    result.message = message;
+    return result;
+}
 
 // Builds the Song: bar starts (in the order repeats play them), tempo map, velocities from
 // dynamics, overlap repair, parts.

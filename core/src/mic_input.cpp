@@ -37,7 +37,8 @@ float mic_meter_fraction(float rms) {
     return std::clamp((db + 60.0f) / 54.0f, 0.0f, 1.0f);
 }
 
-int MicNoteBridge::press(int note, std::int64_t time_ns, bool timed_release, MicOut* out, int n) {
+int MicNoteBridge::press(int note, std::int64_t time_ns, std::int64_t release_ns, MicOut* out,
+                         int n) {
     if (note < 0 || note > 127) {
         return n;
     }
@@ -59,7 +60,7 @@ int MicNoteBridge::press(int note, std::int64_t time_ns, bool timed_release, Mic
     down_[i] = true;
     mic_press_ns_[i] = time_ns;
     merged_[i] = false;
-    release_at_ns_[i] = timed_release ? time_ns + kMicExpectedHoldNs : kNever;
+    release_at_ns_[i] = release_ns;
     return n;
 }
 
@@ -71,7 +72,7 @@ int MicNoteBridge::apply(const MicEventIn& in, MicOut* out) {
         if (learning_ && e.confidence >= kLearnMinConfidence) {
             ++confident_notes_;
         }
-        return press(e.note, in.onset_ns, false, out, n);
+        return press(e.note, in.onset_ns, kNever, out, n);
     case PitchEventType::NoteOff: {
         if (e.note < 0 || e.note > 127) {
             return 0;
@@ -99,6 +100,8 @@ int MicNoteBridge::apply(const MicEventIn& in, MicOut* out) {
         break;
     }
     // Expected-note mode.
+    const std::int64_t until =
+        std::max(in.onset_ns + kMicExpectedHoldNs, in.sample_ns + kMicExpectedShowNs);
     const int count = std::clamp(in.expected_count, 0, kMaxChordNotes);
     if (count > 1) {
         bool all_known = true;
@@ -106,7 +109,7 @@ int MicNoteBridge::apply(const MicEventIn& in, MicOut* out) {
             const bool present = (e.chord_present >> k) & 1u;
             const bool absent = (e.chord_absent >> k) & 1u;
             if (present) {
-                n = press(in.expected[static_cast<std::size_t>(k)], in.onset_ns, true, out, n);
+                n = press(in.expected[static_cast<std::size_t>(k)], in.onset_ns, until, out, n);
             } else if (!absent) {
                 all_known = false;
             }
@@ -118,13 +121,13 @@ int MicNoteBridge::apply(const MicEventIn& in, MicOut* out) {
     }
     switch (e.verdict) {
     case ExpectedVerdict::Expected:
-        return press(e.note, in.onset_ns, true, out, n);
+        return press(e.note, in.onset_ns, until, out, n);
     case ExpectedVerdict::NeighborBelow:
     case ExpectedVerdict::NeighborAbove:
     case ExpectedVerdict::OctaveBelow:
     case ExpectedVerdict::OctaveAbove:
         if (tuning_settled()) {
-            return press(e.note, in.onset_ns, true, out, n);
+            return press(e.note, in.onset_ns, until, out, n);
         }
         // The heard note only marks the register: it is not a key until the tuning is trusted.
         out[n++] = {MicOutKind::Unsure, e.note, in.onset_ns};

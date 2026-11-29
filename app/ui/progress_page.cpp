@@ -147,8 +147,10 @@ void ProgressPage::draw_header(Kit& k, ImDrawList* dl, const ProgressLayout& lay
     if (icon_action(k, "##progress-back", icon::kBack, "Back", lay.back.w(), true)) {
         *back = true;
     }
-    const FitText name = fit(k.bold, k.s(tok::kTitle), title, lay.title.w());
-    label_at(k, dl, k.bold, k.s(tok::kTitle), lay.title, LabelAlign::Left, col::kText, name.c_str());
+    // A title that does not fit whole is left out: the chosen view says where this is.
+    if (label_width(k.bold, k.s(tok::kTitle), title) <= lay.title.w()) {
+        label_at(k, dl, k.bold, k.s(tok::kTitle), lay.title, LabelAlign::Left, col::kText, title);
+    }
     // The wall's view switch shows the view it switches to.
     if (lay.toggle.h() > 0.0f) {
         ImGui::SetCursorScreenPos({lay.toggle.x0, lay.toggle.y0});

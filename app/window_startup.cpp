@@ -187,7 +187,7 @@ WindowBase::WindowBase(WindowOptions& options, const WindowHandles& handles)
     held_notes.reserve(128);
     bars.reserve(1024);
     last_press.fill(etude::app::kNeverPressed);
-    audio.start(opt.audio);
+    audio.start_loading(opt.audio); // the first frame does not wait for the piano
     load_saved_state();
     scan_library();
     open_history();
@@ -207,8 +207,12 @@ void WindowBase::load_saved_state() {
 }
 
 void WindowBase::scan_library() {
-    library.scan();
-    library.start_loading(); // titles and lengths fill in behind the first frame
+    // The folders are listed on a thread of the library's own: the list comes in at a poll(), and
+    // titles and lengths fill in behind it. A script's frames count on the list from the first.
+    library.rescan();
+    if (opt.script.has_steps() || opt.audit.active()) {
+        library.wait_for_listing();
+    }
 }
 
 void WindowBase::open_history() {
@@ -269,7 +273,7 @@ void WindowBase::restore_saved_session() {
         // An ABC tune the worker has not listed yet is restored once it has (a scripted run
         // restores at once).
         const auto saved = library.resolve_song(model.session.song_path);
-        const auto saved_abs = etude::app::split_song_path(model.session.song_abs_path);
+        const auto saved_abs = etude::app::split_song_address(model.session.song_abs_path);
         restore_target = saved ? saved
                                : (model.session.song_abs_path.empty()
                                       ? std::nullopt

@@ -7,6 +7,7 @@
 #include "../song_controller.hpp"
 #include "../touch_device.hpp"
 #include "sheet_name_fit.hpp"
+#include "sheet_upload.hpp"
 
 #include "etude/hands_present.hpp"
 #include "etude/note_colours.hpp"
@@ -29,22 +30,28 @@ constexpr int kMaxFailedPictures = 3;
 
 } // namespace
 
+void SheetView::destroy_textures(const Picture& p) {
+    for (SDL_Texture* t : {p.base, p.notes, p.rings}) {
+        if (t != nullptr) {
+            gfx::destroy_texture(t);
+        }
+    }
+}
+
 void SheetView::drop_pictures(Engraving& e) {
-    for (Picture& p : e.pictures) {
-        if (p.base != nullptr) {
-            gfx::destroy_texture(p.base);
-        }
-        if (p.notes != nullptr) {
-            gfx::destroy_texture(p.notes);
-        }
-        if (p.rings != nullptr) {
-            gfx::destroy_texture(p.rings);
-        }
+    for (const Picture& p : e.pictures) {
+        destroy_textures(p);
     }
     e.pictures.clear();
 }
 
+void SheetView::drop_upload() {
+    destroy_textures(upload_.picture);
+    upload_.picture = Picture{};
+}
+
 void SheetView::drop_renderer() {
+    drop_upload();
     drop_pictures(front_);
     drop_pictures(back_);
     wanted_.fill(-2); // ask for the pictures again
@@ -62,6 +69,13 @@ const SheetView::Picture* SheetView::picture_of(const Engraving& e, int system) 
         }
     }
     return nullptr;
+}
+
+SheetView::Engraving* SheetView::engraving_of(std::uint64_t generation) {
+    if (back_.ready && generation == back_.generation) {
+        return &back_;
+    }
+    return front_.ready && generation == front_.generation ? &front_ : nullptr;
 }
 
 SheetOffer SheetView::offer() const {
@@ -163,54 +177,47 @@ void SheetView::take_results(std::int64_t now_ns) {
             }
         }
     }
-    // One picture a frame: two textures made and filled.
-    SheetPictureReady pic;
-    if (!worker_->take_picture(pic)) {
-        return;
+    upload_texture(now_ns);
+}
+
+// One texture a frame (upload_next_texture): a system joins its engraving once it has all three.
+void SheetView::upload_texture(std::int64_t now_ns) {
+    Picture& p = upload_.picture;
+    if (p.system >= 0 && engraving_of(upload_.from.generation) == nullptr) {
+        drop_upload(); // its engraving has gone
     }
-    Engraving* e = nullptr;
-    if (back_.ready && pic.generation == back_.generation) {
-        e = &back_;
-    } else if (front_.ready && pic.generation == front_.generation) {
-        e = &front_;
-    }
-    if (e == nullptr || picture_of(*e, pic.system) != nullptr) {
-        return;
-    }
-    if (pic.picture.width <= 0 || pic.picture.height <= 0) {
-        picture_failed();
-        return;
-    }
-    Picture p;
-    p.system = pic.system;
-    p.width = pic.picture.width;
-    p.height = pic.picture.height;
-    p.base = gfx::create_texture(renderer_, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC,
-                                 p.width, p.height);
-    p.notes = gfx::create_texture(renderer_, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC,
-                                  p.width, p.height);
-    p.rings = gfx::create_texture(renderer_, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC,
-                                  p.width, p.height);
-    if (p.base == nullptr || p.notes == nullptr || p.rings == nullptr) {
-        for (SDL_Texture* t : {p.base, p.notes, p.rings}) {
-            if (t != nullptr) {
-                gfx::destroy_texture(t);
-            }
+    if (p.system < 0) {
+        if (!worker_->take_picture(upload_.from)) {
+            return;
         }
+        const Engraving* e = engraving_of(upload_.from.generation);
+        if (e == nullptr || picture_of(*e, upload_.from.system) != nullptr) {
+            return;
+        }
+        if (upload_.from.picture.width <= 0 || upload_.from.picture.height <= 0) {
+            picture_failed();
+            return;
+        }
+        p.system = upload_.from.system;
+        p.width = upload_.from.picture.width;
+        p.height = upload_.from.picture.height;
+        upload_.textures = 0;
+    }
+    const std::array<SDL_Texture**, 3> textures{&p.base, &p.notes, &p.rings};
+    switch (upload_next_texture(renderer_, upload_.from.picture, textures, upload_.textures)) {
+    case SheetUploadStep::More:
+        return;
+    case SheetUploadStep::Failed:
+        drop_upload();
         picture_failed();
         return;
+    case SheetUploadStep::Done:
+        break;
     }
     failed_pictures_ = 0;
-    gfx::update_texture(p.base, pic.picture.base.data(), p.width * 4);
-    gfx::update_texture(p.notes, pic.picture.notes.data(), p.width * 4);
-    if (pic.picture.rings.size() == pic.picture.notes.size()) {
-        gfx::update_texture(p.rings, pic.picture.rings.data(), p.width * 4);
-    }
-    for (SDL_Texture* t : {p.base, p.notes, p.rings}) {
-        gfx::set_texture_blend(t, SDL_BLENDMODE_BLEND);
-        gfx::set_texture_linear(t);
-    }
-    e->pictures.push_back(p);
+    engraving_of(upload_.from.generation)->pictures.push_back(p);
+    p = Picture{};
+    upload_.from.picture = SystemPicture{}; // the pixels are on the GPU now
     if (stats_.first_picture_ms <= 0.0 && song_job_ns_ > 0) {
         stats_.first_picture_ms = static_cast<double>(now_ns - song_job_ns_) / 1e6;
     }
@@ -247,15 +254,7 @@ void SheetView::ask_pictures(Engraving& e, int cursor_system) {
                                     [&](const Picture& a, const Picture& b) {
                                         return std::abs(a.system - c) < std::abs(b.system - c);
                                     });
-        if (far->base != nullptr) {
-            gfx::destroy_texture(far->base);
-        }
-        if (far->notes != nullptr) {
-            gfx::destroy_texture(far->notes);
-        }
-        if (far->rings != nullptr) {
-            gfx::destroy_texture(far->rings);
-        }
+        destroy_textures(*far);
         e.pictures.erase(far);
     }
     // Ask only for what is missing, and only when that changes.
@@ -263,7 +262,9 @@ void SheetView::ask_pictures(Engraving& e, int cursor_system) {
     missing.fill(-1);
     std::size_t m = 0;
     for (std::size_t i = 0; i < n; ++i) {
-        if (picture_of(e, wanted[i]) == nullptr) {
+        const bool coming =
+            upload_.picture.system == wanted[i] && upload_.from.generation == e.generation;
+        if (!coming && picture_of(e, wanted[i]) == nullptr) {
             missing[m++] = wanted[i];
         }
     }
