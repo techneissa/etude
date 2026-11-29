@@ -7,9 +7,8 @@
 
 namespace etude {
 
-// What kind of instrument a part is, for the question "is this a practice hand?". A song with a
-// keyboard part keeps only keyboard parts (and parts of unknown kind) as hands; the other parts
-// are accompaniment (see hand_split.hpp).
+// What kind of instrument a part is, for the question "is this a practice hand?"
+// (part_roles.hpp).
 enum class InstrumentKind : std::uint8_t {
     Unknown,  // nothing says what it is
     Keyboard, // piano, organ, harpsichord, keyboard, ...
@@ -40,18 +39,12 @@ InstrumentKind classify_instrument(const Part& part);
 
 // True for a part that sings: a voice word in its names (voice, vocals, choir, soprano, ...), or,
 // when no name says another instrument, a General MIDI voice program (52 choir aahs, 53 voice
-// oohs, 54 synth voice). The accompaniment button shows a voice glyph when every accompaniment
-// part is one.
+// oohs). The accompaniment button shows a voice glyph when every accompaniment part is one.
 bool is_voice_part(const Part& part);
 
-// True when some playable part is a keyboard.
-bool has_keyboard_part(const Song& song);
-
-// True for a part that is not a practice hand: it is Other, the song has a keyboard part, and it
-// is not a drum part. Without a keyboard part nothing is accompaniment.
-bool is_accompaniment_part(const Song& song, const Part& part);
-// The same, with the answer of has_keyboard_part(song) given, for a loop over many parts (asking
-// the song for every part would search its parts once per part).
-bool is_accompaniment_part(const Part& part, bool song_has_keyboard);
+// True only when nothing speaks against a singer: a voice word or a General MIDI voice program
+// (52, 53), no word for another instrument, and not a track set to the piano program (0), whose
+// name alone does not make it a voice. "Synth Voice" is a synth patch, not a singer.
+bool is_surely_voice(const Part& part);
 
 } // namespace etude

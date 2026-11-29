@@ -21,6 +21,9 @@ void sanitize(SongPractice& out) {
     out.transpose_semitones =
         std::clamp(out.transpose_semitones, -kMaxTransposeSemitones, kMaxTransposeSemitones);
     out.split_point = sanitized_split_point(out.split_point);
+    if (out.duet != DuetPart::Secondo) {
+        out.duet = DuetPart::Primo;
+    }
     if (!out.parts_set) {
         out.muted_parts.clear();
     }
@@ -85,6 +88,10 @@ PracticeChanges note_changes(PracticeChanges c, const SongPractice& at_open,
         c.shift_offer = true;
         c.value.no_shift_offer = now.no_shift_offer;
     }
+    if (now.duet != at_open.duet) {
+        c.duet = true;
+        c.value.duet = now.duet;
+    }
     return c;
 }
 
@@ -118,6 +125,9 @@ SongPractice apply_changes(const SongPractice& base, const PracticeChanges& c) {
     }
     if (c.shift_offer) {
         out.no_shift_offer = c.value.no_shift_offer;
+    }
+    if (c.duet) {
+        out.duet = c.value.duet;
     }
     return out;
 }

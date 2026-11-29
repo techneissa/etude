@@ -15,6 +15,7 @@
 #include "etude/hand_split.hpp"
 #include "etude/midi_file.hpp"
 #include "etude/musicxml.hpp"
+#include "etude/part_roles.hpp"
 #include "etude/sheet_source.hpp"
 
 #include "smf_builder.hpp"
@@ -65,12 +66,14 @@ Step step(int quarter, int pitch, int quarters = 1) {
     return {quarter * 480, pitch, quarters * 480};
 }
 
-Track notes_track(const char* name, int channel, const std::vector<Step>& steps) {
+Track notes_track(const char* name, int channel, const std::vector<Step>& steps, int program = 0) {
     Track t;
     if (name != nullptr) {
         t.name(0, name);
     }
-    t.program(0, channel, 0);
+    if (program >= 0) {
+        t.program(0, channel, program);
+    }
     std::vector<std::array<int, 3>> events; // tick, on (1) or off (0), pitch
     for (const Step& s : steps) {
         events.push_back({s.tick, 1, s.pitch});
@@ -510,6 +513,158 @@ TEST_CASE("backing parts: a voice beside a two-staff piano, and by MIDI program,
     CHECK(count_hand(strings, Hand::Left) == 13);
 }
 
+namespace {
+
+// What each part of a song is once split: '-' not the player's, else the hand most of it takes.
+std::string part_hands(const Song& song, DuetPart duet = DuetPart::Primo) {
+    HandSplitOptions options;
+    options.duet = duet;
+    const Song s = with_split_hands(song, options);
+    std::string out;
+    for (const Part& p : s.parts) {
+        int left = 0;
+        int right = 0;
+        int backing = 0;
+        for (const Note& n : s.notes) {
+            if (n.track == p.track && n.channel == p.channel) {
+                backing += n.accompaniment ? 1 : 0;
+                left += !n.accompaniment && n.hand == Hand::Left ? 1 : 0;
+                right += !n.accompaniment && n.hand == Hand::Right ? 1 : 0;
+            }
+        }
+        CHECK((backing == 0 || left + right == 0));
+        out += backing > 0 ? '-' : left > right ? 'L' : 'R';
+    }
+    return out;
+}
+
+Bytes read_part_file(const std::string& name) { return read_data("../parts/" + name); }
+
+// A score part with a whole note on each of its staves, and its place in the part list.
+std::string xml_part(const char* id, const char* upper, const char* lower = nullptr) {
+    return std::string("<part id=\"") + id +
+           "\"><measure number=\"1\"><attributes><divisions>1</divisions><time><beats>4</beats>"
+           "<beat-type>4</beat-type></time>" +
+           (lower != nullptr ? "<staves>2</staves>" : "") + "</attributes>" +
+           xml_note(upper, 5, 1) +
+           (lower != nullptr ? "<backup><duration>4</duration></backup>" + xml_note(lower, 3, 2)
+                             : std::string()) +
+           "</measure></part>";
+}
+
+// `program` is the part list's General MIDI program, 1 based; 0 names none.
+std::string xml_listed(const char* id, const char* name, int program) {
+    return std::string("<score-part id=\"") + id + "\"><part-name>" + name + "</part-name>" +
+           (program > 0 ? "<midi-instrument id=\"m\"><midi-program>" + std::to_string(program) +
+                              "</midi-program></midi-instrument>"
+                        : std::string()) +
+           "</score-part>";
+}
+
+std::string xml_score(const std::string& list, const std::string& parts) {
+    return "<score-partwise version=\"3.1\"><part-list>" + list + "</part-list>" + parts +
+           "</score-partwise>";
+}
+
+// One MIDI track of eight quarter notes, one at a time, from `low` up.
+struct Line {
+    const char* name;
+    int program; // -1: none
+    int low;
+};
+
+Bytes lines(const std::vector<Line>& rows) {
+    const auto track = [&](std::size_t i) {
+        std::vector<Step> run;
+        for (int n = 0; n < 8; ++n) {
+            run.push_back(step(n, rows[i].low + (n * 2) % 12));
+        }
+        return notes_track(rows[i].name, static_cast<int>(i), run, rows[i].program);
+    };
+    return rows.size() == 2 ? test::smf({track(0), track(1)})
+                            : test::smf({track(0), track(1), track(2)});
+}
+
+} // namespace
+
+TEST_CASE("parts: a singer or the other duet player is never a hand to press") {
+    struct File {
+        const char* name;
+        const char* primo;
+        const char* secondo;
+    };
+    // Real files, cut short: voice and piano; a voice named only by its program beside two named
+    // staves; two players' four tracks.
+    for (const File& f : {File{"lieder-die-liebende-schreibt.mscx", "-RL", "-RL"},
+                          File{"mutopia-song-last-rose.mid", "-RL", "-RL"},
+                          File{"mutopia-duet-marche-militaire.mid", "--RL", "RL--"}}) {
+        CAPTURE(f.name);
+        const Bytes bytes = read_part_file(f.name);
+        const bool midi = std::string(f.name).ends_with(".mid");
+        const Song song = midi ? load_midi(bytes).song : load_score(bytes).song;
+        CHECK(part_hands(song) == f.primo);
+        CHECK(part_hands(song, DuetPart::Secondo) == f.secondo);
+        CHECK(is_duet(song) == (std::string(f.primo) != f.secondo));
+    }
+
+    // Files that leave a doubt, or have no keyboard, keep every part they had: no duet without two
+    // keyboard players, no singer by an unsure name or by range, no other keyboard set aside.
+    struct Kept {
+        std::vector<Line> tracks;
+        const char* hands;
+    };
+    for (const Kept& k :
+         {Kept{{{"Piano", 0, 48}, {"Violin Primo", 40, 72}, {"Violin Secondo", 40, 60}}, "L--"},
+          Kept{{{"Chant", 0, 72}, {"Accompagnement", 0, 48}}, "RL"},
+          Kept{{{"Piano RH", -1, 72}, {"Piano LH", -1, 48}, {nullptr, -1, 64}}, "RLR"},
+          Kept{{{"upper", -1, 72}, {"lower", -1, 48}, {"Melody", -1, 64}}, "RLR"},
+          Kept{{{"upper", 0, 72}, {"lower", 0, 48}, {"Pedal", 19, 36}}, "RLL"},
+          Kept{{{"Right", 0, 72}, {"Left", 0, 48}, {"Harpsichord", 6, 60}}, "RLR"},
+          Kept{{{nullptr, -1, 72}, {nullptr, -1, 48}, {"Flute", 73, 64}}, "RLR"},
+          Kept{{{"Primo", 40, 72}, {"Secondo", 40, 55}}, "RL"},
+          Kept{{{"Treble", 52, 72}, {"Bass", 52, 48}, {"Descant", -1, 76}}, "RLR"},
+          Kept{{{"Voice", 53, 64}, {"Violin", 40, 72}}, "LR"},
+          Kept{{{"Voice", -1, 64}, {"Flute", 73, 72}, {nullptr, -1, 48}}, "RRL"},
+          Kept{{{"upper", -1, 72}, {"lower", -1, 48}, {nullptr, 54, 64}}, "RLR"}}) {
+        CAPTURE(k.hands);
+        const Song song = load_midi(lines(k.tracks)).song;
+        CHECK(part_hands(song) == k.hands);
+        CHECK_FALSE(is_duet(song));
+    }
+    const std::string abc = "X:1\nT:Duo\nM:4/4\nL:1/4\nV:1 name=\"Soprano\"\nV:2 name=\"Bass\" "
+                            "clef=bass\nK:C\n[V:1] c d e f |]\n[V:2] C, D, E, F, |]\n";
+    CHECK(part_hands(load_abc(bytes_of(abc)).song) == "RL");
+    const auto score_hands = [](const std::string& xml) {
+        return part_hands(load_musicxml(bytes_of(xml)).song);
+    };
+    // Two pianos nobody names as players, a choir on two staves, and a one-staff organ pedal.
+    CHECK(score_hands(xml_score(xml_listed("P1", "Piano", 1) + xml_listed("P2", "Piano", 1),
+                                xml_part("P1", "D", "E") + xml_part("P2", "F", "G"))) == "RLRL");
+    CHECK(score_hands(xml_score(xml_listed("P1", "Women", 0) + xml_listed("P2", "Men", 0),
+                                xml_part("P1", "D", "E") + xml_part("P2", "F", "G"))) == "RLRL");
+    CHECK(score_hands(xml_score(xml_listed("P1", "Piano", 1) + xml_listed("P2", "Pedal", 20),
+                                xml_part("P1", "D", "E") + xml_part("P2", "C"))) == "RLR");
+
+    // A singer marked by name beside two staves known only by their names.
+    CHECK(
+        part_hands(
+            load_midi(lines({{":singer", -1, 64}, {"trebleclef:", -1, 72}, {"bassclef:", -1, 48}}))
+                .song) == "-RL");
+
+    // A score written Secondo first: the names say who is who, and the sheet draws only the
+    // player's part.
+    const std::string xml = xml_score(xml_listed("P1", "Secondo", 1) + xml_listed("P2", "Primo", 1),
+                                      xml_part("P1", "D", "E") + xml_part("P2", "F", "G"));
+    const ScoreLoadResult duet = load_musicxml(bytes_of(xml));
+    REQUIRE(duet.ok);
+    CHECK(part_hands(duet.song) == "--RL");
+    CHECK(part_hands(duet.song, DuetPart::Secondo) == "RL--");
+    const SheetSource sheet = sheet_source_for_score(bytes_of(xml), {}, DuetPart::Secondo);
+    REQUIRE(sheet.status == SheetSourceStatus::Ok);
+    CHECK(sheet.musicxml.find("<step>D</step>") != std::string::npos);
+    CHECK(sheet.musicxml.find("<step>F</step>") == std::string::npos);
+}
+
 TEST_CASE("backing parts: Wait Mode waits for the melody only, and a run of only backing notes is "
           "not graded") {
     // Four notes: a melody (right hand) with a backing note under each, or backing notes only.
@@ -625,6 +780,23 @@ TEST_CASE("hand split choice: a chosen point sets the hands; a new song forgets 
     const std::vector<Hand> hands = hands_of(c);
     REQUIRE(hands.size() == 13);
     CHECK(std::all_of(hands.begin(), hands.end(), [](Hand h) { return h == Hand::Left; }));
+
+    // A duet opens on Primo; choosing Secondo swaps who is graded and who plays along.
+    c.load(open(read_part_file("mutopia-duet-marche-militaire.mid")), now);
+    REQUIRE(c.duet_available());
+    CHECK_FALSE(c.hand_split_available());
+    const auto backing_channel = [&](int channel) {
+        return std::all_of(c.song().song.notes.begin(), c.song().song.notes.end(),
+                           [&](const Note& n) { return n.channel != channel || n.accompaniment; });
+    };
+    CHECK(backing_channel(1));
+    CHECK_FALSE(backing_channel(3));
+    c.set_duet_part(DuetPart::Secondo, now);
+    c.wait_hand_split(now);
+    CHECK_FALSE(backing_channel(1));
+    CHECK(backing_channel(3));
+    CHECK(c.accompaniment_parts().front().name == "PriUp");
+    CHECK(c.practice().duet == DuetPart::Secondo);
     std::vector<SongSoundEvent> out;
     c.shutdown(now, out);
 }

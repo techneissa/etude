@@ -161,6 +161,22 @@ constexpr std::string_view kUpsertPractice11 =
     "section_id = excluded.section_id, plan_item = excluded.plan_item, "
     "parts_set = excluded.parts_set, no_shift_offer = excluded.no_shift_offer, "
     "split_point = excluded.split_point";
+// With the player of a duet (migration 15).
+constexpr std::string_view kUpsertPractice15 =
+    "INSERT INTO song_practice (profile_id, content_hash, speed_percent, count_in_bars, hands, "
+    "transpose_semitones, updated_utc_s, loop_start_ms, loop_end_ms, loop_enabled, section_id, "
+    "plan_item, parts_set, no_shift_offer, split_point, duet_part) "
+    "VALUES (?1, ?2, ?3, ?4, ?5, ?6, CASE WHEN ?16 > 0 THEN ?16 ELSE "
+    "CAST(strftime('%s', 'now') AS INTEGER) END, ?7, ?8, ?9, ?10, ?11, "
+    "?12, ?13, ?14, ?15) "
+    "ON CONFLICT (profile_id, content_hash) DO UPDATE SET "
+    "speed_percent = excluded.speed_percent, count_in_bars = excluded.count_in_bars, "
+    "hands = excluded.hands, transpose_semitones = excluded.transpose_semitones, "
+    "updated_utc_s = excluded.updated_utc_s, loop_start_ms = excluded.loop_start_ms, "
+    "loop_end_ms = excluded.loop_end_ms, loop_enabled = excluded.loop_enabled, "
+    "section_id = excluded.section_id, plan_item = excluded.plan_item, "
+    "parts_set = excluded.parts_set, no_shift_offer = excluded.no_shift_offer, "
+    "split_point = excluded.split_point, duet_part = excluded.duet_part";
 constexpr std::string_view kDeleteParts =
     "DELETE FROM song_practice_parts WHERE profile_id = ?1 AND content_hash = ?2";
 constexpr std::string_view kInsertPart =
@@ -731,8 +747,7 @@ bool HistoryStore::prepare_statements() {
     sqlite3* db = db_.get();
     return begin_.prepare(db, "BEGIN IMMEDIATE") == SQLITE_OK &&
            commit_.prepare(db, "COMMIT") == SQLITE_OK &&
-           rollback_.prepare(db, "ROLLBACK") == SQLITE_OK &&
-           prepare_profile_statements() &&
+           rollback_.prepare(db, "ROLLBACK") == SQLITE_OK && prepare_profile_statements() &&
            upsert_song_.prepare(db, kUpsertSong) == SQLITE_OK &&
            insert_run_.prepare(db, insert_run_sql()) == SQLITE_OK &&
            insert_measure_.prepare(db, kInsertMeasure) == SQLITE_OK &&
@@ -748,7 +763,8 @@ bool HistoryStore::prepare_statements() {
            (!has_versions() || (insert_override_.prepare(db, kInsertOverride) == SQLITE_OK &&
                                 delete_override_.prepare(db, kDeleteOverride) == SQLITE_OK)) &&
            (!has_practice() ||
-            upsert_practice_.prepare(db, has_practice_split()    ? kUpsertPractice11
+            upsert_practice_.prepare(db, has_practice_duet()     ? kUpsertPractice15
+                                         : has_practice_split()  ? kUpsertPractice11
                                          : has_practice_offer()  ? kUpsertPractice10
                                          : has_practice_extras() ? kUpsertPractice8
                                                                  : kUpsertPractice) == SQLITE_OK) &&

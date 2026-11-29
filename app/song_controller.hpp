@@ -223,7 +223,9 @@ class SongController {
 
     // The song's hands come from the split: some of its notes have no hand in the file, so the
     // player can choose where the notes divide (a song whose file names the hands cannot).
-    bool hand_split_available() const { return loaded_ && song_.file_hands != nullptr; }
+    bool hand_split_available() const {
+        return loaded_ && song_.file_hands != nullptr && song_.split_decides;
+    }
     // The player's choice for this song: kAutoSplit (the smart split), or the pitch, in the song's
     // own pitches, from which notes are the right hand. Kept per song (SongPractice).
     int hand_split() const { return split_point_; }
@@ -242,6 +244,16 @@ class SongController {
     std::shared_ptr<LentSong> lent_song() const { return lent_; }
     // Blocks until the worker is done and takes its answer over (tests, and quitting).
     void wait_hand_split(std::int64_t now_ns);
+
+    // ---- Piano duets
+
+    // The song has two players to choose between (part_roles.hpp).
+    bool duet_available() const { return loaded_ && song_.file_hands != nullptr && song_.duet; }
+    // The player practised; the other player's parts are accompaniment. Kept per song.
+    DuetPart duet_part() const { return duet_part_; }
+    // Like set_hand_split(): the hands are made again on a thread of its own and taken over by a
+    // later update(), the accompaniment parts with them. Kept for a song with one player.
+    void set_duet_part(DuetPart part, std::int64_t now_ns);
 
     void set_song_sound(SongSound sound, std::int64_t now_ns);
     // Mute, then other hand (only while both hands have notes), then both hands.
@@ -530,6 +542,10 @@ class SongController {
     // Takes over a finished split (HandSplitJob): the song's hands, and every table built from
     // them.
     void poll_hand_split(std::int64_t now_ns);
+    // Asks the split job for the hands of the choices now.
+    void request_hand_split();
+    // The accompaniment parts of the song as it is now, keeping the player's mutes.
+    void read_accompaniment_parts();
     void restart_here(std::int64_t now_ns); // seek in place: evaluators start fresh
     // Wait Mode: hold, release or arm the clock as the evaluator says.
     void follow_wait(std::int64_t now_ns);
@@ -558,6 +574,7 @@ class SongController {
 
     std::vector<AccompanimentPart> acc_parts_;
     std::vector<std::uint32_t> acc_muted_;
+    std::vector<std::uint32_t> acc_asked_; // the mutes last asked for, also of the other duet part
     bool loaded_ = false;
     // Declaration order matters: split_job_ (below) must be destroyed before song_, so its worker
     // is joined before the song it may be copying goes (the members go in reverse order).
@@ -621,6 +638,8 @@ class SongController {
     // Auto.
     int split_point_ = kAutoSplit;
     int applied_split_ = kAutoSplit;
+    DuetPart duet_part_ = DuetPart::Primo;
+    DuetPart applied_duet_ = DuetPart::Primo;
     std::uint64_t split_serial_ = 0;
     std::unique_ptr<HandSplitJob> split_job_; // after song_: see there
     // The open song, lent to split_job_'s worker to copy (lent_song.hpp). Every write of `song_`

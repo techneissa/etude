@@ -52,6 +52,10 @@ constexpr std::string_view kSelectPractice11 =
     "SELECT content_hash, speed_percent, count_in_bars, hands, transpose_semitones, "
     "loop_start_ms, loop_end_ms, loop_enabled, section_id, plan_item, parts_set, no_shift_offer, "
     "split_point, profile_id FROM song_practice ORDER BY profile_id";
+constexpr std::string_view kSelectPractice15 =
+    "SELECT content_hash, speed_percent, count_in_bars, hands, transpose_semitones, "
+    "loop_start_ms, loop_end_ms, loop_enabled, section_id, plan_item, parts_set, no_shift_offer, "
+    "split_point, duet_part, profile_id FROM song_practice ORDER BY profile_id";
 constexpr std::string_view kSelectParts =
     "SELECT content_hash, part_key, profile_id FROM song_practice_parts ORDER BY profile_id";
 
@@ -87,6 +91,11 @@ bool HistoryStore::has_practice_split() const {
     return !migrations_.empty() && migrations_.back().version >= kSplitVersion;
 }
 
+bool HistoryStore::has_practice_duet() const {
+    constexpr std::int64_t kDuetVersion = 15;
+    return !migrations_.empty() && migrations_.back().version >= kDuetVersion;
+}
+
 HistoryStore::Attempt HistoryStore::load_practice(std::string& why) {
     if (!has_practice()) {
         return Attempt::Ready;
@@ -95,7 +104,9 @@ HistoryStore::Attempt HistoryStore::load_practice(std::string& why) {
     const bool split = has_practice_split();
     sql::Statement select;
     const bool offer = has_practice_offer();
-    int rc = select.prepare(db_.get(), split    ? kSelectPractice11
+    const bool duet = has_practice_duet();
+    int rc = select.prepare(db_.get(), duet     ? kSelectPractice15
+                                       : split  ? kSelectPractice11
                                        : offer  ? kSelectPractice10
                                        : extras ? kSelectPractice8
                                                 : kSelectPractice);
@@ -103,7 +114,7 @@ HistoryStore::Attempt HistoryStore::load_practice(std::string& why) {
         return fail(rc, why);
     }
     // Every profile's rows, `profile_id` the last column of the query.
-    const int profile_col = split ? 13 : offer ? 12 : extras ? 11 : 5;
+    const int profile_col = duet ? 14 : split ? 13 : offer ? 12 : extras ? 11 : 5;
     std::map<std::pair<std::int64_t, std::uint64_t>, std::size_t> at;
     while ((rc = select.step()) == SQLITE_ROW) {
         const std::uint64_t hash = hash_from_column(select.column_int(0));
@@ -128,6 +139,9 @@ HistoryStore::Attempt HistoryStore::load_practice(std::string& why) {
         }
         if (split) {
             p.split_point = static_cast<int>(select.column_int(12));
+        }
+        if (duet) {
+            p.duet = select.column_int(13) != 0 ? DuetPart::Secondo : DuetPart::Primo;
         }
         const std::int64_t profile = select.column_int(profile_col);
         at[{profile, hash}] = thread_practice_.size();
@@ -195,9 +209,13 @@ int HistoryStore::write_practice(const Job& job) {
     if (has_practice_split()) {
         upsert_practice_.bind(14, std::int64_t{p.split_point});
     }
+    if (has_practice_duet()) {
+        upsert_practice_.bind(15, std::int64_t{p.duet == DuetPart::Secondo ? 1 : 0});
+    }
     // The row is dated by when the change was made (0: now), so a held change replayed later keeps
     // its own time and the next record of the song, made after it, is not taken for older.
-    const int stamp = has_practice_split()   ? 15
+    const int stamp = has_practice_duet()    ? 16
+                      : has_practice_split() ? 15
                       : has_practice_offer() ? 14
                       : extras               ? 13
                                              : 7;

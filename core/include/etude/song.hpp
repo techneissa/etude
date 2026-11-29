@@ -104,6 +104,10 @@ struct Part {
                                  // "keyboard.piano"), may be empty
     std::uint8_t program = 0;    // first General MIDI program change, 0 (piano) if none
     bool has_program = false;
+    // A score file's instrument this staff belongs to (its place among the file's instruments;
+    // -1 for a MIDI track) and how many staves that instrument has.
+    int instrument = -1;
+    int staves = 1;
     bool drum = false;
     bool accompaniment = false; // set with the notes' flag when the hands are prepared
     int note_count = 0;

@@ -50,7 +50,7 @@ SheetSource make_sheet_source(const LoadedSong& song) {
         out.reason = "the song's file changed since it was opened";
         return out;
     }
-    return sheet_source_for_score(bytes, abc);
+    return sheet_source_for_score(bytes, abc, song.duet_part);
 }
 
 std::string sheet_resource_dir() {

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "score_raw.hpp"
 #include "sheet_source_internal.hpp"
-#include "etude/instrument.hpp"
 #include "etude/sheet_source.hpp"
 #include "etude/staff_plan.hpp"
 
@@ -94,25 +93,12 @@ class Writer {
 
 void Writer::choose_staves() {
     const std::size_t tracks = raw_.tracks.size();
-    // Accompaniment parts beside a keyboard part are not practised: left out.
-    std::vector<Part> parts(raw_.parts.size());
-    for (std::size_t p = 0; p < raw_.parts.size(); ++p) {
-        parts[p].name = raw_.parts[p].name;
-        parts[p].instrument_name = raw_.parts[p].instrument_name;
-        parts[p].instrument_id = raw_.parts[p].instrument_id;
-        parts[p].has_program = raw_.parts[p].program >= 0;
-        parts[p].program = static_cast<std::uint8_t>(std::max(0, raw_.parts[p].program));
-    }
-    const bool keyboard = std::any_of(parts.begin(), parts.end(), [](const Part& p) {
-        return classify_instrument(p) == InstrumentKind::Keyboard;
-    });
     std::vector<StaffTrack> summary(tracks);
     for (std::size_t t = 0; t < tracks; ++t) {
-        const int part = raw_.tracks[t].part;
+        const auto part = static_cast<std::size_t>(raw_.tracks[t].part);
         summary[t].hand = raw_.tracks[t].hand;
-        summary[t].accompaniment =
-            part >= 0 && static_cast<std::size_t>(part) < parts.size() &&
-            is_accompaniment_part(parts[static_cast<std::size_t>(part)], keyboard);
+        // Parts that are not practised (part_roles.hpp) are left out.
+        summary[t].accompaniment = part < s_.accompaniment.size() && s_.accompaniment[part];
     }
     for (const RawNote& n : raw_.notes) {
         if (n.track >= 0 && static_cast<std::size_t>(n.track) < tracks) {

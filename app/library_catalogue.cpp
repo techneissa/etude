@@ -427,6 +427,7 @@ static bool take_entry(CatalogueSong& s, const LibraryItem& item, std::string_vi
         s.half_stars = e.half_stars;
         s.left = e.plays_left();
         s.right = e.plays_right();
+        s.duet = e.duet;
         s.left_keys = e.left_keys;
         s.right_keys = e.right_keys;
         s.bars = e.bar_count;
@@ -438,7 +439,7 @@ static bool take_entry(CatalogueSong& s, const LibraryItem& item, std::string_vi
         s.duration_s = 0.0;
         s.difficulty = 0;
         s.half_stars = 0;
-        s.left = s.right = false;
+        s.left = s.right = s.duet = false;
         s.left_keys = s.right_keys = s.bars = s.notes = 0;
     }
     return sorted_by() != before;

@@ -56,6 +56,7 @@ struct CatalogueSong {
     int half_stars = 0;        // the song's rating in half stars, 2 to 10 (rate_song); 0 until read
     bool left = false; // has notes for the left hand (after the hand split; SongEntry::plays_left)
     bool right = false;
+    bool duet = false; // two players to choose between
     int left_keys = 0; // the keys each hand covers (the Melodies row's step sort), 0 until read
     int right_keys = 0;
     int bars = 0;

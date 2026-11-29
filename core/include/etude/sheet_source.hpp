@@ -6,6 +6,7 @@
 #include <string>
 
 #include "etude/abc.hpp"
+#include "etude/part_roles.hpp"
 #include "etude/song.hpp"
 
 namespace etude {
@@ -35,8 +36,10 @@ struct SheetSource {
 };
 
 // For a score file's bytes (MusicXML, .mxl, .mscz, .mscx or ABC, told by content). `abc` must be
-// the options the song was loaded with (the tune, chords as a left hand).
-SheetSource sheet_source_for_score(std::span<const std::uint8_t> bytes, const AbcOptions& abc = {});
+// the options the song was loaded with (the tune, chords as a left hand), and `duet` the player of
+// a piano duet it is practised as: accompaniment parts (part_roles.hpp) are left out.
+SheetSource sheet_source_for_score(std::span<const std::uint8_t> bytes, const AbcOptions& abc = {},
+                                   DuetPart duet = DuetPart::Primo);
 
 // For a MIDI song (hands as the app assigned them: Left on the bass staff, the rest on the treble).
 SheetSource sheet_source_for_midi(const Song& song);

@@ -119,16 +119,24 @@ SongOrigin song_origin_of(const CatalogueEntry& e, std::int64_t downloaded_utc_s
 
 // ---- Mutopia: its piano listing, a page of make-table.cgi at a time.
 
+// The solo piano pieces, and from the listing of every piece with a piano, the songs whose files
+// are known to keep the singer apart from the piano (their instrument starts the detail line).
+// Chamber music is left out of both, and so are piano duets, whose MIDI files mix the two players
+// into the same tracks.
+enum class MutopiaListing : std::uint8_t { Solo, Songs };
+
 // A piece's licence as the listing words it, into the entry's licence, link and credit. Only
 // "Public Domain" and Creative Commons Attribution or Attribution-ShareAlike with a version are
 // taken; false for anything else (NonCommercial, no version, none), and the piece is left out.
 bool mutopia_licence(std::string_view text, CatalogueEntry& e);
-// Reads one page of the listing. Pieces without a single MIDI file (only a zip of several), or
-// under a licence `mutopia_licence` does not take, are left out. `more`: the page links a next
-// page.
-void parse_mutopia_page(std::string_view html, std::vector<CatalogueEntry>& out, bool& more);
+// Reads one page of a listing into `out`. Pieces without a single MIDI file (only a zip of
+// several), or under a licence `mutopia_licence` does not take, are left out; from the songs
+// listing so are a piece already in `out` and a piece not among the songs known to read right.
+// `more`: the page links a next page.
+void parse_mutopia_page(std::string_view html, std::vector<CatalogueEntry>& out, bool& more,
+                        MutopiaListing listing = MutopiaListing::Solo);
 // The listing's page that starts at piece `start` (0, 10, 20...).
-std::string mutopia_page_url(std::size_t start);
+std::string mutopia_page_url(std::size_t start, MutopiaListing listing = MutopiaListing::Solo);
 inline constexpr std::size_t kMutopiaPageSize = 10;
 
 // ---- piano-midi.de: a page per composer, then that composer's pieces.

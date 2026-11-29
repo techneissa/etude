@@ -576,6 +576,8 @@ ScoreLoadResult assemble_score(RawScore& raw) {
         part.instrument_name = p.instrument_name;
         part.instrument_id = p.instrument_id;
         part.hand = t.hand;
+        part.instrument = t.part;
+        part.staves = t.staves;
         if (p.program >= 0) {
             part.program = static_cast<std::uint8_t>(p.program);
             part.has_program = true;

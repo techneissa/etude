@@ -58,6 +58,7 @@ void SongController::practice_into(SongPractice& p) const {
     p.hands = hands_;
     p.transpose_semitones = semitones_;
     p.split_point = split_point_;
+    p.duet = duet_part_;
     p.no_shift_offer = loaded_ && never_offer_;
     p.parts_set = loaded_ && !acc_parts_.empty();
     if (p.parts_set) {
@@ -119,6 +120,7 @@ void SongController::apply_practice(const SongPractice& practice, std::int64_t n
         set_transpose(p.transpose_semitones, now_ns);
     }
     set_hand_split(p.split_point, now_ns);
+    set_duet_part(p.duet, now_ns);
     // A transposition the song was saved with is a choice already made, like one set by hand: it
     // settles the octave-shift offer, also when it arrives after the first frames. None is the
     // default, not a choice.
@@ -162,8 +164,15 @@ void SongController::apply_part_mutes(std::int64_t now_ns) {
     enqueue_reactive(scratch_, now_ns, false);
 }
 
+void SongController::read_accompaniment_parts() {
+    const bool all_off = !acc_parts_.empty() && acc_muted_.size() == acc_parts_.size();
+    acc_parts_ = etude::accompaniment_parts(song_.song);
+    acc_muted_ = all_off ? all_keys(acc_parts_) : muted_keys_in(acc_parts_, acc_asked_);
+}
+
 void SongController::set_accompaniment_muted(const std::vector<std::uint32_t>& keys,
                                              std::int64_t now_ns) {
+    acc_asked_ = keys;
     std::vector<std::uint32_t> wanted = muted_keys_in(acc_parts_, keys);
     if (wanted == acc_muted_) {
         return;

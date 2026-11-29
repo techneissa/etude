@@ -53,6 +53,14 @@ class LibraryBinding final : public ui::LibraryPort {
         int last = 1;
     };
     std::optional<BarsOpen> take_bars_open() { return std::exchange(bars_open_, std::nullopt); }
+    // A duet player the player just chose, once: the song's content hash and the part.
+    struct DuetChange {
+        std::uint64_t hash = 0;
+        DuetPart part = DuetPart::Primo;
+    };
+    std::optional<DuetChange> take_duet_change() {
+        return std::exchange(duet_change_, std::nullopt);
+    }
     // The song that is open now (a catalogue index), for the screen to mark and scroll to.
     void set_current(std::optional<std::size_t> index) { current_ = index; }
     void set_today(std::int32_t day) { today_ = day; }
@@ -81,6 +89,7 @@ class LibraryBinding final : public ui::LibraryPort {
     bool open_song_hash(std::uint64_t hash) override;
     bool practise_bars(std::uint64_t hash, int first, int last) override;
     const SongPractice& practice(std::size_t i) const override;
+    void set_duet_part(std::size_t i, DuetPart part) override;
     void choose_version(std::size_t i) override;
     void split_version(std::size_t i) override;
     ui::LibraryPort::JoinOutcome join_versions(std::size_t i, std::size_t with) override;
@@ -180,6 +189,7 @@ class LibraryBinding final : public ui::LibraryPort {
     std::optional<std::size_t> current_;
     std::optional<std::size_t> open_;
     std::optional<SectionOpen> section_open_;
+    std::optional<DuetChange> duet_change_;
     std::optional<BarsOpen> bars_open_;
     std::uint64_t progress_serial_ = 0; // the request whose answer is wanted
     bool progress_failed_ = false;      // it was refused, or answered with nothing

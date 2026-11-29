@@ -3,7 +3,6 @@
 
 #include "score_raw.hpp"
 #include "sheet_source_internal.hpp"
-#include "etude/instrument.hpp"
 #include "etude/musicxml.hpp"
 #include "etude/staff_plan.hpp"
 
@@ -45,39 +44,41 @@ bool has_pitched_note(const pugi::xml_node& part) {
     return false;
 }
 
-SheetSource musicxml_practised_parts(pugi::xml_document& doc) {
+// The score's instruments (by their place in the file) that are not practised.
+std::vector<bool> accompaniment_instruments(const Song& song, DuetPart duet) {
+    const PartRoles roles = part_roles(song, duet);
+    std::vector<bool> out;
+    for (std::size_t i = 0; i < song.parts.size(); ++i) {
+        const int instrument = song.parts[i].instrument;
+        if (instrument < 0 || !roles.accompaniment[i]) {
+            continue;
+        }
+        out.resize(std::max(out.size(), static_cast<std::size_t>(instrument) + 1), false);
+        out[static_cast<std::size_t>(instrument)] = true;
+    }
+    return out;
+}
+
+SheetSource musicxml_practised_parts(pugi::xml_document& doc, DuetPart duet) {
     SheetSource out;
     pugi::xml_node root = doc.document_element();
     pugi::xml_node list = root.child("part-list");
-    // Each score part as the song's loader sees it, to tell accompaniment from the keyboard.
-    std::map<std::string, Part> part_of;
-    bool keyboard = false;
+    // The same rule as the song's notes follow, over the song this file loads as.
+    const std::vector<bool> accompaniment =
+        accompaniment_instruments(score_detail::score_from_musicxml(doc).song, duet);
+    std::map<std::string, std::size_t> place_of;
     for (const pugi::xml_node& sp : list.children("score-part")) {
-        Part p;
-        p.name = score_detail::clean_name(sp.child_value("part-name"));
-        if (p.name.empty()) {
-            p.name = score_detail::clean_name(sp.child_value("part-abbreviation"));
-        }
-        p.instrument_name =
-            score_detail::clean_name(sp.child("score-instrument").child_value("instrument-name"));
-        p.instrument_id =
-            score_detail::clean_name(sp.child("score-instrument").child_value("instrument-sound"));
-        long long program = 0;
-        if (score_detail::parse_int(sp.child("midi-instrument").child_value("midi-program"), program) &&
-            program >= 1 && program <= 128) {
-            p.program = static_cast<std::uint8_t>(program - 1);
-            p.has_program = true;
-        }
-        keyboard = keyboard || classify_instrument(p) == InstrumentKind::Keyboard;
-        part_of.emplace(sp.attribute("id").as_string(), std::move(p));
+        const std::size_t place = place_of.size();
+        place_of.emplace(sp.attribute("id").as_string(), place);
     }
     std::vector<std::string> dropped;
     int kept = 0;
     for (const pugi::xml_node& part : root.children("part")) {
         const std::string id = part.attribute("id").as_string();
-        const auto it = part_of.find(id);
-        const bool accompaniment = it != part_of.end() && is_accompaniment_part(it->second, keyboard);
-        if (accompaniment || !has_pitched_note(part)) {
+        const auto it = place_of.find(id);
+        const bool left_out =
+            it != place_of.end() && it->second < accompaniment.size() && accompaniment[it->second];
+        if (left_out || !has_pitched_note(part)) {
             dropped.push_back(id);
         } else {
             ++kept;
@@ -135,16 +136,18 @@ SheetSource from_written(const WrittenScore& written, bool loaded) {
     return out;
 }
 
-SheetSource source_of_score(std::span<const std::uint8_t> bytes, const AbcOptions& abc) {
+SheetSource source_of_score(std::span<const std::uint8_t> bytes, const AbcOptions& abc,
+                            DuetPart duet) {
     const SongFileFormat format = sniff_song_format(bytes.data(), bytes.size());
     WrittenScore written;
     if (format == SongFileFormat::Abc) {
-        bool ok = false;
+        ScoreLoadResult loaded;
         {
             const score_detail::WrittenScoreCapture capture(&written);
-            ok = load_abc(bytes.data(), bytes.size(), abc).ok;
+            loaded = load_abc(bytes.data(), bytes.size(), abc);
         }
-        return from_written(written, ok);
+        written.accompaniment = accompaniment_instruments(loaded.song, duet);
+        return from_written(written, loaded.ok);
     }
     if (format != SongFileFormat::Xml && format != SongFileFormat::Zip) {
         SheetSource out;
@@ -166,23 +169,25 @@ SheetSource source_of_score(std::span<const std::uint8_t> bytes, const AbcOption
     }
     const char* root = doc.document_element().name();
     if (std::strcmp(root, "score-partwise") == 0) {
-        return musicxml_practised_parts(doc);
+        return musicxml_practised_parts(doc, duet);
     }
-    bool ok = false;
+    ScoreLoadResult loaded;
     {
         const score_detail::WrittenScoreCapture capture(&written);
-        ok = std::strcmp(root, "museScore") == 0 ? score_detail::score_from_mscx(doc).ok
-                                                 : score_detail::score_from_musicxml(doc).ok;
+        loaded = std::strcmp(root, "museScore") == 0 ? score_detail::score_from_mscx(doc)
+                                                     : score_detail::score_from_musicxml(doc);
     }
-    return from_written(written, ok);
+    written.accompaniment = accompaniment_instruments(loaded.song, duet);
+    return from_written(written, loaded.ok);
 }
 
 } // namespace
 
-SheetSource sheet_source_for_score(std::span<const std::uint8_t> bytes, const AbcOptions& abc) {
+SheetSource sheet_source_for_score(std::span<const std::uint8_t> bytes, const AbcOptions& abc,
+                                   DuetPart duet) {
     const char* reason = "out of memory";
     try {
-        return source_of_score(bytes, abc);
+        return source_of_score(bytes, abc, duet);
     } catch (const std::bad_alloc&) {
     } catch (...) {
         reason = "unreadable file";

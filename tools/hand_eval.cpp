@@ -22,9 +22,9 @@
 // single-line rule answers without the pitch rules).
 #include "etude/abc.hpp"
 #include "etude/hand_split.hpp"
-#include "etude/instrument.hpp"
 #include "etude/midi_file.hpp"
 #include "etude/musicxml.hpp"
+#include "etude/part_roles.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -62,13 +62,14 @@ std::vector<std::uint8_t> read_bytes(const fs::path& p) {
 // gives the split no hint: the case the pitch rules exist for.
 Song strip_hands(Song s, bool merge) {
     constexpr std::uint16_t kMergedTrack = 60000;
-    const bool keyboard = has_keyboard_part(s);
+    const PartRoles roles = part_roles(s);
     std::vector<Part> parts;
     Part merged;
     bool have_merged = false;
-    for (Part& p : s.parts) {
+    for (std::size_t i = 0; i < s.parts.size(); ++i) {
+        Part& p = s.parts[i];
         p.hand = Hand::Unknown;
-        if (!merge || p.drum || p.accompaniment || is_accompaniment_part(p, keyboard)) {
+        if (!merge || p.drum || roles.accompaniment[i]) {
             parts.push_back(p);
         } else if (!have_merged) {
             have_merged = true;
@@ -89,9 +90,9 @@ Song strip_hands(Song s, bool merge) {
             continue;
         }
         bool hand_part = true;
-        for (const Part& p : s.parts) {
-            if (p.track == n.track && p.channel == n.channel) {
-                hand_part = !(p.accompaniment || is_accompaniment_part(p, keyboard));
+        for (std::size_t i = 0; i < s.parts.size(); ++i) {
+            if (s.parts[i].track == n.track && s.parts[i].channel == n.channel) {
+                hand_part = !roles.accompaniment[i];
             }
         }
         if (hand_part) {

@@ -35,6 +35,7 @@ class HandSplitCache {
         bool single_lines_whole = true;
         bool staves_decide = true;
         bool by_pitch = false;
+        DuetPart duet = DuetPart::Primo;
         friend auto operator<=>(const Key&, const Key&) = default;
     };
     static Key key_of(std::uint64_t hash, bool abc_chords, const HandSplitOptions& options) {
@@ -44,7 +45,8 @@ class HandSplitCache {
                 options.split_point,
                 options.single_lines_whole,
                 options.staves_decide,
-                options.by_pitch};
+                options.by_pitch,
+                options.duet};
     }
 
     std::shared_ptr<const HandSplit> find(const Key& key) const {

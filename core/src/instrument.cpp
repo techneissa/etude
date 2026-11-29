@@ -31,9 +31,8 @@ constexpr std::string_view kOtherWords[] = {
     "accordion", "akkordeon", "harmonica",  "mundharmonika"};
 
 constexpr std::string_view kVoiceWords[] = {
-    "voice",   "voices",  "vocal",  "vocals",  "vox",     "singstimme", "gesang",
-    "singer",  "singers", "soprano", "alto",   "tenor",   "baritone",   "choir",
-    "choirs",  "chorus",  "chor",   "canto"};
+    "voice",   "voices", "vocal", "vocals",   "vox",   "singstimme", "gesang", "singer", "singers",
+    "soprano", "alto",   "tenor", "baritone", "choir", "choirs",     "chorus", "chor",   "canto"};
 
 // Lower-case words of `text`: runs of letters, so "Voice1" is "voice" and "Chords" is one word.
 std::vector<std::string> words_of(std::string_view text) {
@@ -62,6 +61,10 @@ bool keyboard_program(int program) {
     return std::any_of(std::begin(kKeyboardProgramRanges), std::end(kKeyboardProgramRanges),
                        [&](const int* r) { return program >= r[0] && program <= r[1]; });
 }
+
+// General MIDI 52 (choir aahs) and 53 (voice oohs), 0 based. 54, "synth voice", is a synth patch,
+// not a singer.
+bool is_voice_program(int program) { return program == 52 || program == 53; }
 
 } // namespace
 
@@ -104,21 +107,31 @@ bool is_voice_part(const Part& part) {
         }
         other = other || names_any(words, kOtherWords);
     }
-    return !other && part.has_program && part.program >= 52 && part.program <= 54;
+    return !other && part.has_program && is_voice_program(part.program);
 }
 
-bool has_keyboard_part(const Song& song) {
-    return std::any_of(song.parts.begin(), song.parts.end(), [](const Part& p) {
-        return !p.drum && classify_instrument(p) == InstrumentKind::Keyboard;
-    });
-}
-
-bool is_accompaniment_part(const Part& part, bool song_has_keyboard) {
-    return !part.drum && classify_instrument(part) == InstrumentKind::Other && song_has_keyboard;
-}
-
-bool is_accompaniment_part(const Song& song, const Part& part) {
-    return is_accompaniment_part(part, has_keyboard_part(song));
+bool is_surely_voice(const Part& part) {
+    if (part.has_program && part.program == 0) {
+        return false;
+    }
+    bool named = false;
+    for (const std::string_view text :
+         {std::string_view(part.instrument_id), std::string_view(part.instrument_name),
+          std::string_view(part.name)}) {
+        const std::vector<std::string> words = words_of(text);
+        if (words == std::vector<std::string>{"synth", "voice"}) {
+            continue; // the name of program 54, a synth patch
+        }
+        for (const std::string& word : words) {
+            const std::vector<std::string> one{word};
+            const bool sung = names_any(one, kVoiceWords);
+            if (!sung && names_any(one, kOtherWords)) {
+                return false; // "Alto Sax", "Tenor Horn"
+            }
+            named = named || sung;
+        }
+    }
+    return named || (part.has_program && is_voice_program(part.program));
 }
 
 } // namespace etude

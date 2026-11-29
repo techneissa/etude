@@ -27,7 +27,8 @@
 //         then that many varint part keys; zigzag loop start and end in milliseconds; 1 byte
 //         loop_enabled; zigzag section_id; zigzag plan_item; 1 byte no_shift_offer; zigzag
 //         split_point (kAutoSplit when the record ends before it); zigzag at_utc_s; zigzag profile
-//         id (#79; left off by an older writer: the default profile)
+//         id (#79; left off by an older writer: the default profile); 1 byte duet player (0 primo
+//         when the record ends before it)
 //     'S' song settings (a name, composer, genre, star): varint count, then per song 8 bytes content
 //         hash; three texts (varint n, n bytes: title, composer, genre); 1 byte favourite; zigzag
 //         added_utc_s; zigzag chosen_utc_s
@@ -50,9 +51,9 @@
 //   'P' is read as before, and a build that does not know a kind skips that record as damaged
 //   (its neighbours are kept), then deletes the file once the others are in, so it loses the
 //   library changes it could not read and corrupts nothing.
-//   The at_utc_s of 'P' is when the journal was written (0 or left off: not known). Bytes after the fields a build knows are ignored, and a field a build knows that an
-//   older writer left off takes its default, so a field can be added at the end without a new
-//   version.
+//   The at_utc_s of 'P' is when the journal was written (0 or left off: not known). Bytes after the
+//   fields a build knows are ignored, and a field a build knows that an older writer left off takes
+//   its default, so a field can be added at the end without a new version.
 //
 // Reading never fails: a record whose check or contents are wrong is skipped and counted; input
 // that ends inside a record (a torn last write) keeps everything before it; a header that is not

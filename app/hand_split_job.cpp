@@ -106,12 +106,17 @@ void HandSplitJob::run() {
         HandSplitResult result;
         result.serial = request.serial;
         result.split_point = request.split_point;
+        result.duet = request.duet;
         bool applied = false;
         Song base; // the song as its file gave it: a copy of it, which the split is applied to
         if (take_unsplit(request, base, [&] { return epoch_.load() != epoch; })) {
+            HandSplitOptions options = options_for_split_point(request.split_point);
+            options.duet = request.duet;
             const std::shared_ptr<const HandSplit> split =
-                hand_split_for(base, request.hash, request.abc_chords,
-                               options_for_split_point(request.split_point));
+                hand_split_for(base, request.hash, request.abc_chords, options);
+            result.split_decides = hand_split_decides(base, request.duet);
+            result.hands_from_staves =
+                result.split_decides && hands_from_staves(base, request.duet);
             result.song = std::move(base);
             applied = apply_hand_split(result.song, *split, true);
         }

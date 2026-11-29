@@ -254,6 +254,12 @@ const SongPractice& LibraryBinding::practice(std::size_t i) const {
     return it == all.end() ? defaults : it->second;
 }
 
+void LibraryBinding::set_duet_part(std::size_t i, DuetPart part) {
+    if (i < catalogue_.size() && catalogue_.song(i).hash != 0) {
+        duet_change_ = DuetChange{catalogue_.song(i).hash, part};
+    }
+}
+
 void LibraryBinding::choose_version(std::size_t i) {
     if (i >= catalogue_.size()) {
         return;

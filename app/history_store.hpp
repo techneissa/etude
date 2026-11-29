@@ -510,6 +510,7 @@ class HistoryStore {
     bool has_practice() const; // and the songs' practice choices' (migration 7)
     bool has_practice_extras() const; // with the loop and the muted parts (migration 8)
     bool has_practice_split() const;  // and the hand split (migration 10)
+    bool has_practice_duet() const;   // and the player of a duet (migration 15)
     bool has_practice_offer() const;  // and the octave-shift offer turned off (migration 10)
     Attempt load_practice(std::string& why);
     int write_practice(const Job& job);

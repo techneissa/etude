@@ -15,8 +15,9 @@ namespace etude {
 // The practice choices that belong to one song, kept by the song's content hash (so a renamed or
 // moved file keeps them) and never written into the file: the speed, the bars of count-in, the
 // hand(s) practised, the transposition, how the notes are split between the hands, which
-// accompaniment parts are muted, the loop with the section and practice list item it came from, and
-// whether the octave-shift offer is turned off. A song never opened has the defaults below.
+// accompaniment parts are muted, the player of a duet, the loop with the section and practice list
+// item it came from, and whether the octave-shift offer is turned off. A song never opened has the
+// defaults below.
 struct SongPractice {
     int speed_percent = 100; // kMinSpeedPercent .. kMaxSpeedPercent
     int count_in_bars = kDefaultCountInBars; // 0 .. kMaxCountInBars
@@ -27,6 +28,9 @@ struct SongPractice {
     // (hand_split.hpp, options_for_split_point). Kept for any song; it changes only a song whose
     // file does not name the hands.
     int split_point = kAutoSplit; // kAutoSplit, or 1 .. kMaxSplitPoint
+
+    // Which player of a piano duet is practised (part_roles.hpp); changes only a duet.
+    DuetPart duet = DuetPart::Primo;
 
     // The accompaniment parts the player muted, as sorted part keys (accompaniment.hpp).
     // `parts_set` false: the player never chose, so the global default decides (all sound, or all
@@ -71,9 +75,11 @@ struct PracticeChanges {
     bool parts = false; // parts_set and muted_parts
     bool loop = false;  // the loop, the section and the practice list item together
     bool shift_offer = false; // no_shift_offer
+    bool duet = false;
 
     bool any() const {
-        return speed || count_in || hands || transpose || split || parts || loop || shift_offer;
+        return speed || count_in || hands || transpose || split || parts || loop || shift_offer ||
+               duet;
     }
 };
 

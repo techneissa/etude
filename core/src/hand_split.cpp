@@ -3,7 +3,6 @@
 
 #include "part_index.hpp"
 
-#include "etude/instrument.hpp"
 #include "etude/staff_plan.hpp"
 
 #include <algorithm>
@@ -197,22 +196,36 @@ double median_pitch(const Song& song, const std::vector<std::size_t>& sorted_not
 
 // Per note of the song: true when it belongs to an accompaniment part (or already carries the
 // flag).
-std::vector<bool> accompaniment_mask(const Song& song) {
+std::vector<bool> accompaniment_mask(const Song& song, const PartRoles& roles) {
     std::vector<bool> mask(song.notes.size(), false);
-    std::map<std::pair<std::uint16_t, std::uint8_t>, bool> by_part;
-    const bool keyboard = has_keyboard_part(song);
-    for (const Part& p : song.parts) {
-        by_part[{p.track, p.channel}] = p.accompaniment || is_accompaniment_part(p, keyboard);
-    }
+    const PartIndex part_at(song.parts);
     for (std::size_t i = 0; i < song.notes.size(); ++i) {
         const Note& n = song.notes[i];
         if (n.drum) {
             continue;
         }
-        auto it = by_part.find({n.track, n.channel});
-        mask[i] = n.accompaniment || (it != by_part.end() && it->second);
+        const std::size_t at = part_at.find(n.track, n.channel);
+        mask[i] = n.accompaniment || (at != PartIndex::kNone && roles.accompaniment[at]);
     }
     return mask;
+}
+
+std::vector<bool> accompaniment_mask(const Song& song) {
+    return accompaniment_mask(song, part_roles(song));
+}
+
+// Gives every note of `candidates` whose part's staff name says the hand that hand, and drops
+// those notes from `candidates`.
+void assign_by_staff_names(const Song& song, const PartRoles& roles,
+                           std::vector<std::size_t>& candidates, std::vector<Hand>& hands) {
+    const PartIndex part_at(song.parts);
+    for (const std::size_t i : candidates) {
+        const std::size_t at = part_at.find(song.notes[i].track, song.notes[i].channel);
+        if (at != PartIndex::kNone) {
+            hands[i] = roles.staff_hand[at];
+        }
+    }
+    std::erase_if(candidates, [&](std::size_t i) { return hands[i] != Hand::Unknown; });
 }
 
 // True when `idx` (the notes of one part, sorted by start) is one melodic line:
@@ -634,11 +647,17 @@ bool needs_hand_split(const Song& song) {
     return false;
 }
 
-bool hand_split_decides(const Song& song) {
-    const std::vector<bool> accompaniment = accompaniment_mask(song);
+bool hand_split_decides(const Song& song, DuetPart duet) {
+    const PartRoles roles = part_roles(song, duet);
+    const std::vector<bool> accompaniment = accompaniment_mask(song, roles);
+    const PartIndex part_at(song.parts);
     for (std::size_t i = 0; i < song.notes.size(); ++i) {
         const Note& n = song.notes[i];
-        if (!n.drum && !accompaniment[i] && n.hand == Hand::Unknown) {
+        if (n.drum || accompaniment[i] || n.hand != Hand::Unknown) {
+            continue;
+        }
+        const std::size_t at = part_at.find(n.track, n.channel);
+        if (at == PartIndex::kNone || roles.staff_hand[at] == Hand::Unknown) {
             return true;
         }
     }
@@ -661,15 +680,20 @@ HandSplitOptions options_for_split_point(int split_point) {
     return options;
 }
 
-bool hands_from_staves(const Song& song) {
-    const std::vector<bool> accompaniment = accompaniment_mask(song);
+bool hands_from_staves(const Song& song, DuetPart duet) {
+    const PartRoles roles = part_roles(song, duet);
+    const std::vector<bool> accompaniment = accompaniment_mask(song, roles);
+    const PartIndex part_at(song.parts);
     std::vector<std::size_t> playable;
     bool unnamed = false;
     for (std::size_t i = 0; i < song.notes.size(); ++i) {
         const Note& n = song.notes[i];
         if (!n.drum && !accompaniment[i]) {
             playable.push_back(i);
-            unnamed = unnamed || n.hand == Hand::Unknown;
+            const std::size_t at = part_at.find(n.track, n.channel);
+            unnamed =
+                unnamed || (n.hand == Hand::Unknown &&
+                            (at == PartIndex::kNone || roles.staff_hand[at] == Hand::Unknown));
         }
     }
     std::vector<std::size_t> part_of;
@@ -732,7 +756,8 @@ std::vector<Hand> split_hands(const Song& song, const HandSplitOptions& options)
     std::vector<Hand> hands(song.notes.size(), Hand::Unknown);
     std::vector<std::size_t> candidates; // the notes without a hand
     std::vector<std::size_t> playable;   // those and the ones that have one
-    const std::vector<bool> accompaniment = accompaniment_mask(song);
+    const PartRoles roles = part_roles(song, options.duet);
+    const std::vector<bool> accompaniment = accompaniment_mask(song, roles);
     for (std::size_t i = 0; i < song.notes.size(); ++i) {
         const Note& n = song.notes[i];
         if (n.drum || accompaniment[i]) {
@@ -744,6 +769,7 @@ std::vector<Hand> split_hands(const Song& song, const HandSplitOptions& options)
             candidates.push_back(i);
         }
     }
+    assign_by_staff_names(song, roles, candidates, hands);
     if (options.by_pitch) {
         const int point = std::clamp(options.split_point, 1, 127);
         for (const std::size_t i : candidates) {
@@ -815,7 +841,8 @@ HandSplit compute_hand_split(const Song& song, const HandSplitOptions& options) 
     HandSplit out;
     out.fingerprint = song_fingerprint(song);
     out.note_hands = split_hands(song, options);
-    const std::vector<bool> accompaniment = accompaniment_mask(song);
+    const PartRoles roles = part_roles(song, options.duet);
+    const std::vector<bool> accompaniment = accompaniment_mask(song, roles);
     out.note_accompaniment = accompaniment;
     // One pass over the notes, not one per part: a song can have thousands of parts.
     struct Seen {
@@ -838,13 +865,11 @@ HandSplit compute_hand_split(const Song& song, const HandSplitOptions& options) 
             s.mixed = true;
         }
     }
-    const bool keyboard = has_keyboard_part(song);
     out.part_hands.assign(song.parts.size(), Hand::Unknown);
     out.part_accompaniment.assign(song.parts.size(), false);
     for (std::size_t i = 0; i < song.parts.size(); ++i) {
         const Part& part = song.parts[i];
-        out.part_accompaniment[i] =
-            !part.drum && (part.accompaniment || is_accompaniment_part(part, keyboard));
+        out.part_accompaniment[i] = roles.accompaniment[i];
         out.part_hands[i] = part.drum ? part.hand : seen[i].mixed ? Hand::Unknown : seen[i].common;
     }
     return out;

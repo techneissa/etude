@@ -337,7 +337,12 @@ ALTER TABLE song_sources ADD COLUMN style TEXT NOT NULL DEFAULT '';
 ALTER TABLE song_sources ADD COLUMN composer_born INTEGER NOT NULL DEFAULT 0;
 )sql";
 
-constexpr std::array<Migration, 14> kMigrations{{
+// Version 15: which player of a piano duet is practised, per song. 0: primo; 1: secondo.
+constexpr std::string_view kVersion15 = R"sql(
+ALTER TABLE song_practice ADD COLUMN duet_part INTEGER NOT NULL DEFAULT 0;
+)sql";
+
+constexpr std::array<Migration, 15> kMigrations{{
     {1, kVersion1},
     {2, kVersion2},
     {3, kVersion3},
@@ -352,6 +357,7 @@ constexpr std::array<Migration, 14> kMigrations{{
     {12, kVersion12},
     {13, kVersion13},
     {14, kVersion14},
+    {15, kVersion15},
 }};
 
 } // namespace

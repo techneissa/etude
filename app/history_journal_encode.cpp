@@ -61,6 +61,7 @@ std::string practice_payload(const JournalPractice& entry) {
     put_zigzag(out, p.split_point);
     put_zigzag(out, entry.at_utc_s);
     put_zigzag(out, entry.profile_id);
+    out.push_back(static_cast<char>(p.duet));
     return out;
 }
 

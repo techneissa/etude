@@ -12,6 +12,7 @@
 #include "kit_colour.hpp"
 #include "kit_core.hpp"
 #include "kit_fit.hpp"
+#include "kit_segmented.hpp"
 #include "kit_state.hpp"
 #include "kit_text.hpp"
 #include "kit_tip.hpp"
@@ -218,6 +219,34 @@ void draw_details_head(Kit& k, ImDrawList* dl, const CatalogueSong& s, const Fit
     }
 }
 
+// A duet's two players as one labelled track of two cells in `row`, at most `track` wide; a tap
+// picks the one practised.
+void draw_duet_choice(Kit& k, ImDrawList* dl, LibraryPort& port, std::size_t song, DuetPart now,
+                      const Box& row, float track) {
+    constexpr const char* kName = "Part You Play";
+    const float size = k.s(tok::kLabel);
+    const float name_w = std::ceil(k.regular->CalcTextSizeA(size, FLT_MAX, 0.0f, kName).x);
+    label_at(k, dl, k.regular, size, {row.x0, row.y0, row.x0 + name_w, row.y1}, LabelAlign::Left,
+             col::kText2, kName);
+    const float x0 = row.x0 + name_w + k.s(tok::kS4);
+    const float half = std::min(track, row.x1 - x0) * 0.5f;
+    const std::array<Box, 2> cells{Box{x0, row.y0, x0 + half, row.y1},
+                                   Box{x0 + half, row.y0, x0 + 2.0f * half, row.y1}};
+    constexpr std::array<const char*, 2> kIds{"##details-primo", "##details-secondo"};
+    constexpr std::array<const char*, 2> kWords{"Primo", "Secondo"};
+    const int chosen = now == DuetPart::Secondo ? 1 : 0;
+    const int bold = tab_track(k, dl, "##details-duet", cells, chosen);
+    for (int i = 0; i < 2; ++i) {
+        const auto n = static_cast<std::size_t>(i);
+        const TabHit hit = tab_cell(k, dl, kIds[n], cells[n], i == chosen);
+        fade_label(k, dl, k.s(tok::kLabel), hit.pill, LabelAlign::Centre, kWords[n], i == bold,
+                   hit.weight, state_ink(hit.state, col::kText2), state_ink(hit.state, col::kText));
+        if (hit.tapped && i != chosen) {
+            port.set_duet_part(song, i == 1 ? DuetPart::Secondo : DuetPart::Primo);
+        }
+    }
+}
+
 } // namespace
 
 // The chips of the song's sections, planned again only when the song, its sections, the width or
@@ -314,9 +343,11 @@ void LibraryScreen::draw_details(Kit& k, UiModel& model, LibraryPort& port, cons
     const float piece_h = piece_rows > 0 ? static_cast<float>(piece_rows) * hit +
                                                static_cast<float>(piece_rows - 1) * k.s(tok::kHitGap) + gap
                                          : 0.0f;
-    float fixed = pad * 2.0f + title_size * 1.25f * static_cast<float>(lines.count) +
-                  label * 1.4f + origin_h + gap + versions_h + piece_h + facts_h + practice_h +
-                  score_h + hit;
+    // A duet: which player is practised, a row of its own that a short card keeps.
+    const float duet_h = s.duet && s.hash != 0 ? hit + gap : 0.0f;
+    float fixed = pad * 2.0f + title_size * 1.25f * static_cast<float>(lines.count) + label * 1.4f +
+                  origin_h + gap + versions_h + piece_h + duet_h + facts_h + practice_h + score_h +
+                  hit;
     const float preview_want = previewing_ ? k.s(tok::kS4) + k.s(lib_tok::kPreviewH) : 0.0f;
     // A card too tall for the window (the small windows at a large scale, with the chips of
     // several versions) leaves out the facts and the score; if it is still too tall, the version
@@ -494,6 +525,12 @@ void LibraryScreen::draw_details(Kit& k, UiModel& model, LibraryPort& port, cons
             return;
         }
         cy += piece_h;
+    }
+    if (duet_h > 0.0f) {
+        const float row_y = std::round(cy);
+        draw_duet_choice(k, dl, port, over_song_, practice.duet,
+                         {tx, row_y, tx + left_w, row_y + hit}, k.s(lib_tok::kPopoverW));
+        cy += duet_h;
     }
     // The facts and the practice choices, then the best score and the runs.
     if (!squeeze) {

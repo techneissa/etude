@@ -514,6 +514,9 @@ void WindowState::draw_ui(FrameCtx& ctx) {
         pending_bars = library_view.take_bars_open();
         library_opening = true;
     }
+    if (const auto duet = library_view.take_duet_change()) {
+        practice_sync.set_duet_part(duet->hash, duet->part, now);
+    }
     // The library's preview with its sound on plays on the piano the player hears.
     for (const auto& [key, velocity] : library_view.preview_sound()) {
         if (velocity > 0) {

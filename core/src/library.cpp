@@ -74,6 +74,7 @@ SongEntry build_entry_titled(const Song& loaded, std::uint64_t hash, std::string
         e.lowest_pitch = lowest;
         e.highest_pitch = highest;
     }
+    e.duet = is_duet(song);
     const MelodyShape shape = melody_shape(song);
     e.left_keys = shape.left.keys();
     e.right_keys = shape.right.keys();

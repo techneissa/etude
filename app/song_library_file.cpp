@@ -115,9 +115,11 @@ SongFileLoad load_song_impl(std::span<const std::uint8_t> bytes, std::string_vie
     // the split decides keeps the hands the file gave, to split again by the player's choice
     // (hand_split_for, on a copy of the song that gets them back).
     if (needs_hand_split(song)) {
-        if (hand_split_decides(song)) {
+        out.song.split_decides = hand_split_decides(song);
+        out.song.duet = is_duet(song);
+        if (out.song.split_decides || out.song.duet) {
             out.song.file_hands = std::make_shared<const HandSplit>(capture_hands(song));
-            out.song.hands_from_staves = etude::hands_from_staves(song);
+            out.song.hands_from_staves = out.song.split_decides && etude::hands_from_staves(song);
         }
         split_hands_cached(song, hash, format == SongFileFormat::Abc && options.abc_chords);
         out.song.hands_split = true;

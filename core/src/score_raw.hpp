@@ -38,6 +38,7 @@ struct RawTrack {
     int part = 0;
     std::string name;
     Hand hand = Hand::Unknown;
+    int staves = 1; // how many staves the instrument has
 };
 
 struct RawNote {
@@ -164,6 +165,8 @@ struct WrittenScore {
     RawScore raw;
     std::vector<std::int64_t> bar_length;
     bool pickup = false;
+    // The instruments (RawScore::parts) that are not practised; short or empty: none.
+    std::vector<bool> accompaniment;
 };
 
 // While one is alive on a thread, assemble_score() on that thread copies the score it is given

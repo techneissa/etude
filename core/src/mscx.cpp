@@ -563,6 +563,7 @@ ScoreLoadResult score_from_mscx(const pugi::xml_document& doc) {
             const RawPart& part = raw.parts[static_cast<std::size_t>(info.part)];
             t.name = part.name;
             const int staff_count = staves_in_part[static_cast<std::size_t>(info.part)];
+            t.staves = staff_count;
             if (staff_count >= 2) {
                 t.name += " (staff " + std::to_string(info.index_in_part + 1) + ")";
                 t.hand = info.index_in_part == 0 ? Hand::Right : Hand::Left;

@@ -65,6 +65,7 @@ void SongController::load(LoadedSong song, std::int64_t now_ns, PreparedSong&& p
     drop_tables();
     split_job_->cancel(); // a split made for the old song is of no use to this one
     split_point_ = applied_split_ = kAutoSplit;
+    duet_part_ = applied_duet_ = song.duet_part;
     suggested_split_ = 0;
     split_seconds_ = 0.0;
     ++split_serial_;
@@ -101,6 +102,7 @@ void SongController::load(LoadedSong song, std::int64_t now_ns, PreparedSong&& p
     transport_.set_speed_percent(now_ns, 100);
     acc_parts_ = etude::accompaniment_parts(song_.song);
     acc_muted_.clear();
+    acc_asked_.clear();
     if (playback_.accompaniment_muted()) {
         playback_.set_accompaniment_muted(false, now_ns, scratch_); // a new song starts sounding
     }

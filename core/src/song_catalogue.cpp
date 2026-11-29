@@ -22,7 +22,7 @@ constexpr std::array<std::string_view, 1> kGitHubRawHosts{"raw.githubusercontent
 constexpr std::array<CatalogueInfo, kCatalogueCount> kInfos{{
     {CatalogueId::Mutopia, "mutopia", "Mutopia", "Mutopia", "https://www.mutopiaproject.org",
      "Public domain or Creative Commons, per piece",
-     "Free sheet music typeset by volunteers of the Mutopia Project: solo piano pieces.", "",
+     "Sheet music typeset by Mutopia Project volunteers: piano pieces and songs.", "",
      kMutopiaHosts, "https://www.mutopiaproject.org/ftp/", true},
     {CatalogueId::PianoMidi, "piano-midi", "piano-midi.de", "piano-midi.de",
      "http://www.piano-midi.de", "CC BY-SA 3.0 Germany",
@@ -146,6 +146,67 @@ std::string mutopia_composer(std::string text) {
     }
     return text;
 }
+
+// The songs offered, by their place under /ftp/: each file was read and its singer is set aside
+// (part_roles.hpp). Most other songs name the sung line only "mel", or not at all, or have no
+// piano, so they would show the singer's keys; a song not listed here is not offered.
+// To add a song: load its MIDI file, check that no sung line lands on a hand, then add its place.
+constexpr std::array<std::string_view, 50> kMutopiaSongs{
+    "AbtF/Vocalise1/Vocalise1.mid",
+    "BishopHR/homeshome/homeshome.mid",
+    "Claribel/oldsong/oldsong.mid",
+    "FosterSC/slumber/slumber.mid",
+    "GiordanoG/caromioben/caromioben.mid",
+    "HandelGF/HWV40/SignorSignorLasciateFarAMe/SignorSignorLasciateFarAMe.mid",
+    "HorsleyCE/all-my-heart/all-my-heart.mid",
+    "HullahJ/fish/fish.mid",
+    "MooreT/lrose/lrose.mid",
+    "MorleyT/O_Mistress_Mine/O_Mistress_Mine.mid",
+    "MozartWA/KV517/k517/k517.mid",
+    "MozartWA/KV518/k518/k518.mid",
+    "MozartWA/KV519/k519/k519.mid",
+    "MozartWA/KV520/k520/k520.mid",
+    "MozartWA/KV523/k523/k523.mid",
+    "MozartWA/KV527/NotteEGiorno/NotteEGiorno.mid",
+    "PurcellH/Z628/WhatPowerArtThou/WhatPowerArtThou.mid",
+    "SchubertF/D118/gretchen/gretchen.mid",
+    "SchubertF/D120/SchubertF-D120-TrostInThraenen/SchubertF-D120-TrostInThraenen.mid",
+    "SchubertF/D162/SchubertF-D162_NaeheDesGeliebten/SchubertF-D162_NaeheDesGeliebten.mid",
+    "SchubertF/D163/SchubertF-D163-D165_SaengersMorgenlied/"
+    "SchubertF-D163-D165_SaengersMorgenlied.mid",
+    "SchubertF/D210/SchubertF-D210-DieLiebe/SchubertF-D210-DieLiebe.mid",
+    "SchubertF/D257/SchubertF-D257-Heidenroeslein/SchubertF-D257-Heidenroeslein.mid",
+    "SchubertF/D296/SchubertF-D296-AnDenMond/SchubertF-D296-AnDenMond.mid",
+    "SchubertF/D328/Erlkoenig/Erlkoenig.mid",
+    "SchubertF/D328/Erlkoenig_alt/Erlkoenig_alt.mid",
+    "SchubertF/D493/SchubertF-D493_DerWanderer/SchubertF-D493_DerWanderer.mid",
+    "SchubertF/D531/SchubertF-D531_DerTodUndDasMaedchen/SchubertF-D531_DerTodUndDasMaedchen.mid",
+    "SchubertF/D547/AnDieMusik/AnDieMusik.mid",
+    "SchubertF/D550/forelle/forelle.mid",
+    "SchubertF/D706/SchubertF-D706-Psalm23/SchubertF-D706-Psalm23.mid",
+    "SchubertF/D717/SchubertF-D717-Suleika-2/SchubertF-D717-Suleika-2.mid",
+    "SchubertF/D720/SchubertF-D720-Suleika-1/SchubertF-D720-Suleika-1.mid",
+    "SchubertF/D743/SchubertF-D743-SeligeWelt/SchubertF-D743-SeligeWelt.mid",
+    "SchubertF/D744/SchubertF-D744-Schwanengesang/SchubertF-D744-Schwanengesang.mid",
+    "SchubertF/D751/SchubertF-D751-DieLiebeHatGelogen/SchubertF-D751-DieLiebeHatGelogen.mid",
+    "SchubertF/D764/SchubertF-D764-DerMusensohn/SchubertF-D764-DerMusensohn.mid",
+    "SchubertF/D774/SchubertF-D774_AufDemWasserZuSingen/SchubertF-D774_AufDemWasserZuSingen.mid",
+    "SchubertF/D776/SchubertF-D776_DuBistDieRuh/SchubertF-D776_DuBistDieRuh.mid",
+    "SchubertF/D777/SchubertF-D777-LachenUndWeinen/SchubertF-D777-LachenUndWeinen.mid",
+    "SchubertF/D828/SchubertF-D828_DieJungeNonne/SchubertF-D828_DieJungeNonne.mid",
+    "SchubertF/D839/SchubertF-D839_AveMaria/SchubertF-D839_AveMaria.mid",
+    "SchubertF/D881B/SchubertF-D881B-Fischerweise/SchubertF-D881B-Fischerweise.mid",
+    "SchubertF/D882/SchubertF-D882_ImFruehling/SchubertF-D882_ImFruehling.mid",
+    "SchubertF/D891/AnSylvia/AnSylvia.mid",
+    "SchubertF/D965/SchubertF-D965-DerHirtAufDemFelsen/SchubertF-D965-DerHirtAufDemFelsen.mid",
+    "StraussJJ/DieFledermaus/Ich-lade-gern-mir-Gaeste-ein/Ich-lade-gern-mir-Gaeste-ein.mid",
+    "Traditional/fleebird/fleebird.mid",
+    "Traditional/lindormen/lindormen.mid",
+    "VaccaiN/LessonI/LessonI.mid",
+};
+// An empty place would match every address and let every song through.
+static_assert(std::none_of(kMutopiaSongs.begin(), kMutopiaSongs.end(),
+                           [](std::string_view path) { return path.empty(); }));
 
 // "2.5", "3.0", "4.0": digits, a dot, digits.
 bool licence_version(std::string_view v) {
@@ -408,13 +469,15 @@ SongOrigin song_origin_of(const CatalogueEntry& e, std::int64_t downloaded_utc_s
 
 // ---- Mutopia
 
-std::string mutopia_page_url(std::size_t start) {
+std::string mutopia_page_url(std::size_t start, MutopiaListing listing) {
     return "https://www.mutopiaproject.org/cgibin/make-table.cgi?startat=" + std::to_string(start) +
-           "&searchingfor=&Composer=&Instrument=Piano&Style=&collection=&id=&solo=1&recent=&"
-           "timelength=&timeunit=&lilyversion=&preview=";
+           "&searchingfor=&Composer=&Instrument=Piano&Style=&collection=&id=&solo=" +
+           (listing == MutopiaListing::Solo ? "1" : "") +
+           "&recent=&timelength=&timeunit=&lilyversion=&preview=";
 }
 
-void parse_mutopia_page(std::string_view html, std::vector<CatalogueEntry>& out, bool& more) {
+void parse_mutopia_page(std::string_view html, std::vector<CatalogueEntry>& out, bool& more,
+                        MutopiaListing listing) {
     more = html.find(">Next 10<") != std::string_view::npos;
     constexpr std::string_view kTable = "<table class=\"table-bordered result-table\">";
     std::size_t at = 0;
@@ -447,9 +510,22 @@ void parse_mutopia_page(std::string_view html, std::vector<CatalogueEntry>& out,
         const std::string by = html_text(cells[1]); // "by F. Abt (1819-1885)"
         e.composer_born = written_born_year(by);
         e.composer = mutopia_composer(by);
-        const std::string opus = html_text(cells[2]);
         const std::string style = html_text(cells[6]);
-        e.detail = opus;
+        e.detail = html_text(cells[2]); // the opus
+        if (listing == MutopiaListing::Songs) {
+            std::string instruments = html_text(cells[4]);
+            if (std::none_of(kMutopiaSongs.begin(), kMutopiaSongs.end(),
+                             [&](std::string_view path) { return e.url.ends_with(path); }) ||
+                std::any_of(out.begin(), out.end(),
+                            [&](const CatalogueEntry& o) { return o.id == e.id; })) {
+                continue;
+            }
+            // "Voice and Piano, Op. 1, Song": the style stays last, where the categories read it.
+            if (instruments.starts_with("for ")) {
+                instruments.erase(0, 4);
+            }
+            e.detail = e.detail.empty() ? instruments : instruments + ", " + e.detail;
+        }
         if (!style.empty()) {
             e.detail += e.detail.empty() ? style : ", " + style;
         }

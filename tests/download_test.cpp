@@ -312,6 +312,20 @@ TEST_CASE("catalogue: a DCMLab corpus table lists its scores") {
     CHECK_FALSE(reason.empty());
 }
 
+TEST_CASE("catalogue: only the songs known to read right are taken from every piano piece") {
+    // A song whose singer the loader sets aside, then as the listing has them: one whose melody
+    // it cannot tell, a solo piece, a choir hymn, a duet, and songs with a horn.
+    const std::string html =
+        read_file(fs::path(ETUDE_TEST_CATALOGUE_DIR) / "mutopia-piano-slice.html");
+    std::vector<CatalogueEntry> entries;
+    bool more = false;
+    parse_mutopia_page(html, entries, more, MutopiaListing::Songs);
+    parse_mutopia_page(html, entries, more, MutopiaListing::Songs); // each piece once
+    REQUIRE(entries.size() == 1);
+    CHECK(entries[0].url.ends_with("/Vocalise1.mid"));
+    CHECK(entries[0].detail.starts_with("Voice"));
+}
+
 TEST_CASE("catalogue service: a download lands in the catalogue's folder and never replaces a file") {
     TempDir temp;
     const fs::path root = temp.path;

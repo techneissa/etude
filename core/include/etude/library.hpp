@@ -128,6 +128,7 @@ struct SongEntry {
     int unknown_notes = 0; // no hand: the song needs the hand split (hand_split.hpp)
     int lowest_pitch = -1; // -1 when there are no playable notes
     int highest_pitch = -1;
+    bool duet = false; // two players to choose between (part_roles.hpp)
     // The keys each hand covers, its lowest note to its highest (melody_shape.hpp), 0 for a hand
     // with no notes; the "From your library" row of Melodies sorts by them.
     int left_keys = 0;

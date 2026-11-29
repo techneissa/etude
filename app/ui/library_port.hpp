@@ -49,6 +49,8 @@ class LibraryPort {
     virtual const SongPractice& practice(std::size_t i) const = 0;
     // The player chose song `i` as the version of its piece to open (a version chip): kept by its
     // content hash, so the card of the piece opens it from now on. Opening a version does the same.
+    // Which player of a duet is practised on song `i` (kept per song).
+    virtual void set_duet_part(std::size_t i, DuetPart part) = 0;
     virtual void choose_version(std::size_t i) = 0;
     // The player's corrections of the grouping (#213), kept by content hash. `split_version`: song
     // `i` is not a version of the piece it was grouped with, and stays out of it; `join_versions`:

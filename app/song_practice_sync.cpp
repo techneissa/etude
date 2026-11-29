@@ -104,6 +104,7 @@ void SongPracticeSync::close_with(const SongPractice& now) {
             // only when they moved it.
             changes = {now, true, true, true, true, false, true, true, true};
             changes.split = now.split_point != at_open_.split_point;
+            changes.duet = now.duet != at_open_.duet;
         } else {
             changes = note_changes(changes, at_open_, now);
         }
@@ -138,9 +139,11 @@ void SongPracticeSync::song_opened(bool from_session, std::int64_t now_ns) {
     known_ = resolved(held(hash_));
     if (from_session) {
         late_changes_.erase(hash_);
-        // The session keeps no hand split; the history does, and it applies once it is known.
+        // The session keeps no hand split and no duet player; the history does, and they apply
+        // once it is known.
         if (!late_) {
             songs_.set_hand_split(known_.split_point, now_ns);
+            songs_.set_duet_part(known_.duet, now_ns);
         }
     } else {
         // The stored choices, or the defaults while they are not known yet (with what the player
@@ -203,6 +206,27 @@ void SongPracticeSync::session_applied() {
     changed_ns_ = 0;
 }
 
+void SongPracticeSync::set_duet_part(std::uint64_t hash, DuetPart part, std::int64_t now_ns) {
+    if (hash == 0) {
+        return;
+    }
+    if (hash == hash_) {
+        songs_.set_duet_part(part, now_ns); // update() saves it, now or when the history is in
+        return;
+    }
+    if (history_.loading()) {
+        PracticeChanges& changes = late_changes_[hash];
+        changes.duet = true;
+        changes.value.duet = part;
+        return;
+    }
+    SongPractice practice = held(hash);
+    if (practice.duet != part) {
+        practice.duet = part;
+        save(hash, practice);
+    }
+}
+
 void SongPracticeSync::adopt() {
     if (hash_ == 0) {
         return;
@@ -245,10 +269,15 @@ void SongPracticeSync::resolve_late(std::int64_t now_ns) {
         if (from_session_) {
             known_ = stored; // the session's values stay; any difference from the history is saved
             late_changes_.erase(hash_);
-            // The session keeps no hand split: the history's applies, unless the player moved it.
+            // The session keeps no hand split and no duet player: the history's apply, unless the
+            // player changed them.
             if (current().split_point == at_open_.split_point) {
                 songs_.set_hand_split(stored.split_point, now_ns);
                 at_open_.split_point = stored.split_point;
+            }
+            if (current().duet == at_open_.duet) {
+                songs_.set_duet_part(stored.duet, now_ns);
+                at_open_.duet = stored.duet;
             }
         } else {
             const PracticeChanges changes = note_changes(late_changes_[hash_], at_open_, current());

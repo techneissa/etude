@@ -5,6 +5,7 @@
 #include <span>
 #include <vector>
 
+#include "etude/part_roles.hpp"
 #include "etude/pitch.hpp"
 #include "etude/song.hpp"
 
@@ -75,10 +76,11 @@ namespace etude {
 //   unnamed part holding under kStrayTrackShare of the notes is left out of that decision and its
 //   notes follow the staff of the part nearest in pitch. It does not apply to one part (the smart
 //   split divides it) or to parts too close in pitch to tell apart.
-// - Accompaniment. When the song has a keyboard part, a part that is another instrument (voice,
-//   strings; see instrument.hpp) is not a practice hand: its notes get no hand, are flagged
-//   Note::accompaniment, and only sound with "song plays along". A song with no keyboard part
-//   splits all its parts.
+// - Accompaniment. A part that is not the practised piano (a voice, another instrument, the
+//   other player of a duet; see part_roles.hpp) is not a practice hand: its notes get no hand,
+//   are flagged Note::accompaniment, and only sound with "song plays along". Where a part's
+//   staff name gives its hand (PartRoles::staff_hand), the part takes it whole, as a part the
+//   file named does.
 // - A single line. A part is one melodic line when at most kSingleLineChordFraction of its onsets
 //   are chords (notes starting within kChordWindowSeconds of each other) and it does not look like
 //   two hands woven together (no more than kInterleavedLeapFraction of the steps between onsets
@@ -116,6 +118,9 @@ struct HandSplitOptions {
     // up and the left hand below it, by its pitch alone. Chords, single lines and the reach of a
     // hand are not looked at, and `method` is not used. Notes that have a hand keep it.
     bool by_pitch = false;
+    // Of a piano duet, the player practised; the other player's parts are accompaniment
+    // (part_roles.hpp). A song with one player is the same for both.
+    DuetPart duet = DuetPart::Primo;
 };
 
 // A player's per-song choice of split, as one number (SongPractice::split_point): kAutoSplit is
@@ -138,14 +143,14 @@ bool needs_hand_split(const Song& song);
 // True when the split decides the hand of some note: a playable note outside the accompaniment
 // parts has no hand yet. A song whose file names the hands (a track or channel each, or a
 // MusicXML staff each) has none, and a split point changes nothing in it.
-bool hand_split_decides(const Song& song);
+bool hand_split_decides(const Song& song, DuetPart duet = DuetPart::Primo);
 
 // True when the staves decide the hands of a song that has notes without a hand: two or more
 // practised tracks, the lower unnamed ones the left hand and the others the right (staff_plan.hpp),
 // so no split by pitch is made (HandSplitOptions::staves_decide). False when the smart split does
 // it (one track, tracks too close in pitch to tell apart) and for a song whose file names every
 // hand. Reads the song as the file gave it, before any split.
-bool hands_from_staves(const Song& song);
+bool hands_from_staves(const Song& song, DuetPart duet = DuetPart::Primo);
 
 // The pitch a straight split would best match the hands a song has (the split point that puts the
 // fewest notes in the other hand than theirs; of equally good points the middle of the run nearest

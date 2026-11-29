@@ -46,6 +46,7 @@ class BenchLibrary final : public ui::LibraryPort {
     // The content hash of the i-th song, for seeding the sections a bench shows.
     static std::uint64_t hash_of(std::size_t i) { return 0x9e3779b97f4a7c15ULL * (i + 1); }
     void choose_version(std::size_t) override {}
+    void set_duet_part(std::size_t, DuetPart) override {}
     void split_version(std::size_t) override {}
     JoinOutcome join_versions(std::size_t, std::size_t) override { return JoinOutcome::Joined; }
     void reset_versions(std::size_t) override {}

@@ -78,13 +78,28 @@ void SongController::set_hand_split(int split_point, std::int64_t /*now_ns*/) {
     if (!hand_split_available()) {
         return; // kept for the song's record; there is nothing here to split
     }
+    request_hand_split();
+}
+
+void SongController::set_duet_part(DuetPart part, std::int64_t /*now_ns*/) {
+    if (part == duet_part_) {
+        return;
+    }
+    duet_part_ = part;
+    if (duet_available()) {
+        request_hand_split();
+    }
+}
+
+void SongController::request_hand_split() {
     HandSplitRequest request;
     request.file_hands = song_.file_hands;
     request.lent = lent_;
     request.generation = lent_->generation;
     request.hash = song_.hash;
     request.abc_chords = song_.abc_chords;
-    request.split_point = split_point;
+    request.split_point = split_point_;
+    request.duet = duet_part_;
     request.plan = load_plan();
     request.serial = ++split_serial_;
     split_job_->request(std::move(request));
@@ -123,7 +138,9 @@ void SongController::poll_hand_split(std::int64_t now_ns) {
     }
     std::optional<HandSplitResult> done = split_job_->take();
     if (!done || done->serial != split_serial_ || done->split_point != split_point_ ||
-        done->split_point == applied_split_ || done->song.notes.size() != song_.song.notes.size()) {
+        done->duet != duet_part_ ||
+        (done->split_point == applied_split_ && done->duet == applied_duet_) ||
+        done->song.notes.size() != song_.song.notes.size()) {
         return;
     }
     pump(now_ns);
@@ -136,6 +153,11 @@ void SongController::poll_hand_split(std::int64_t now_ns) {
         song_.difficulty = std::move(done->difficulty);
     }
     applied_split_ = done->split_point;
+    const bool other_player = done->duet != applied_duet_;
+    applied_duet_ = done->duet;
+    song_.duet_part = done->duet;
+    song_.split_decides = done->split_decides;
+    song_.hands_from_staves = done->hands_from_staves;
     ++notes_serial_;
     drop_tables(); // built from the notes as they were
     suggested_split_ = done->suggested;
@@ -171,6 +193,10 @@ void SongController::poll_hand_split(std::int64_t now_ns) {
     read_hands_scope(true);
     rebuild_evaluators(now_ns);
     prepared_ = nullptr;
+    if (other_player) {
+        read_accompaniment_parts();
+        apply_part_mutes(now_ns);
+    }
     apply_mutes(now_ns);
     restart_here(now_ns); // the evaluators start fresh at the playhead, and the sound with it
 }

@@ -411,18 +411,22 @@ bool fetch_catalogue_index(Fetcher& fetcher, CatalogueId id, std::vector<Catalog
     switch (id) {
     case CatalogueId::Mutopia: {
         constexpr std::size_t kMaxPages = 200;
-        for (std::size_t page = 0; page < kMaxPages; ++page) {
-            if (!get(mutopia_page_url(page * kMutopiaPageSize), body)) {
-                return false;
-            }
-            const std::size_t before = out.size();
-            bool more = false;
-            parse_mutopia_page(body, out, more);
-            if (!more || (out.size() == before && page > 0)) {
-                break;
-            }
-            if (hooks.partial && page % 5 == 4) {
-                hooks.partial(out);
+        for (const MutopiaListing listing : {MutopiaListing::Solo, MutopiaListing::Songs}) {
+            for (std::size_t page = 0; page < kMaxPages; ++page) {
+                if (!get(mutopia_page_url(page * kMutopiaPageSize, listing), body)) {
+                    return false;
+                }
+                const std::size_t before = out.size();
+                bool more = false;
+                parse_mutopia_page(body, out, more, listing);
+                // Many pages of every piano piece hold no song.
+                if (!more ||
+                    (listing == MutopiaListing::Solo && out.size() == before && page > 0)) {
+                    break;
+                }
+                if (hooks.partial && page % 5 == 4) {
+                    hooks.partial(out);
+                }
             }
         }
         break;

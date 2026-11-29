@@ -118,6 +118,7 @@ add_library(etude_core
   src/octave_shift.cpp
   src/palette.cpp
   src/panel_size.cpp
+  src/part_roles.cpp
   src/pitch.cpp
   src/pitch_detect.cpp
   src/pitch_detect_acquire.cpp

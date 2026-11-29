@@ -75,6 +75,9 @@ class SongPracticeSync {
     // The song just opened is the saved session's and the session's values were applied to it
     // after the open (a start that names the file): they stay, and the history learns them.
     void session_applied();
+    // The player chose which player of the duet with content hash `hash` they practise (the
+    // library's song details): applied to the song when it is the one open, and saved.
+    void set_duet_part(std::uint64_t hash, DuetPart part, std::int64_t now_ns);
     // Call once the options of this run (--speed and the like) are set: they are for this run and
     // are not saved, only a later change is.
     void adopt();

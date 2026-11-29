@@ -115,6 +115,11 @@ bool parse_practice(Reader& in, JournalPractice& out) {
     if (!in.done() && (!in.zigzag(out.profile_id) || out.profile_id <= 0)) {
         return false;
     }
+    std::uint8_t duet = 0;
+    if (!in.done() && (!in.byte(duet) || duet > static_cast<std::uint8_t>(DuetPart::Secondo))) {
+        return false;
+    }
+    p.duet = static_cast<DuetPart>(duet);
     p.loop_start_s = static_cast<double>(loop_start_ms) / 1000.0;
     p.loop_end_s = static_cast<double>(loop_end_ms) / 1000.0;
     out.practice = sanitized(p);

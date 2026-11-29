@@ -38,6 +38,7 @@ struct HandSplitRequest {
     std::uint64_t hash = 0;       // of the file, for the split cache
     bool abc_chords = false;
     int split_point = kAutoSplit; // the player's choice (hand_split.hpp)
+    DuetPart duet = DuetPart::Primo;
     SongLoadPlan plan;            // the hands and transposition the tables are made for
     std::uint64_t serial = 0;     // the caller's, handed back with the answer
 };
@@ -45,6 +46,10 @@ struct HandSplitRequest {
 struct HandSplitResult {
     std::uint64_t serial = 0;
     int split_point = kAutoSplit;
+    DuetPart duet = DuetPart::Primo;
+    // hand_split_decides() and hands_from_staves() for this player's parts.
+    bool split_decides = false;
+    bool hands_from_staves = false;
     Song song;                                        // the song with the split applied
     PreparedSong prepared;                            // the tables of `song`
     std::shared_ptr<const SongDifficulty> difficulty; // the bars rated again, for the new hands

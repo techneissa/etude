@@ -461,6 +461,7 @@ void PartReader::finish_tracks() {
             t.name += " (staff " + std::to_string(staff) + ")";
         }
         t.hand = staff_count >= 2 ? (staff == 1 ? Hand::Right : Hand::Left) : named;
+        t.staves = staff_count;
         track_of_staff[staff] = static_cast<int>(raw_.tracks.size());
         raw_.tracks.push_back(std::move(t));
     }

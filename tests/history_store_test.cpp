@@ -235,6 +235,7 @@ SongPractice busy_practice() {
     p.plan_item = 2;
     p.no_shift_offer = true;
     p.split_point = 60;
+    p.duet = DuetPart::Secondo;
     return p;
 }
 
@@ -412,13 +413,13 @@ std::string first_layout_practice_record() {
 }
 
 // The practice record as an older build wrote it, without its last `dropped` fields (1: the time,
-// 2: the split too).
+// 2: the split too), nor the profile and the duet player written after them.
 std::string practice_record_without(std::size_t dropped) {
     JournalPractice practice;
     practice.hash = 0x77;
     practice.practice = busy_practice();
     const std::string full = encode_journal_entry(practice);
-    return framed_record(full.substr(8, full.size() - 8 - dropped - 1));
+    return framed_record(full.substr(8, full.size() - 8 - dropped - 2));
 }
 
 // A song-source record as an older build wrote it: the same, ending before the style and birth
@@ -1742,6 +1743,7 @@ TEST_CASE("journal: an older record layout replays with defaults, and a copy tha
     // A record from before the split or the time existed: the split is Auto, the time unknown.
     SongPractice expected = busy_practice();
     expected.split_point = kAutoSplit;
+    expected.duet = DuetPart::Primo;
     const JournalDecode back = decode_journal(encode_journal_header() + practice_record_without(2));
     REQUIRE(back.entries.size() == 1);
     CHECK(std::get<JournalPractice>(back.entries[0]).practice == expected);
