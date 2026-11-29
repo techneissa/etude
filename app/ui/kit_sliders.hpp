@@ -22,7 +22,8 @@ bool slider_row(Kit& k, const char* icon, const char* label, float* value, float
 bool slider_row_int(Kit& k, const char* icon, const char* label, int* value, int lo, int hi,
                     Unit unit, const char* info = nullptr,
                     std::optional<ResetTo<int>> reset_to = std::nullopt);
-// A number with a minus and a plus button beside the label, one per tap, kept in `lo`..`hi`;
+// A number with a minus and a plus button beside the label, one per tap or repeating while held
+// (`held_step`), kept in `lo`..`hi`;
 // `unit` follows the number. Never stacks. `skip_dir` -1 or 1 draws a skip arrow (back or forward)
 // with the value inside instead of `icon`; its number morphs as the value changes.
 bool stepper_row(Kit& k, const char* icon, const char* label, int* value, int lo, int hi,

@@ -20,6 +20,7 @@
 #include <fstream>
 #include <functional>
 #include <iterator>
+#include <map>
 #include <mutex>
 #include <random>
 #include <string>
@@ -913,6 +914,56 @@ TEST_CASE("busy: a second etude on the same folder reads the history and saves n
     open_now(third);
     CHECK(third.state() == HistoryState::ReadOnly);
     CHECK_FALSE(fs::exists(dir.path / "history.db"));
+}
+
+TEST_CASE("in memory: a developer run reads the history and changes nothing in its folder") {
+    TempDir dir;
+    const fs::path folder = dir.path / "data";
+    HistoryOptions developer = quiet();
+    developer.in_memory = true;
+    const auto contents = [](const fs::path& at) {
+        std::map<std::string, std::string> files;
+        if (fs::exists(at)) {
+            for (const auto& entry : fs::directory_iterator(at)) {
+                files[entry.path().filename().string()] = read_all(entry.path());
+            }
+        }
+        return files;
+    };
+    const auto developer_run_sees = [&](const fs::path& at, std::size_t runs) {
+        const auto before = contents(at);
+        {
+            Opened store(at, developer);
+            CHECK(store.runs().size() == runs);
+            store.add_run(sample_run(9));
+            CHECK(store.flush());
+            CHECK(store.runs().size() == runs + 1);
+        }
+        CHECK(contents(at) == before);
+    };
+    developer_run_sees(folder, 0);
+    CHECK_FALSE(fs::exists(folder));
+    const fs::path crashed = dir.path / "crashed";
+    {
+        Opened app(folder);
+        app.add_run(sample_run(1));
+        REQUIRE(app.flush());
+        developer_run_sees(folder, 1); // the app has it open: the run is still in the -wal
+        fs::create_directories(crashed);
+        for (const char* name : {"history.db", "history.db-wal"}) {
+            fs::copy_file(folder / name, crashed / name);
+        }
+    }
+    REQUIRE(fs::file_size(crashed / "history.db-wal") > 0);
+    developer_run_sees(crashed, 1); // as a crash leaves it: no -shm is made
+    developer_run_sees(folder, 1);  // closed
+
+    write_all(folder / "history.db", "not a database");
+    const auto before = contents(folder);
+    HistoryStore damaged(folder, developer);
+    open_now(damaged);
+    CHECK(damaged.state() == HistoryState::Unavailable); // no later try
+    CHECK(contents(folder) == before);
 }
 
 TEST_CASE("busy: a run that cannot be saved is reported and leaves no half-written run") {

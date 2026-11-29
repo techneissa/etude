@@ -69,14 +69,15 @@ int LearnScreen::draw_stepper(Kit& k, const Box& b, const char* minus_id, const 
     const auto button = [&](const char* id, const char* glyph_id, float x0, int direction,
                             bool enabled) {
         const Box hit{x0, b.y0, x0 + cell_w, b.y1};
-        const bool pressed = tapped(press_area(k, id, hit));
+        const bool released = press_area(k, id, hit);
+        const bool stepped = enabled && (tapped(released) || held_step());
         const State st = item_state(k, false, true, !enabled);
         audit::note(id, {hit.x0, track_y}, {hit.x1, track_y + face});
         const float in = k.s(tok::kInset);
         draw_state(k, dl, id, {hit.x0 + in, track_y + in, hit.x1 - in, track_y + face - in}, hit,
                    st, Idle::None, k.s(tok::kRadiusInner));
         glyph(k, dl, glyph_id, {hit.cx(), hit.cy()}, k.s(tok::kIcon), state_ink(st, col::kText));
-        if (pressed && enabled) {
+        if (stepped) {
             step = direction;
         }
     };

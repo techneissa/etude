@@ -22,6 +22,7 @@ struct ChipOpts {
     const char* trail = nullptr; // a trailing icon (a sort's arrow)
     bool on = false;             // selected
     bool live = true;            // false: drawn but not pressable (a bar still fading in)
+    bool disabled = false;       // faded: a stepper at its end (pass `live` false with it)
     float width = 0.0f;          // wider than its words want (a cell of a grid)
     float hit_h = 0.0f; // a bar's cell: its hit height and the face it leaves (0: the kit's)
     float face_h = 0.0f;

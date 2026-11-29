@@ -96,6 +96,9 @@ HistoryStore::Attempt HistoryStore::import_legacy_runs(std::string& why) {
         line += " (" + std::to_string(decoded.damaged + (decoded.truncated ? 1 : 0)) +
                 " damaged and " + std::to_string(decoded.newer) + " from a newer version skipped)";
     }
+    if (options_.in_memory) {
+        return Attempt::Ready; // read, and left where it is
+    }
     const fs::path backup = unused_name(legacy, ".bak");
     std::error_code ec;
     if (!backup.empty()) {
@@ -178,7 +181,7 @@ int HistoryStore::replay_other(const JournalEntry& entry, bool& pin_dropped) {
 
 HistoryStore::Attempt HistoryStore::replay_journal(std::string& why) {
     const fs::path file = journal_path();
-    if (journal_replayed_ || !path_present(file)) {
+    if (journal_replayed_ || options_.in_memory || !path_present(file)) {
         return Attempt::Ready;
     }
     const auto leave = [&](const std::string& reason) {

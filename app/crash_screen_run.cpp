@@ -47,7 +47,8 @@ std::optional<CrashNotice> report_for(const WindowOptions& opt, const std::files
         install = install_dir_of(base);
     }
     const etude::ScrubRules rules = scrub_rules_for(data_dir, install);
-    if (std::optional<CrashNotice> latest = latest_crash_notice(data_dir, rules)) {
+    if (std::optional<CrashNotice> latest =
+            latest_crash_notice(data_dir, rules, !developer_run(opt))) {
         return latest;
     }
     if (!facts.data_error.empty()) {
@@ -69,12 +70,6 @@ CrashScreenFacts facts_for(const WindowOptions& opt) {
     std::error_code ec;
     const std::filesystem::path exe = std::filesystem::read_symlink("/proc/self/exe", ec);
     return ec ? CrashScreenFacts{} : read_crash_screen_facts(update_dir_for(exe));
-}
-
-// A developer run (a script, the audit, a headless window, a demo) leaves no file behind.
-bool leaves_nothing(const WindowOptions& opt) {
-    return opt.headless || opt.script.active() || opt.audit.active() || !opt.crash_demo.empty() ||
-           !opt.crash_screen_reason.empty();
 }
 
 // The headless target: as big as the window in pixels, drawn into and read back for --shot.
@@ -160,7 +155,7 @@ struct Run {
         }
         leave = crash_leave_for(*tap.button);
         if (leaves_screen(leave)) {
-            if (!leaves_nothing(opt)) {
+            if (!developer_run(opt)) {
                 leave_for_next_start(data_dir, leave);
             }
             running = false;

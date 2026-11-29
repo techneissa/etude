@@ -75,6 +75,9 @@ class Database {
     // write, whatever its journal mode.
     void set_checkpoint_on_close(bool on);
 
+    // Replaces this database's contents with `source`'s. SQLITE_OK or an error.
+    int copy_from(Database& source);
+
     // Runs every statement of `sql` (separated by ';'), ignoring any rows. The first failure's
     // result code, else SQLITE_OK.
     int run_script(std::string_view sql);

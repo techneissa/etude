@@ -32,7 +32,7 @@ std::optional<CrashNotice> start_crash_notice(const std::filesystem::path& data_
 // The crash screen's own report: the newest one whether it was told or not, scrubbed as the notice
 // is, and nothing noted. Null when there is none.
 std::optional<CrashNotice> latest_crash_notice(const std::filesystem::path& data_dir,
-                                               const etude::ScrubRules& rules);
+                                               const etude::ScrubRules& rules, bool rewrite = true);
 
 // A report for a start that did not happen because the update's data was not put back (there may be
 // no crash report to send): the version, the system and the reason, with the addresses that file it.

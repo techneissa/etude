@@ -69,8 +69,10 @@ FingerAction finger_action(FingerPhase phase, bool direct_touch, bool ui_owns_to
                            bool have_geometry);
 
 // Mouse and fingers playing keys. Each pointer (a finger id, or the mouse) holds at most one note.
-//  * down on a key presses it; down elsewhere is ignored, and so is everything that pointer does
-//    until it is lifted;
+//  * down on a key presses it at once; down elsewhere is ignored, and so is everything that pointer
+//    does until it is lifted, sliding onto the keys included;
+//  * a down while `kMaxPointers` are already down is ignored the same way, and stays ignored until
+//    it is lifted, even once there is room for it;
 //  * moving onto another key releases the old key and presses the new one (a glissando), with the
 //    velocity of the place it entered; the move counts only once the pointer is more than
 //    `slide_margin_px` away from the old key (exactly the margin still keeps it), so drift near an
@@ -83,7 +85,9 @@ FingerAction finger_action(FingerPhase phase, bool direct_touch, bool ui_owns_to
 class PointerKeys {
   public:
     using PointerId = std::uint64_t;
-    static constexpr std::size_t kMaxPointers = 16;
+    // Pointers that can be down at once, the mouse included, so at most this many notes sound. A
+    // pointer that slid off the keys still takes one until it is lifted.
+    static constexpr std::size_t kMaxPointers = 10;
 
     void down(PointerId id, float x, float y, const PointerGeometry& geometry, std::int64_t time_ns,
               std::vector<MidiEvent>& out);

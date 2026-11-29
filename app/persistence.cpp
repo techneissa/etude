@@ -83,7 +83,8 @@ std::int64_t saved_active_profile(const std::filesystem::path& directory) {
     return read_app_settings(SettingsDocument::parse(result.text), nullptr).active_profile;
 }
 
-Persistence::Persistence(std::filesystem::path directory) : store_(std::move(directory)) {}
+Persistence::Persistence(std::filesystem::path directory, bool writes)
+    : store_(std::move(directory)), read_only_(!writes) {}
 
 Persistence::~Persistence() {
     {

@@ -213,7 +213,7 @@ bool chip(Kit& k, const char* id, std::string_view text, ImVec2 pos, const ChipO
     const float fh = o.face_h > 0.0f ? o.face_h : k.s(tok::kFace);
     ImGui::SetCursorScreenPos(pos);
     const bool pressed = ImGui::InvisibleButton(id, {w, hit_h});
-    const State st = item_state(k, o.on, o.live, false, o.tint);
+    const State st = item_state(k, o.on, o.live, o.disabled, o.tint);
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const float top = pos.y + (hit_h - fh) * 0.5f;
     const Box face{pos.x, top, pos.x + w, top + fh};
@@ -343,14 +343,22 @@ bool cycle_row(Kit& k, const char* icon, const char* label, const char* value, c
     return tapped(pressed);
 }
 
-// One choice of a list: its words, a check on the chosen one (`dim`: the words and the check faint,
-// for a choice that is not there, even when it is the chosen one), a full-width hit. True when the
-// row was tapped: a release over the row the press began on, by the kit's one `tapped` rule (a
-// drag along the row or a second finger picks nothing).
+// One choice of a list: its words (wrapped, the row growing, when they are too long), a check on
+// the chosen one (`dim`: the words and the check faint, for a choice that is not there, even when
+// it is the chosen one), a full-width hit. True when the row was tapped: a release over the row the
+// press began on, by the kit's one `tapped` rule (a drag along the row or a second finger picks
+// nothing).
 bool radio_choice(Kit& k, const char* label, const char* detail, bool on, bool dim) {
     const float w = ImGui::GetContentRegionAvail().x;
     const ImVec2 pos = ImGui::GetCursorScreenPos();
-    const float h = k.s(tok::kHit);
+    const float size = k.s(tok::kBody);
+    const ImVec2 ts = text_size(k.regular, size, label);
+    const float x = pos.x + k.s(tok::kS3);
+    const float room = pos.x + w - k.s(tok::kS3) - k.s(tok::kIcon) - k.s(tok::kS3) - x;
+    const bool wraps = ts.x > room;
+    const float text_h =
+        wraps ? k.regular->CalcTextSizeA(size, FLT_MAX, room, screen_text(label)).y : ts.y;
+    const float h = std::max(k.s(tok::kHit), text_h + 2.0f * k.s(tok::kS2));
     const bool pressed = ImGui::InvisibleButton(label, {w, h});
     // Hover and pressed come from the kit's one state helper, drawn inside the row; the chosen row
     // is told by its accent text and check, as before.
@@ -362,11 +370,13 @@ bool radio_choice(Kit& k, const char* label, const char* detail, bool on, bool d
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const Box row{pos.x, pos.y, pos.x + w, pos.y + h};
     draw_state(k, dl, label, row, row, st);
-    const float size = k.s(tok::kBody);
-    const ImVec2 ts = text_size(k.regular, size, label);
-    const float x = pos.x + k.s(tok::kS3);
-    label_at(k, dl, k.regular, size, {x, row.y0, row.x1, row.y1}, LabelAlign::Left,
-             dim ? col::kText3 : (on ? col::kAccent : col::kText), label);
+    const ImVec4 ink = dim ? col::kText3 : (on ? col::kAccent : col::kText);
+    if (wraps) {
+        dl->AddText(k.regular, size, {std::round(x), std::round(pos.y + (h - text_h) * 0.5f)},
+                    u32(ink), screen_text(label), nullptr, room);
+    } else {
+        label_at(k, dl, k.regular, size, {x, row.y0, row.x1, row.y1}, LabelAlign::Left, ink, label);
+    }
     if (detail != nullptr) {
         const float ds = k.s(tok::kLabel);
         label_at(k, dl, k.regular, ds, {x + ts.x + k.s(tok::kS2), row.y0, row.x1, row.y1},
@@ -431,13 +441,32 @@ bool nav_row(Kit& k, const char* icon, const char* label, std::string_view value
              const char* info) {
     float w = 0;
     const ImVec2 pos = row_start(&w);
-    const float h = k.s(tok::kHit);
+    const float top_h = k.s(tok::kHit);
     const float size = k.s(tok::kBody);
     const float x0 = pos.x + k.s(tok::kS3) + k.s(tok::kIcon) + k.s(tok::kS3);
     const ImVec2 ls = text_size(k.regular, size, label);
+    // A value too long for one line beside the label wraps there; with little room beside it (a
+    // narrow column) it goes under the label instead. The row grows to hold it.
+    const float chevron_x = pos.x + w - k.s(tok::kS3) - k.s(tok::kIconSm) * 0.5f;
+    const float vs = k.s(tok::kLabel);
+    const float info_w = info != nullptr ? k.s(kInfoReserve) : 0.0f;
+    const float beside_x = x0 + ls.x + info_w + k.s(tok::kS3);
+    const float beside = chevron_x - k.s(tok::kIconSm) - beside_x;
+    const std::string text(value);
+    const bool wraps = text_size(k.regular, vs, text.c_str()).x > beside;
+    const bool below = wraps && beside < k.s(150.0f);
+    const float wrap = below ? chevron_x - k.s(tok::kIconSm) - x0 : beside;
+    const float value_h =
+        wraps ? k.regular->CalcTextSizeA(vs, FLT_MAX, wrap, screen_text(text.c_str())).y : 0.0f;
+    const float under_y = std::round(top_h * 0.5f + ls.y * 0.5f + k.s(tok::kS1));
+    const float h =
+        std::max(top_h, below ? under_y + value_h + k.s(tok::kS2) : value_h + 2.0f * k.s(tok::kS1));
+    // Where the icon, the label and the (i) are centred.
+    const float mid = below ? top_h * 0.5f : h * 0.5f;
     // An (i) after the label: the row's tap area leaves its hit square out.
     const float ix = x0 + ls.x + k.s(kInfoOffset);
-    const Box info_hit{ix - k.s(tok::kHit) * 0.5f, pos.y, ix + k.s(tok::kHit) * 0.5f, pos.y + h};
+    const Box info_hit{ix - k.s(tok::kHit) * 0.5f, pos.y + mid - top_h * 0.5f,
+                       ix + k.s(tok::kHit) * 0.5f, pos.y + mid + top_h * 0.5f};
     ImGui::PushID(label);
     const Box row{pos.x, pos.y, pos.x + w, pos.y + h};
     const RowTap tap = row_tap(k, "##nav", row, info != nullptr ? &info_hit : nullptr);
@@ -447,23 +476,24 @@ bool nav_row(Kit& k, const char* icon, const char* label, std::string_view value
     draw_state(k, dl, label, row, row, st);
     float x = pos.x + k.s(tok::kS3);
     if (icon != nullptr) {
-        glyph(k, dl, icon, {x + k.s(tok::kIcon) * 0.5f, pos.y + h * 0.5f}, k.s(tok::kIcon),
-              col::kText2);
+        glyph(k, dl, icon, {x + k.s(tok::kIcon) * 0.5f, pos.y + mid}, k.s(tok::kIcon), col::kText2);
     }
     x += k.s(tok::kIcon) + k.s(tok::kS3);
-    label_at(k, dl, k.regular, size, {x, pos.y, pos.x + w, pos.y + h}, LabelAlign::Left, col::kText,
-             label);
-    const float chevron_x = pos.x + w - k.s(tok::kS3) - k.s(tok::kIconSm) * 0.5f;
+    label_at(k, dl, k.regular, size,
+             {x, pos.y + mid - top_h * 0.5f, pos.x + w, pos.y + mid + top_h * 0.5f},
+             LabelAlign::Left, col::kText, label);
     note_compact(k, pos, w, k.s(tok::kIconSm));
     glyph(k, dl, icon::kChevron, {chevron_x, pos.y + h * 0.5f}, k.s(tok::kIconSm), col::kText3);
-    const float vs = k.s(tok::kLabel);
-    const float info_w = info != nullptr ? k.s(kInfoReserve) : 0.0f;
-    const float room = chevron_x - k.s(tok::kIconSm) - (x + ls.x + info_w + k.s(tok::kS3));
-    const FitText shown = fit(k.regular, vs, value, room);
-    label_at(k, dl, k.regular, vs, {x, pos.y, chevron_x - k.s(tok::kIconSm), pos.y + h},
-             LabelAlign::Right, col::kText2, shown.c_str());
+    if (wraps) {
+        const ImVec2 at{below ? x0 : beside_x, pos.y + (below ? under_y : (h - value_h) * 0.5f)};
+        dl->AddText(k.regular, vs, {std::round(at.x), std::round(at.y)}, u32(col::kText2),
+                    screen_text(text.c_str()), nullptr, wrap);
+    } else {
+        label_at(k, dl, k.regular, vs, {x, pos.y, chevron_x - k.s(tok::kIconSm), pos.y + h},
+                 LabelAlign::Right, col::kText2, text.c_str());
+    }
     if (info != nullptr) {
-        info_button(k, info, {ix, pos.y + h * 0.5f});
+        info_button(k, info, {ix, pos.y + mid});
     }
     ImGui::PopID();
     end_row(pos, {w, h});

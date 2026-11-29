@@ -8,11 +8,14 @@
 
 namespace etude::app {
 
-void CrashSession::start(const std::filesystem::path& data_dir, const std::filesystem::path& install_dir) {
+void CrashSession::start(const std::filesystem::path& data_dir,
+                         const std::filesystem::path& install_dir, bool writes_reports) {
     rules_ = scrub_rules_for(data_dir, install_dir);
     set_log_scrub(rules_);
     set_crash_build(etude::app_version(), os_description());
-    install_crash_handler(data_dir);
+    if (writes_reports) {
+        install_crash_handler(data_dir);
+    }
 #if defined(__APPLE__)
     browser_ = true;
 #endif

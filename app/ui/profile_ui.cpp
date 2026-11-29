@@ -516,8 +516,10 @@ void ProfileUi::draw_goal(Kit& k, ImDrawList* dl, const ProfileSheetPlan& plan) 
     label_at(k, dl, k.regular, k.s(tok::kBody), plan.goal_label, LabelAlign::Left, col::kText2,
              "Daily goal");
     ImGui::SetCursorScreenPos({plan.goal_minus.x0, plan.goal_minus.y0});
-    if (icon_action(k, "##profile-goal-minus", icon::kMinus, "Less", plan.goal_minus.w(),
-                    goal_ > pt::kGoalMin)) {
+    // No long-press tip on these two: a hold repeats the step.
+    if (icon_action(k, "##profile-goal-minus", icon::kMinus, nullptr, plan.goal_minus.w(),
+                    goal_ > pt::kGoalMin) ||
+        (goal_ > pt::kGoalMin && held_step())) {
         goal_ = std::max(pt::kGoalMin, goal_ - pt::kGoalStepMin);
         blur();
     }
@@ -529,8 +531,9 @@ void ProfileUi::draw_goal(Kit& k, ImDrawList* dl, const ProfileSheetPlan& plan) 
     }
     label_at(k, dl, k.bold, k.s(tok::kLabel), plan.goal_value, LabelAlign::Centre, col::kText, value);
     ImGui::SetCursorScreenPos({plan.goal_plus.x0, plan.goal_plus.y0});
-    if (icon_action(k, "##profile-goal-plus", icon::kPlus, "More", plan.goal_plus.w(),
-                    goal_ < pt::kGoalMax)) {
+    if (icon_action(k, "##profile-goal-plus", icon::kPlus, nullptr, plan.goal_plus.w(),
+                    goal_ < pt::kGoalMax) ||
+        (goal_ < pt::kGoalMax && held_step())) {
         goal_ = std::min(pt::kGoalMax, goal_ + pt::kGoalStepMin);
         blur();
     }

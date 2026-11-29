@@ -20,6 +20,7 @@
 #include "pressed_fade.hpp"
 #include "row_layout.hpp"
 #include "sections_port.hpp"
+#include "tap.hpp"
 #include "transport.hpp"
 
 #include <imgui_internal.h> // ClearActiveID
@@ -292,7 +293,7 @@ bool stepper_row(Kit& k, const char* icon, const char* label, int* value, int lo
         draw_state(k, dl, id, {bx + in, ta.y + in, bx + cell - in, ta.y + ch - in},
                    {bx, pos.y, bx + cell, pos.y + h}, st, Idle::None, k.s(tok::kRadiusInner));
         glyph(k, dl, glyph_text, c, k.s(tok::kIconSm), state_ink(st, col::kText));
-        if (pressed && enabled) {
+        if (enabled && (tapped(pressed) || held_step())) {
             *value = std::clamp(*value + delta, lo, hi);
             changed = true;
         }
@@ -356,7 +357,7 @@ int stepper_text_row(Kit& k, const char* icon, const char* label, const char* te
                    {bx, pos.y, bx + cell, pos.y + h}, st, Idle::None, k.s(tok::kRadiusInner));
         glyph(k, dl, glyph_text, {cell_box.cx(), cell_box.cy()}, k.s(tok::kIconSm),
               state_ink(st, col::kText));
-        if (pressed && enabled) {
+        if (enabled && (tapped(pressed) || held_step())) {
             delta = direction;
         }
     };

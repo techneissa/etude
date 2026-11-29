@@ -98,13 +98,15 @@ void HistoryStore::publish_loaded(HistoryState next) {
 }
 
 void HistoryStore::thread_main() {
-    std::error_code ec;
-    fs::create_directories(directory_, ec);
-    if (!take_instance_lock()) {
-        read_only_phase();
-        std::lock_guard lock(mutex_);
-        answer_reads_unread();
-        return;
+    if (!options_.in_memory) {
+        std::error_code ec;
+        fs::create_directories(directory_, ec);
+        if (!take_instance_lock()) {
+            read_only_phase();
+            std::lock_guard lock(mutex_);
+            answer_reads_unread();
+            return;
+        }
     }
     if (open_loop(true)) {
         publish_loaded(HistoryState::Ready);
@@ -274,6 +276,14 @@ bool HistoryStore::open_loop(bool initial) {
             give_up(true);
             return false;
         }
+        if (attempt == Attempt::Damaged && options_.in_memory) {
+            // Nothing here may move the file aside, so no later try could do better.
+            log("history: " + path().string() + " is damaged (" + why +
+                "); left as it is, history is not saved this time");
+            say("Practice history is damaged; not saved this time");
+            give_up(true);
+            return false;
+        }
         // "May not change it" is said only when it is so: the folder or the file really is not
         // writable for this program. A full disk or the like also fails to create a file, and is
         // not a matter of permissions.
@@ -431,7 +441,7 @@ void HistoryStore::keep_held_jobs(std::string_view why) {
     std::vector<JournalEntry> entries;
     std::vector<JournalHeld> held;
     collect_held_jobs(entries, held);
-    if (entries.empty()) {
+    if (entries.empty() || options_.in_memory) { // a developer run keeps no journal
         std::lock_guard lock(mutex_);
         announce();
         return;

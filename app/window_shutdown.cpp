@@ -23,9 +23,8 @@ void close_history(etude::app::HistoryStore& history, const WindowOptions& opt,
     history.close();
     for (const std::string& lost : history.take_errors()) {
         log_printf( "etude: %s\n", lost.c_str());
-        // Only a person at the window can click it away: a scripted, audited or headless
-        // run has nobody to.
-        if (!opt.headless && !opt.script.active() && !opt.audit.active()) {
+        // Only a person at the window can click it away: a developer run has nobody to.
+        if (!developer_run(opt)) {
             // The quit limit stops while the box is up. The Pi's watchdog does not: only the frame
             // loop feeds it, so a box left up there ends with the app killed within 60 s.
             deadline.disarm();

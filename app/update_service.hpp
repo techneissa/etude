@@ -81,6 +81,7 @@ struct UpdateOptions {
     int pickup_wait_ms = 5 * 60 * 1000;
     bool opens_browser = false;   // this machine has a browser to open a link in
     std::filesystem::path state_file; // when the last check was; empty keeps it in memory only
+    bool writes_state = true;         // false: `state_file` is read and never written
     std::function<std::int64_t()> clock; // unix seconds; empty: the system clock
     // The worker looks at the clock this often for the daily check, and waits this long after the
     // start before the first one.

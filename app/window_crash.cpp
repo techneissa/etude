@@ -15,8 +15,10 @@ void WindowBase::start_crash_reports() {
     if (const char* base = SDL_GetBasePath()) {
         install = install_dir_of(base);
     }
-    crash.start(data_dir, install);
-    crash.begin_notice(data_dir);
+    crash.start(data_dir, install, writes_files);
+    if (writes_files) {
+        crash.begin_notice(data_dir); // telling a report marks it as told
+    }
     if (!opt.crash_demo.empty()) {
         crash.demo(opt.crash_demo);
     }

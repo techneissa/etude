@@ -79,6 +79,12 @@ int hold_repeats_now(double repeat_s) {
 
 bool held_still() { return state().press.holding(config()); }
 
+bool held_step() {
+    return ImGui::IsItemActive() &&
+           ImGui::IsMouseHoveringRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), false) &&
+           hold_repeats_now(kStepRepeatS) > 0;
+}
+
 ImVec2 tap_start() { return {state().press.start_x(), state().press.start_y()}; }
 
 bool tapped_away_from(ImVec2 min, ImVec2 max) {

@@ -19,8 +19,10 @@ namespace etude::app {
 
 class CrashSession {
   public:
-    // Scrubbing and the handler. `install_dir` is the folder the program lives in.
-    void start(const std::filesystem::path& data_dir, const std::filesystem::path& install_dir);
+    // Scrubbing and, with `writes_reports`, the handler that writes them. `install_dir` is the
+    // folder the program lives in.
+    void start(const std::filesystem::path& data_dir, const std::filesystem::path& install_dir,
+               bool writes_reports);
 
     // The notice for the newest report not told yet. It is made once the profiles' names are known
     // (`update`), so they can be scrubbed from the report. The crash screen's "Restart and send

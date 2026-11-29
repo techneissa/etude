@@ -112,6 +112,9 @@ struct HistoryOptions {
     // Every commit is synced to the disk (`PRAGMA synchronous = FULL`); a test turns it off, since
     // it never cuts the power and the syncs are most of its time.
     bool sync_commits = true;
+    // A developer run: the history on disk is copied into memory and used there. No file or folder
+    // in `directory` is made, changed, renamed or locked, and SQLite opens only a copy.
+    bool in_memory = false;
 };
 
 enum class HistoryState : std::uint8_t {
@@ -473,6 +476,8 @@ class HistoryStore {
     Attempt check_version(std::string& why);
     Attempt open_version(std::string& why);
     Attempt open_steps(std::string& why);
+    // The in-memory database of a developer run, filled from the file when there is one.
+    int open_memory_copy();
     Attempt fail(int rc, std::string& why);
     Attempt adopt_unversioned(std::int64_t& version, std::string& why);
     Attempt check_tables(std::string& why);

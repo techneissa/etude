@@ -115,6 +115,8 @@ class CatalogueService {
         // The previews' files are kept up to this many bytes; past it the least recently used go
         // (never one a slot holds). Downloads in the Songs folder are not part of it.
         std::uint64_t cache_cap_bytes = 64u << 20;
+        // False (a developer run): a fetched listing stays in memory and no cached file is removed.
+        bool keeps_cache = true;
     };
 
     explicit CatalogueService(Options options);

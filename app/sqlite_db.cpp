@@ -104,6 +104,16 @@ void Database::close() {
     }
 }
 
+int Database::copy_from(Database& source) {
+    sqlite3_backup* backup = sqlite3_backup_init(db_, "main", source.db_, "main");
+    if (backup == nullptr) {
+        return sqlite3_errcode(db_);
+    }
+    const int step = sqlite3_backup_step(backup, -1);
+    const int done = sqlite3_backup_finish(backup);
+    return step == SQLITE_DONE ? done : step;
+}
+
 std::string Database::error_message() const {
     return db_ != nullptr ? sqlite3_errmsg(db_) : "database not open";
 }

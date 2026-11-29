@@ -121,7 +121,7 @@ bool UpdateService::Shared::stopping() {
 }
 
 void UpdateService::Shared::save_state() const {
-    if (options.state_file.empty()) {
+    if (options.state_file.empty() || !options.writes_state) {
         return;
     }
     std::string text = "last_checked=" + std::to_string(last_ok_s) + "\n" +

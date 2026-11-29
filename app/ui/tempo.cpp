@@ -47,8 +47,6 @@ namespace {
 
 constexpr float kNoteIcon = bar_metrics::kChipNote; // the beat's note in the chip
 constexpr float kNumberSize = 15.0f;                // the tempo number in the chip
-constexpr float kRepeatDelayS = 0.4f;
-constexpr float kRepeatEveryS = 0.12f;
 // The beat flash under the tempo chip (design points): the reduced-effects bar's half width and the
 // fading band's height, each longer on the accented beat.
 constexpr float kFlashHalfW = 44.0f;
@@ -92,14 +90,13 @@ bool pill(Kit& k, const char* id, const char* icon, const char* text, ImVec2 pos
     return tapped(pressed);
 }
 
-// A minus or plus cell of the speed row: a held press repeats after a pause.
+// A minus or plus cell of the speed row: a held press repeats (`held_step`).
 bool step_button(Kit& k, const char* id, const char* glyph_text, ImVec2 pos, float cell,
                  float row_h, bool enabled) {
     ImGui::SetCursorScreenPos(pos);
     ImGui::BeginDisabled(!enabled);
     const bool pressed = ImGui::InvisibleButton(id, {cell, row_h});
     ImGui::EndDisabled();
-    const bool held = ImGui::IsItemActive() && enabled;
     const State st = item_state(k, false, true, !enabled);
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const float d = k.s(tok::kFace);
@@ -109,21 +106,7 @@ bool step_button(Kit& k, const char* id, const char* glyph_text, ImVec2 pos, flo
     audit::note(id, a, {a.x + d, a.y + d});
     glyph(k, dl, glyph_text, {a.x + d * 0.5f, a.y + d * 0.5f}, k.s(tok::kIconSm),
           state_ink(st, col::kText));
-    if (!enabled) {
-        return false;
-    }
-    if (tapped(pressed)) {
-        return true;
-    }
-    if (held) {
-        // Held past the long-press time the step repeats, so a far change is one press.
-        const float down = ImGui::GetIO().MouseDownDuration[0];
-        const float prev = ImGui::GetIO().DeltaTime;
-        if (down > kRepeatDelayS && std::fmod(down - kRepeatDelayS, kRepeatEveryS) < prev) {
-            return true;
-        }
-    }
-    return false;
+    return enabled && (tapped(pressed) || held_step());
 }
 
 // The rows under the speed controls that a narrow bar leaves to the popover: the metronome and the

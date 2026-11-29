@@ -161,8 +161,9 @@ struct FrameCtx {
     bool keyboard_prompt = false;
 };
 
-// How the history opens: on the profile the settings file names.
-HistoryOptions history_options_for(const std::filesystem::path& data_dir);
+// How the history opens: on the profile the settings file names, and in memory only when the run
+// writes no file.
+HistoryOptions history_options_for(const std::filesystem::path& data_dir, bool writes);
 
 // The folders the library lists: the per-user Songs folder, and the repository's test songs in a
 // developer build.
@@ -174,7 +175,8 @@ catalogue_options_for(const WindowOptions& opt, const std::filesystem::path& dat
 
 // The Songs folder's watcher: files that arrive from outside the app (the network folder, the phone
 // upload page, a copy in Finder) show up in the library, and its worker wakes the frame loop.
-etude::app::FolderWatcher::Options songs_watch_options(const std::filesystem::path& data_dir);
+etude::app::FolderWatcher::Options songs_watch_options(const std::filesystem::path& data_dir,
+                                                       bool writes);
 
 // The port the Add songs page reads: the real phone upload server (it starts when the page's switch
 // goes on, listening on the private LAN addresses, and never lets the open song be renamed, moved
@@ -187,9 +189,6 @@ make_upload_port(const WindowOptions& opt, const std::filesystem::path& data_dir
 std::unique_ptr<etude::app::SourcesController>
 make_sources(const WindowOptions& opt, const std::filesystem::path& data_dir);
 
-// A developer run (a script, the audit, a headless window): nothing it does may
-// outlive it, so it opens no device check and changes no icon.
-bool developer_run(const WindowOptions& opt);
 // The best title the icon colours are given with no history: --icon-title, else 4 in the About demo
 // (some colours locked, some not), else -1 (the real one, from the profiles).
 int icon_title_for(const WindowOptions& opt);
@@ -228,8 +227,10 @@ struct WindowBase {
     // --audio-latency-log, to measure press-to-sound: a connected piano makes its own sound.
     etude::app::AudioOut audio;
 
+    // A developer run reads what is saved and keeps its changes in memory.
+    const bool writes_files = !developer_run(opt);
     // Saved state first: the look, the three user slots, the app settings and the session.
-    etude::app::Persistence persist{settings_directory(opt.settings_dir)};
+    etude::app::Persistence persist{settings_directory(opt.settings_dir), writes_files};
     etude::app::UiModel model;
     // Transient feedback waits here and goes to the toast (the Ui shows one at a time, a newer
     // one replacing the last). A problem the player must not miss is a warning, which stays up
@@ -241,14 +242,14 @@ struct WindowBase {
     // Songs: the library folders, the practice history, and the controller that plays them.
     const std::filesystem::path data_dir{settings_directory(opt.settings_dir)};
     etude::app::SongLibrary library{song_roots_for(data_dir)};
-    etude::app::HistoryStore history{data_dir, history_options_for(data_dir)};
+    etude::app::HistoryStore history{data_dir, history_options_for(data_dir, writes_files)};
     double history_open_ms = 0.0;
     etude::app::LibraryBinding library_view{library, history, data_dir / "Removed songs"};
     etude::app::CatalogueService catalogues{catalogue_options_for(opt, data_dir)};
     // New songs from outside the app: the library lists the folder again and one toast says how
     // many came. A song the app downloaded itself has its own notice, so it is taken off the
     // watcher's count (`own_downloads`, forgotten a few seconds after one, `watch_quiet_until`).
-    etude::app::FolderWatcher songs_watch{songs_watch_options(data_dir)};
+    etude::app::FolderWatcher songs_watch{songs_watch_options(data_dir, writes_files)};
     std::size_t downloads_seen = 0;
     etude::OwnDownloads own_downloads;
     // The song that is open, as the upload server's threads may read it; and the server's port.

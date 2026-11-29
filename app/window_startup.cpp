@@ -44,11 +44,15 @@ std::vector<std::filesystem::path> song_roots_for(const std::filesystem::path& d
     return song_roots;
 }
 
-etude::app::FolderWatcher::Options songs_watch_options(const std::filesystem::path& data_dir) {
+etude::app::FolderWatcher::Options songs_watch_options(const std::filesystem::path& data_dir,
+                                                       bool writes) {
     etude::app::FolderWatcher::Options options;
     options.root = data_dir / "Songs";
-    std::error_code ec;
-    std::filesystem::create_directories(options.root, ec); // the watcher needs a folder to watch
+    if (writes) {
+        std::error_code ec;
+        // The watcher needs a folder to watch.
+        std::filesystem::create_directories(options.root, ec);
+    }
     options.on_report = [] { etude::app::wake_loop(etude::app::WakeSource::FolderWatch); };
     return options;
 }
@@ -127,7 +131,7 @@ std::unique_ptr<etude::app::ui::AboutPort> make_about_port(const WindowOptions& 
             quit.type = SDL_EVENT_QUIT;
             SDL_PushEvent(&quit); // from the worker thread, which SDL allows
         };
-        if (verdict.can_install()) {
+        if (verdict.can_install() && !developer_run(opt)) {
             options.update_dir = data_dir / "update";
             std::error_code made;
             std::filesystem::create_directories(options.update_dir, made);
@@ -138,13 +142,16 @@ std::unique_ptr<etude::app::ui::AboutPort> make_about_port(const WindowOptions& 
         // A release installed under <prefix>/versions/ installs an update itself, through the root
         // helper; anything else (a build run from its own folder) opens the release page.
         const std::filesystem::path exe = etude::app::running_executable();
-        if (!exe.empty()) {
+        // A developer run has no update folder: a "ready" file there tells the helper that this
+        // version started.
+        if (!exe.empty() && !developer_run(opt)) {
             options.update_dir = etude::app::update_dir_for(exe);
         }
-        options.installs = !options.update_dir.empty() &&
-                           ::access(options.update_dir.c_str(), W_OK) == 0;
+        options.installs =
+            !options.update_dir.empty() && ::access(options.update_dir.c_str(), W_OK) == 0;
 #endif
         options.state_file = data_dir / "update-check.txt";
+        options.writes_state = !developer_run(opt);
         port = std::make_unique<etude::app::UpdateService>(
             std::move(options), [](const std::string& url) { return SDL_OpenURL(url.c_str()); });
     }
@@ -168,6 +175,7 @@ catalogue_options_for(const WindowOptions& opt, const std::filesystem::path& dat
     etude::app::CatalogueService::Options catalogue_options;
     catalogue_options.cache_dir = data_dir / "Catalogue cache";
     catalogue_options.songs_dir = data_dir / "Songs";
+    catalogue_options.keeps_cache = !developer_run(opt);
     if (opt.catalogue_sites.empty()) {
         catalogue_options.fetcher = std::make_unique<etude::app::CurlFetcher>();
     } else {

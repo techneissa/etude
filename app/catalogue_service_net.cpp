@@ -266,6 +266,9 @@ bool CatalogueService::run_file(std::size_t at) {
 }
 
 void CatalogueService::sweep_cache() {
+    if (!options_.keeps_cache) {
+        return;
+    }
     struct Cached {
         fs::path path;
         std::uint64_t bytes = 0;
@@ -368,7 +371,9 @@ void CatalogueService::net_main() {
         std::string reason;
         if (fetch_index(id, entries, reason)) {
             const std::int64_t fetched = options_.now_utc_s();
-            write_file(index_file(id), write_catalogue_cache(id, fetched, entries));
+            if (options_.keeps_cache) {
+                write_file(index_file(id), write_catalogue_cache(id, fetched, entries));
+            }
             publish(id, std::move(entries), fetched, CatalogueIndexState::Kind::Ready, {});
         } else {
             publish(id, {}, 0, CatalogueIndexState::Kind::Failed, std::move(reason));

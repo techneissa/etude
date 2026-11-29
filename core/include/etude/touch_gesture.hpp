@@ -18,6 +18,8 @@ namespace etude {
 // 1/96 inch at the panel's real size): 10 points, 2.65 mm.
 inline constexpr float kTouchSlopPt = pt_from_mm_up(kTapSlopMm); // design points
 inline constexpr double kLongPressS = 0.45;             // seconds
+// A held minus or plus button steps at the long-press time, then once every this long.
+inline constexpr double kStepRepeatS = 0.12;            // seconds
 inline constexpr double kIgnoreMouseAfterFingerS = 0.6; // seconds
 
 // Turns timestamped touch points into the gestures a touch screen needs: tap, double tap, long

@@ -24,6 +24,14 @@ std::int32_t local_utc_offset_s(std::time_t t) {
     return static_cast<std::int32_t>(local.tm_gmtoff);
 }
 
+bool developer_run(const WindowOptions& o) {
+    const bool demo = !o.about_demo.empty() || o.configs_demo || !o.crash_demo.empty() ||
+                      !o.crash_screen_reason.empty() || o.long_profile_name || o.melodies_demo ||
+                      o.order_demo || o.profiles_demo || o.replay_demo_s >= 0.0 || o.results_demo ||
+                      !o.run_demo.empty() || o.summary_demo || !o.upload_demo.empty();
+    return demo || o.headless || o.script.active() || o.audit.active();
+}
+
 void apply_look_options(const WindowOptions& o, etude::LookSettings& look) {
     if (o.key_size) {
         look.key_size = *o.key_size;

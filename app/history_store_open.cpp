@@ -24,6 +24,7 @@
 #include <variant>
 
 #include <fcntl.h>
+#include <stdlib.h> // mkdtemp
 #include <sys/file.h>
 #include <unistd.h>
 
@@ -456,11 +457,50 @@ HistoryStore::Attempt HistoryStore::open_version(std::string& why) {
     return Attempt::Ready;
 }
 
-HistoryStore::Attempt HistoryStore::open_steps(std::string& why) {
-    if (const Attempt a = check_version(why); a != Attempt::Ready) {
-        return a;
+// Opening a database writes beside it (the -shm of a WAL, the roll back of a journal a crash left),
+// so SQLite opens a copy of the files in a temporary folder, applies there what they hold, and the
+// result is copied into memory. The real files are only read.
+int HistoryStore::open_memory_copy() {
+    int rc = db_.open(":memory:");
+    if (rc != SQLITE_OK || !path_present(path())) {
+        return rc;
     }
-    int rc = db_.open(path());
+    std::error_code ec;
+    std::string name = (fs::temp_directory_path(ec) / "etude-history-XXXXXX").string();
+    if (ec || ::mkdtemp(name.data()) == nullptr) {
+        return SQLITE_CANTOPEN;
+    }
+    const fs::path scratch = name;
+    const fs::path copy = scratch / kHistoryFileName;
+    for (std::string_view suffix : {"", "-wal", "-shm", "-journal"}) {
+        fs::path from = path();
+        from += suffix;
+        fs::path to = copy;
+        to += suffix;
+        if (path_present(from) && !fs::copy_file(from, to, ec)) {
+            rc = SQLITE_CANTOPEN;
+            break;
+        }
+    }
+    if (rc == SQLITE_OK) {
+        sql::Database file;
+        rc = file.open(copy);
+        if (rc == SQLITE_OK) {
+            file.set_busy_timeout(options_.open_busy_timeout_ms);
+            rc = db_.copy_from(file);
+        }
+    }
+    fs::remove_all(scratch, ec);
+    return rc;
+}
+
+HistoryStore::Attempt HistoryStore::open_steps(std::string& why) {
+    if (!options_.in_memory) {
+        if (const Attempt a = check_version(why); a != Attempt::Ready) {
+            return a;
+        }
+    }
+    int rc = options_.in_memory ? open_memory_copy() : db_.open(path());
     if (rc != SQLITE_OK) {
         why = "cannot open (result code " + std::to_string(rc) + ")";
         return sql::classify(rc) == sql::Failure::Damaged ? Attempt::Damaged : unusable_for(rc);
@@ -730,6 +770,10 @@ bool HistoryStore::prepare_statements() {
 // back and nothing is deleted. On failure `moved` says why; on success it is the new name. A WAL
 // file left beside a new database would be replayed into it, which is why they move too.
 bool HistoryStore::set_aside(std::string& moved) {
+    if (options_.in_memory) {
+        moved = "a developer run changes no file";
+        return false;
+    }
     const fs::path main = path();
     const fs::path target = unused_name(main, ".damaged");
     if (target.empty()) {

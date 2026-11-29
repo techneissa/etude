@@ -8,7 +8,6 @@
 #include "kit_buttons.hpp"
 #include "kit_colour.hpp"
 #include "kit_core.hpp"
-#include "kit_fit.hpp"
 #include "kit_icon.hpp"
 #include "kit_internal.hpp"
 #include "kit_rows.hpp"
@@ -256,10 +255,8 @@ void microphone_rows(Kit& k, UiModel& model, const std::vector<std::string>& nam
         k.say("Microphone: system default");
     }
     for (std::size_t i = 0; i < names.size(); ++i) {
-        const FitText shown = fit(k.regular, k.s(tok::kBody), names[i],
-                                  ImGui::GetContentRegionAvail().x - k.s(60.0f));
         ImGui::PushID(static_cast<int>(i));
-        if (radio_row(k, shown.c_str(), nullptr, app.mic_device == names[i])) {
+        if (radio_row(k, names[i].c_str(), nullptr, app.mic_device == names[i])) {
             app.mic_device = names[i].substr(0, kMaxNameBytes);
             k.say("Microphone: " + names[i]);
         }

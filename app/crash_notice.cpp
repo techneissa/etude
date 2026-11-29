@@ -182,11 +182,12 @@ std::string told_name(const fs::path& dir) {
 
 // The report `name` of `dir` as the player reads it: every path scrubbed, the trace demangled, and the
 // file rewritten the same.
-CrashNotice read_notice(const fs::path& dir, const std::string& name, const etude::ScrubRules& rules) {
+CrashNotice read_notice(const fs::path& dir, const std::string& name,
+                        const etude::ScrubRules& rules, bool rewrite = true) {
     const std::string raw = read_limited(dir / name);
     // The trace's module paths came from the system, unscrubbed: now they are, in the file too.
     const std::string text = demangled_trace(etude::scrub_text(raw, rules));
-    if (text != raw) {
+    if (rewrite && text != raw) {
         write_whole(dir / name, text);
     }
     return notice_from(name, text);
@@ -210,7 +211,8 @@ std::optional<CrashNotice> start_crash_notice(const fs::path& data_dir, const et
     return notice;
 }
 
-std::optional<CrashNotice> latest_crash_notice(const fs::path& data_dir, const etude::ScrubRules& rules) {
+std::optional<CrashNotice> latest_crash_notice(const fs::path& data_dir,
+                                               const etude::ScrubRules& rules, bool rewrite) {
     const fs::path dir = data_dir / kCrashFolder;
     std::error_code ec;
     if (!fs::is_directory(dir, ec)) {
@@ -220,7 +222,7 @@ std::optional<CrashNotice> latest_crash_notice(const fs::path& data_dir, const e
     if (newest.empty()) {
         return std::nullopt;
     }
-    return read_notice(dir, newest, rules);
+    return read_notice(dir, newest, rules, rewrite);
 }
 
 CrashNotice restore_failure_notice(const std::string& reason, const etude::ScrubRules& rules) {

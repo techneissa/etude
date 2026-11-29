@@ -282,12 +282,17 @@ void TransposeMenu::popover(Kit& k, SongPort& song, const Frame& f, float below_
             const bool at_high = v.transpose >= kMaxTransposeSemitones;
             const float tools = right - 2.0f * hit - side; // Keys, then Reset at `right - hit`
             const float plus_x = tools - 2.0f * side - hit;
-            if (chip(k, "##transpose-minus", "", {left, row},
-                     {icon::kMinus, nullptr, false, !at_low})) {
+            ChipOpts step;
+            step.icon = icon::kMinus;
+            step.live = !at_low;
+            step.disabled = at_low;
+            if (chip(k, "##transpose-minus", "", {left, row}, step) || (!at_low && held_step())) {
                 song.set_transpose(v.transpose - 1, k.now_ns);
             }
-            if (chip(k, "##transpose-plus", "", {plus_x, row},
-                     {icon::kPlus, nullptr, false, !at_high})) {
+            step.icon = icon::kPlus;
+            step.live = !at_high;
+            step.disabled = at_high;
+            if (chip(k, "##transpose-plus", "", {plus_x, row}, step) || (!at_high && held_step())) {
                 song.set_transpose(v.transpose + 1, k.now_ns);
             }
             char value[text::kShort];

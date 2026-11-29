@@ -7,10 +7,6 @@ namespace etude::app {
 
 static_assert(kMaxInputSlots == MidiInput::kMaxPorts);
 
-bool developer_run(const WindowOptions& opt) {
-    return opt.script.active() || opt.audit.active() || opt.headless;
-}
-
 int icon_title_for(const WindowOptions& opt) {
     if (opt.icon_title >= 0) {
         return opt.icon_title;

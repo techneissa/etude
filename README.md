@@ -4,13 +4,11 @@
 
 <h1>Etude</h1>
 
-**Learn piano with falling notes on a MIDI keyboard, a touch screen or your computer.**
+**A piano practice station: a Raspberry Pi 5, a touch screen and your keyboard, with notes falling to the keys.**
 
-Free and open source, built for Raspberry Pi 5 and running on macOS and Linux.
+Free and open source. Made for touch first, on a screen of 13 inches or more (15 inches is ideal).
 
-Designed for touch first, on a screen of 13 inches or more (15 inches is ideal).
-
-![platform](https://img.shields.io/badge/platform-Raspberry%20Pi%205%20%C2%B7%20macOS%20%C2%B7%20Linux-informational)
+![platform](https://img.shields.io/badge/platform-Raspberry%20Pi%205%20%2B%20touch%20screen-informational)
 ![C++](https://img.shields.io/badge/C%2B%2B-20-blue)
 ![license](https://img.shields.io/badge/license-GPL--3.0-green)
 [![CI](https://img.shields.io/github/actions/workflow/status/techneissa/etude/ci.yml?branch=main&label=CI)](https://github.com/techneissa/etude/actions/workflows/ci.yml)
@@ -79,32 +77,49 @@ Note styles, colours and hit effects.<br>
 </tr>
 </table>
 
-Also: play with a USB MIDI keyboard, the on-screen keys, your computer keyboard or a microphone (experimental). Open MIDI, MusicXML, MuseScore and ABC songs, and add them from a USB stick, a network folder or a phone. Update from the app, with rollback.
+Also: play with a USB MIDI keyboard, the on-screen keys or a microphone (experimental). Open MIDI, MusicXML, MuseScore and ABC songs, and add them from a USB stick, a network folder or a phone. Everything works by touch, so the Pi needs no mouse or computer keyboard. Update from the app, with rollback.
 
-## Getting started
+## What you need
 
-You need a C++20 compiler, CMake 3.25 or newer, [Ninja](https://ninja-build.org) and [just](https://github.com/casey/just).
+| Part | What to get |
+| --- | --- |
+| Computer | Raspberry Pi 5 (4 GB or 8 GB) with the official active cooler and the official 27 W USB-C power supply |
+| Screen | A touch monitor of 13 to 18.5 inches with HDMI and USB touch (one that shows up as a standard touch screen) |
+| Storage | A 32 GB or larger A2 microSD card, or an NVMe drive |
+| Keyboard | Any USB MIDI keyboard. The reference is the Yamaha PSR-E383 (61 keys). No keyboard? Play the on-screen keys. |
 
-1. Install the tools.
-   - **macOS:** `xcode-select --install`, then `brew install cmake ninja just`.
-   - **Linux (Debian, Ubuntu, Raspberry Pi OS):** `sudo apt install build-essential cmake ninja-build pkg-config libasound2-dev libudev-dev libdrm-dev libgbm-dev libegl-dev libgles-dev libx11-dev libxext-dev libxcursor-dev libxi-dev libxfixes-dev libxrandr-dev libxss-dev libxtst-dev libwayland-dev libxkbcommon-dev wayland-protocols libdecor-0-dev libcurl4-openssl-dev`
-2. Build and run:
+Power each monitor from its own supply, not from the Pi's USB ports.
+
+## Install on a Raspberry Pi
+
+1. Flash **Raspberry Pi OS Lite (64-bit)** with Raspberry Pi Imager. Set a user, Wi-Fi and SSH in its settings.
+2. Plug in the touch monitor (HDMI and its USB touch cable) and the keyboard, boot, and log in.
+3. Get the code and set it up:
 
    ```
-   just build    # configure and build everything
-   just run      # build and start the app
+   sudo apt-get install -y git
+   git clone https://github.com/techneissa/etude.git && cd etude
+   sudo deploy/pi/setup.sh --dry-run            # read the plan first
+   sudo deploy/pi/setup.sh --enable kmsdrm      # build, install, start Etude at boot
    ```
 
-The first configure downloads the dependencies and the piano samples (148 MB, cached once per user). For a silent piano without the samples, configure with `-DETUDE_PIANO_FROM_SOURCE=OFF`.
+   It installs the packages, builds in Release (the first build takes a while), installs the app to `/opt/etude` and starts it on the screen at every boot. The first build also downloads the piano samples (148 MB).
+   Add `--share` to also share a song folder on your home network, for adding songs from a computer.
+4. Reboot. Etude opens full screen; everything from here is by touch.
+
+Hardware testing on the Pi is still going on. [deploy/pi/CHECKLIST.md](deploy/pi/CHECKLIST.md) lists the checks; if a step fails, please open an issue with its output.
 
 ## Using it
 
-Put song files in the `Songs` folder of the settings folder, or open one with `etude --song FILE`. The settings folder is `~/Library/Application Support/io.github.techneissa.etude` on macOS and `~/.local/share/io.github.techneissa.etude` on Linux.
+Add songs from the library: Get songs (free catalogues), a USB stick, a network folder, or your phone over Wi-Fi. They are kept in the `Songs` folder of the settings folder (on the Pi, Etude runs as its own `etude` user: `/home/etude/.local/share/io.github.techneissa.etude`).
 
 - **Top row:** the song library, Learn, the profile switcher and the settings (gear).
 - **Bar:** tap the handle at the top for play, skip, hands, tempo, Flow or Wait and the song's sections.
 - **Sheet music:** the button beside the score switches between falling notes, sheet and both.
 - **(i) buttons:** each setting explains itself.
+
+<details>
+<summary>With a computer keyboard (for development)</summary>
 
 | Key | Action |
 | --- | --- |
@@ -119,11 +134,27 @@ Put song files in the `Songs` folder of the settings folder, or open one with `e
 | `Page Down` / `Page Up` | Next / previous song |
 | `Esc` | Close the settings, then quit |
 
+</details>
+
 `etude --help` lists the other options.
 
-## Raspberry Pi
+## Build on Linux or macOS
 
-On Raspberry Pi OS (64-bit), run `just pi-setup`. It installs the packages, builds in Release, installs the app to `/opt/etude` and sets it to start on the console. `just pi-setup --dry-run` prints the plan first. [deploy/pi/CHECKLIST.md](deploy/pi/CHECKLIST.md) lists the hardware checks.
+The Pi is the target. Etude also builds on a Linux or macOS computer, for development and for trying it without a Pi; there it runs in a window, with a mouse or a trackpad standing in for touch.
+
+You need a C++20 compiler, CMake 3.25 or newer, [Ninja](https://ninja-build.org) and [just](https://github.com/casey/just).
+
+1. Install the tools.
+   - **Linux (Debian, Ubuntu):** `sudo apt install build-essential cmake ninja-build pkg-config libasound2-dev libudev-dev libdrm-dev libgbm-dev libegl-dev libgles-dev libx11-dev libxext-dev libxcursor-dev libxi-dev libxfixes-dev libxrandr-dev libxss-dev libxtst-dev libwayland-dev libxkbcommon-dev wayland-protocols libdecor-0-dev libcurl4-openssl-dev`
+   - **macOS:** `xcode-select --install`, then `brew install cmake ninja just`.
+2. Build and run:
+
+   ```
+   just build    # configure and build everything
+   just run      # build and start the app
+   ```
+
+The first configure downloads the dependencies and the piano samples (148 MB, cached once per user). For a silent piano without the samples, configure with `-DETUDE_PIANO_FROM_SOURCE=OFF`. On macOS the settings folder is `~/Library/Application Support/io.github.techneissa.etude`; open a song directly with `etude --song FILE`.
 
 ## Roadmap
 

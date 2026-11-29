@@ -89,8 +89,9 @@ std::string refusal_text(etude::ProfileResult result) {
 
 } // namespace
 
-HistoryOptions history_options_for(const std::filesystem::path& data_dir) {
+HistoryOptions history_options_for(const std::filesystem::path& data_dir, bool writes) {
     HistoryOptions options;
+    options.in_memory = !writes;
     options.profile_id = saved_active_profile(data_dir);
     return options;
 }

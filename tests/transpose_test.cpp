@@ -652,6 +652,73 @@ TEST_CASE("screen keys: a chord plays every finger's key, a slide moves the note
     }
 }
 
+TEST_CASE("screen keys: ten at most, no slide-ins from outside") {
+    const PointerGeometry g = whole(kRange88); // white keys 23 px wide
+    enum Op { Down, Move, Up };
+    struct Step {
+        Op op;
+        PointerKeys::PointerId id;
+        float x;
+        int sounding;     // notes held right after the step: a down sounds in its own call
+        float y = 650.0f; // on the keys
+    };
+    struct Row {
+        const char* rule;
+        std::vector<Step> steps;
+    };
+    std::vector<Step> ten;
+    for (int i = 0; i < 10; ++i) {
+        ten.push_back({Down, static_cast<PointerKeys::PointerId>(i),
+                       10.0f + 25.0f * static_cast<float>(i), i + 1});
+    }
+    // The 11th is silent, also on a held key, and stays so after a lift makes room.
+    for (const Step& s :
+         {Step{Down, 10, 270, 10}, Step{Down, 11, 10, 10}, Step{Up, 11, 10, 10}, Step{Up, 0, 10, 9},
+          Step{Move, 10, 300, 9}, Step{Up, 10, 300, 9}, Step{Down, 12, 300, 10}}) {
+        ten.push_back(s);
+    }
+    const Row rows[] = {
+        {"ten at once", ten},
+        {"starts outside the keys",
+         {{Down, 1, 100, 1},
+          {Down, 2, 100, 1, 710}, // below
+          {Move, 2, 400, 1},
+          {Move, 2, 100, 1},
+          {Up, 2, 100, 1},
+          {Down, 3, 400, 1, 490}, // above
+          {Move, 3, 400, 1},
+          {Up, 3, 400, 1}}},
+    };
+    for (const Row& row : rows) {
+        CAPTURE(row.rule);
+        PointerKeys p;
+        KeyState state;
+        Events out;
+        for (std::size_t i = 0; i < row.steps.size(); ++i) {
+            const Step& s = row.steps[i];
+            CAPTURE(i);
+            if (s.op == Down) {
+                p.down(s.id, s.x, s.y, g, 1, out);
+            } else if (s.op == Move) {
+                p.move(s.id, s.x, s.y, g, 1, out);
+            } else {
+                p.up(s.id, 1, out);
+            }
+            for (const MidiEvent& e : out) {
+                state.apply(e);
+            }
+            out.clear();
+            CHECK(p.held_notes() == s.sounding);
+            CHECK(state.held_count() == s.sounding);
+        }
+        p.release_all(2, out);
+        for (const MidiEvent& e : out) {
+            state.apply(e);
+        }
+        CHECK(state.held_count() == 0); // nothing sticks
+    }
+}
+
 TEST_CASE(
     "falling notes: the key shown is the transposed one, folded at the edges, unplayable marked") {
     struct Row {

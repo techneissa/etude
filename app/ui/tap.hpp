@@ -37,6 +37,11 @@ bool tapped(bool pressed);
 int hold_repeats_now(double repeat_s);
 bool held_still();
 
+// The one hold-to-repeat rule of every minus and plus button: true when the item just drawn is held
+// still on itself and a step falls in this frame (core `kLongPressS`, then each `kStepRepeatS`).
+// The release after such a hold is no tap. Ask only while the button's direction is open.
+bool held_step();
+
 // What the item just drawn was pressed for: a tap, or a hold (a press held still past the
 // long-press time, or a right click).
 struct Press {

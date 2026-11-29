@@ -33,7 +33,8 @@ RendererPath saved_renderer(const std::filesystem::path& directory);
 
 class Persistence {
   public:
-    explicit Persistence(std::filesystem::path directory);
+    // With `writes` false (a developer run) the file is read and never written.
+    explicit Persistence(std::filesystem::path directory, bool writes = true);
     // Finishes a save that is queued or under way, then ends the thread.
     ~Persistence();
     Persistence(const Persistence&) = delete;
@@ -93,7 +94,7 @@ class Persistence {
     bool dirty_ = false;
     std::int64_t changed_at_ns_ = 0;
     bool heal_ = false;      // the main file was missing or damaged and the backup was used
-    bool read_only_ = false; // a newer major version: never write over it
+    bool read_only_ = false; // never write: a developer run, or a file of a newer major version
     bool warned_failure_ = false;
 
     // The writer. `job_` is the model to write, kept between saves; the frame thread touches it
