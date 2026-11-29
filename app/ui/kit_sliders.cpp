@@ -128,8 +128,11 @@ bool slider_track(Kit& k, ImDrawList* dl, float* t, const SliderGeom& g) {
     const float tx0 = g.tx0;
     const float tx1 = g.tx1;
     // The hit area is the whole track row, the knob's radius past each end.
-    ImGui::SetCursorScreenPos({tx0 - k.s(kKnobReach), g.y});
-    ImGui::InvisibleButton("##track", {g.hit_x1 - tx0 + k.s(kKnobReach), h});
+    const float hit_x0 = tx0 - k.s(kKnobReach);
+    const float hit_w = g.hit_x1 - hit_x0;
+    k.block_edge_swipe({hit_x0, g.y, hit_w, h});
+    ImGui::SetCursorScreenPos({hit_x0, g.y});
+    ImGui::InvisibleButton("##track", {hit_w, h});
     const bool active = ImGui::IsItemActive();
     k.slider_held = k.slider_held || active;
     // The knob is the slider's state: it grows from the frame a finger lands on it.

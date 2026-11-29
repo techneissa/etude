@@ -52,7 +52,7 @@ void LearnScreen::draw_chords(Kit& k, UiModel& model, LearnPort& port, const Box
     const int count = chord_inversion_count(app.learn_chord);
     app.learn_inversion = std::clamp(app.learn_inversion, 0, std::max(count - 1, 0));
     if (draw_back(k, c.back, "##learn-back")) {
-        page_ = Page::Gallery;
+        back();
     }
     label_at(k, dl, k.bold, k.s(tok::kTitle), c.title, LabelAlign::Left,
              c.name_in_header ? col::kText2 : col::kText, "Chords");

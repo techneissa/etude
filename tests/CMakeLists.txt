@@ -21,6 +21,7 @@ add_executable(etude_tests
   settings_test.cpp
   share_setup_script_test.cpp
   timing_test.cpp
+  touch_gesture_test.cpp
   transpose_test.cpp
   update_test.cpp
   upload_test.cpp)

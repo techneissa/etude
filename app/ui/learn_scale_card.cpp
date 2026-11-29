@@ -65,7 +65,7 @@ void LearnScreen::draw_scales(Kit& k, UiModel& model, LearnPort& port, const Box
     const LearnCardLayout c = learn_card_layout(area, k.u, cells, learn_measure_tabs(k, 0));
     ImDrawList* dl = ImGui::GetWindowDrawList();
     if (draw_back(k, c.back, "##learn-back")) {
-        page_ = Page::Gallery;
+        back();
     }
     label_at(k, dl, k.bold, k.s(tok::kTitle), c.title, LabelAlign::Left,
              c.name_in_header ? col::kText2 : col::kText, "Scales");
@@ -191,6 +191,7 @@ void LearnScreen::draw_types(Kit& k, AppSettings& app, const LearnCardLayout& c)
 void LearnScreen::draw_keyboard(Kit& k, const ScaleDiagram& d, const LearnCardLayout& c,
                                 float right_alpha, float left_alpha, const char* none,
                                 const LearnKeyPaint& paint, const LearnLit* lit) {
+    k.block_edge_swipe({c.keyboard.x0, c.keyboard.y0, c.keyboard.w(), c.keyboard.h()});
     ImDrawList* dl = ImGui::GetWindowDrawList();
     learn_draw_keys(k, dl, c.keyboard, d, true, paint, lit);
     if (!d.fingering) {
@@ -260,6 +261,7 @@ void LearnScreen::draw_scale_name(Kit& k, const AppSettings& app, const LearnCar
 // The pointer on the strip: a press on it may become a scroll (the chip under it then lets go), the
 // wheel scrolls it too.
 void LearnScreen::strip_pointer(Kit& k, const Box& view) {
+    k.block_edge_swipe({view.x0, view.y0, view.w(), view.h()});
     const ImGuiIO& io = ImGui::GetIO();
     const bool hovered = ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem) &&
                          view.holds({io.MousePos.x, io.MousePos.y, io.MousePos.x, io.MousePos.y});

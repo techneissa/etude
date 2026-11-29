@@ -59,6 +59,9 @@ void LibraryScreen::close() {
 
 bool LibraryScreen::back() {
     if (progress_.is_open()) {
+        if (progress_.back()) {
+            return true;
+        }
         progress_.close();
         return true;
     }

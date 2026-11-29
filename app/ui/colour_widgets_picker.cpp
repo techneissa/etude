@@ -101,6 +101,7 @@ void thumb_halo(const Kit& k, ImDrawList* dl, const char* name, ImVec2 centre, I
 std::optional<float> bar_drag(Kit& k, ImDrawList* dl, const char* id, ImVec2 a, ImVec2 b,
                               float row_top, float row_h, float t, bool* ended) {
     const float r = (b.y - a.y) * 0.5f;
+    k.block_edge_swipe({a.x, row_top, b.x - a.x, row_h});
     ImGui::SetCursorScreenPos({a.x, row_top});
     ImGui::InvisibleButton(id, {b.x - a.x, row_h});
     const ImGuiIO& io = ImGui::GetIO();
@@ -311,6 +312,7 @@ void picker_block(Kit& k, LookSettings& look, float width) {
     }
 
     square_gradient(dl, sa, sb, g_picker.pick.hue);
+    k.block_edge_swipe({sa.x, sa.y, width, square_h});
     ImGui::SetCursorScreenPos(sa);
     ImGui::InvisibleButton("##square", {width, square_h});
     const ImGuiIO& io = ImGui::GetIO();

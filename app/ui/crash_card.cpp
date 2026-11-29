@@ -79,6 +79,18 @@ ChipOpts crash_button_opts(const Kit& k, float label_pt, float grow, float w) {
     return o;
 }
 
+bool CrashCard::back() {
+    if (stage_ == Stage::Qr) {
+        stage_ = Stage::Report;
+        return true;
+    }
+    if (stage_ == Stage::Report) {
+        stage_ = Stage::Notice;
+        return true;
+    }
+    return false;
+}
+
 CrashChoice CrashCard::draw(Kit& k, const CrashView* view, const RectF& area, ImVec2 display,
                             float top) {
     want_ = view != nullptr;

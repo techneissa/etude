@@ -50,6 +50,8 @@ class CrashCard {
     CrashChoice draw_report_sheet(Kit& k, const CrashView& v, ImVec2 display, float top);
     bool report_open() const { return stage_ != Stage::Notice; }
     void close_report() { stage_ = Stage::Notice; }
+    // Steps back from the QR view to the report, or from the report to the notice.
+    bool back();
     // The report's sheet covers the screen (as the settings sheet does): what lies under it waits.
     bool sheet_up() const { return want_ && stage_ != Stage::Notice; }
 

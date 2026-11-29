@@ -132,8 +132,16 @@ void PitchDetector::Impl::hop() {
     float energy = 0.0f;
     const float flux = spectral_flux(&energy);
     if (!gate_open) {
-        if (state == State::Acquiring && written - onset >= kShortestUnsure) {
-            not_sure();
+        if (state == State::Acquiring) {
+            // Expected-note mode owes every note an answer, however soon it stopped; only the
+            // click that cuts off a note already answered gets none.
+            const bool brief = written - onset < kShortestUnsure;
+            if (brief && expected_count > 0 && !after_answer) {
+                last_present = last_absent = 0; // too short to press any key of a chord
+                not_sure();
+            } else if (!brief) {
+                not_sure();
+            }
         }
         end_current_note();
         state = State::Idle;

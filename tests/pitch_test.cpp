@@ -264,6 +264,16 @@ TEST_CASE("expected note: a wrong, unclear or missing answer is an explicit not 
     CHECK(gone.sample - gone.onset_sample < ExpectedNoteChecker::window_samples(21, kRate));
 }
 
+TEST_CASE("expected note: a note already answered and then cut off gets no second answer") {
+    std::vector<float> audio = tone(grid_hz(60), rich(0.3), kRate / 2, 4800);
+    std::fill(audio.begin() + 14400, audio.end(), 0.0f);
+    PitchDetector d;
+    const int expected = 60;
+    d.set_expected_notes(&expected, 1);
+    const auto events = run_detector(d, audio.data(), static_cast<int>(audio.size()));
+    CHECK(count_type(events, PitchEventType::Expected) == 1);
+}
+
 TEST_CASE("expected note: two keys away, two keys at once or the octave below") {
     ExpectedNoteChecker checker(kRate);
     check_not_sure(checker.check(tone(grid_hz(62), rich(0.3), 8192).data(), long_frame(60), 60));

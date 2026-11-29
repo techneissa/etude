@@ -74,6 +74,8 @@ class SectionEditor {
 
     // Draws the editor below the top row. Returns true when it asks to close.
     bool draw(Kit& k, const Frame& f);
+    // Drops any in-progress gesture (an edge swipe claimed the touch).
+    void cancel_touch();
 
     // The lane: the editor docked in `lane` (points) under the section band, with the whole song
     // shown and the cursor at the playhead when it opens. `bubble` is where the magnifier may float

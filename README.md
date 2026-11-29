@@ -36,7 +36,7 @@ Notes fall to the keys. Flow grades you, Wait waits.<br>
 <td width="50%" valign="top">
 <img src="docs-public/icons/monitor.svg" width="20" height="20" align="top">&nbsp;<b>Three views</b><br>
 Falling notes, sheet music, or both.<br>
-<a href="docs-public/screenshots/falling.png"><img src="docs-public/screenshots/falling.png" alt="Falling notes only" width="32%"></a> <a href="docs-public/screenshots/dual.png"><img src="docs-public/screenshots/dual.png" alt="Sheet music above falling notes" width="32%"></a> <a href="docs-public/screenshots/sheet.png"><img src="docs-public/screenshots/sheet.png" alt="Sheet music only, with a moving cursor" width="32%"></a>
+<img src="docs-public/screenshots/sheet.png" alt="Sheet music only, with a moving cursor">
 </td>
 </tr>
 <tr>
@@ -55,7 +55,7 @@ Loops, sections, practice lists, speed and one hand.<br>
 <td width="50%" valign="top">
 <img src="docs-public/icons/graduation-cap.svg" width="20" height="20" align="top">&nbsp;<b>Learn</b><br>
 Scales, chords, ear training and melodies.<br>
-<a href="docs-public/screenshots/learn.png"><img src="docs-public/screenshots/learn.png" alt="The Learn screen: Scales, Chords, Ear and Melodies" width="49%"></a> <a href="docs-public/screenshots/learn-scales.png"><img src="docs-public/screenshots/learn-scales.png" alt="The scale trainer showing C major with fingering" width="49%"></a>
+<img src="docs-public/screenshots/learn-scales.png" alt="The scale trainer showing C major with fingering">
 </td>
 <td width="50%" valign="top">
 <img src="docs-public/icons/user.svg" width="20" height="20" align="top">&nbsp;<b>Profiles</b><br>
@@ -67,7 +67,7 @@ A profile for each player, with its own streak.<br>
 <td width="50%" valign="top">
 <img src="docs-public/icons/trophy.svg" width="20" height="20" align="top">&nbsp;<b>Achievements</b><br>
 Medals, streaks and progress charts.<br>
-<a href="docs-public/screenshots/progress.png"><img src="docs-public/screenshots/progress.png" alt="A practice calendar, an accuracy chart and the best score of each song" width="49%"></a> <a href="docs-public/screenshots/medals.jpg"><img src="docs-public/screenshots/medals.jpg" alt="Medals from wood to obsidian, with those closest to the next tier" width="49%"></a>
+<img src="docs-public/screenshots/medals.jpg" alt="Medals from wood to obsidian, with those closest to the next tier">
 </td>
 <td width="50%" valign="top">
 <img src="docs-public/icons/palette.svg" width="20" height="20" align="top">&nbsp;<b>Effects</b><br>
@@ -76,6 +76,15 @@ Note styles, colours and hit effects.<br>
 </td>
 </tr>
 </table>
+
+<details>
+<summary>More screenshots</summary>
+
+<p><b>Falling notes only</b><br><img src="docs-public/screenshots/falling.png" alt="Falling notes only"></p>
+<p><b>Learn</b><br><img src="docs-public/screenshots/learn.png" alt="The Learn screen: Scales, Chords, Ear and Melodies"></p>
+<p><b>Progress</b><br><img src="docs-public/screenshots/progress.png" alt="A practice calendar, an accuracy chart and the best score of each song"></p>
+
+</details>
 
 Also: play with a USB MIDI keyboard, the on-screen keys or a microphone (experimental). Open MIDI, MusicXML, MuseScore and ABC songs, and add them from a USB stick, a network folder or a phone. Everything works by touch, so the Pi needs no mouse or computer keyboard. Update from the app, with rollback.
 

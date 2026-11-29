@@ -20,6 +20,7 @@
 #include "kit_sliders.hpp"
 #include "kit_state.hpp"
 #include "kit_text.hpp"
+#include "row_columns.hpp"
 #include "settings_catalogue.hpp"
 #include "settings_defaults.hpp"
 #include "tap.hpp"
@@ -402,15 +403,17 @@ void TempoControls::popover(Kit& k, UiModel& model, SongPort& song, const Frame&
                             v.speed_percent < kMaxSpeedPercent)) {
                 song.set_speed(step_speed(v.speed_percent, 1), k.now_ns);
             }
-            const float x0 = p.x + cell + gap + k.s(14.0f);
-            const float x1 = p.x + inner - cell - gap - k.s(14.0f);
-            ImGui::SetCursorScreenPos({x0 - k.s(14.0f), p.y});
-            ImGui::InvisibleButton("##speed", {x1 - x0 + k.s(28.0f), row_h});
+            const float reach = k.s(kKnobReach);
+            const float x0 = p.x + cell + gap + reach;
+            const float x1 = p.x + inner - cell - gap - reach;
+            k.block_edge_swipe({x0 - reach, p.y, x1 - x0 + 2.0f * reach, row_h});
+            ImGui::SetCursorScreenPos({x0 - reach, p.y});
+            ImGui::InvisibleButton("##speed", {x1 - x0 + 2.0f * reach, row_h});
             const bool active = ImGui::IsItemActive();
             // The knob is the slider's state; it stays in the slider's row.
             const State st = item_state(k, false);
-            audit::face("##speed", {x0 - k.s(14.0f), p.y}, {x1 + k.s(14.0f), p.y + row_h},
-                        {x0 - k.s(14.0f), p.y}, {x1 + k.s(14.0f), p.y + row_h}, dl);
+            audit::face("##speed", {x0 - reach, p.y}, {x1 + reach, p.y + row_h},
+                        {x0 - reach, p.y}, {x1 + reach, p.y + row_h}, dl);
             const ImGuiIO& io = ImGui::GetIO();
             const SliderTrack track{x0, x1};
             const float span = static_cast<float>(kMaxSpeedPercent - kMinSpeedPercent);

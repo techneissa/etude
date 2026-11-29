@@ -135,6 +135,7 @@ void MelodiesView::page_pointer(Kit& k, const Box& body, float max_scroll_pt) {
 // The pointer on one path's row: a press on it may become a sideways scroll (the tile under it lets
 // go), and the wheel's sideways turn scrolls it.
 void MelodiesView::row_pointer(Kit& k, std::size_t path, const Box& view) {
+    k.block_edge_swipe({view.x0, view.y0, view.w(), view.h()});
     ChipStrip& strip = strips_[path];
     const ImGuiIO& io = ImGui::GetIO();
     const bool hovered = ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem) &&

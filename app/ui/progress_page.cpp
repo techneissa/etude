@@ -135,6 +135,14 @@ void ProgressPage::open_medals(int ladder_of) {
     }
 }
 
+bool ProgressPage::back() {
+    if (tab_ == ProgressTab::Medals && wall_.ladder_open()) {
+        wall_.close_ladder();
+        return true;
+    }
+    return false;
+}
+
 ProgressPage::Ask ProgressPage::take_ask() {
     const Ask out = ask_;
     ask_ = {};

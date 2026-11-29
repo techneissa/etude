@@ -69,8 +69,9 @@ void Ui::Impl::decide_bar(DrawFrame& d) {
     // The library's, Learn's and the menu's buttons are not part of the row that reveals the bar.
     const bool on_library = library_button && in_rect(lay.library, m, scale);
     const bool on_learn = d.learn_button && in_rect(lay.learn, m, scale);
-    const bool on_profile = (d.profile_chip && box_has(d.profile_box, m)) ||
-                            (d.menu_button && box_has(d.menu_box, m)); // the chip, or the menu button
+    const bool on_profile =
+        (d.profile_chip && box_has(d.profile_box, m)) ||
+        (d.menu_button && box_has(d.menu_box, m)); // the chip, or the menu button
     const bool in_row = mouse_valid && m.y >= f.row_min.y && m.y < f.row_max.y + reach &&
                         m.x >= 0.0f && m.x < f.display.x && !on_gear && !on_library && !on_learn &&
                         !on_profile && !im.scale_pill.contains(m);
@@ -136,23 +137,28 @@ void Ui::Impl::swipe_bar(DrawFrame& d) {
     area.row_bottom = f.row_max.y;
     area.bar_bottom = f.row_max.y + d.under_bar;
     area.unit = k.u;
+    const EdgeTarget target = im.active_edge_target();
+    EdgeSwipeArea edge_area;
+    edge_area.enabled = im.swipe_from_finger && target != EdgeTarget::None;
+    edge_area.left = 0.0f;
+    edge_area.top = f.row_max.y;
+    edge_area.bottom = target == EdgeTarget::Summary ? f.keyboard_top : 0.0f;
+    edge_area.unit = k.u;
     for (const GestureRecognizer::Event& e : im.swipe_input.events()) {
         const BarSwipe seen = im.swipe.on_event(e, area);
-        if (modal || seen == BarSwipe::None) {
-            continue;
+        if (!modal && seen != BarSwipe::None) {
+            // From the claim on the touch is the bar's: no tap on the button under the finger, no
+            // scrub, long press or seek on the section band.
+            im.cancel_swipe_touch();
+            if (seen == BarSwipe::Reveal) {
+                use_bar(k);
+            } else if (seen == BarSwipe::Hide && !pinned && !lane) {
+                im.revealed = false;
+                im.bar->close_popovers();
+                im.band.close_popovers();
+            }
         }
-        // From the claim on the touch is the bar's: no tap on the button under the finger, no
-        // scrub, long press or seek on the section band.
-        ImGui::ClearActiveID();
-        tap_cancel();
-        im.band.cancel_touch();
-        if (seen == BarSwipe::Reveal) {
-            use_bar(k);
-        } else if (seen == BarSwipe::Hide && !pinned && !lane) {
-            im.revealed = false;
-            im.bar->close_popovers();
-            im.band.close_popovers();
-        }
+        im.handle_edge_swipe(d, e, target, edge_area);
     }
     im.swipe_input.clear_events();
 }
@@ -175,6 +181,7 @@ void Ui::Impl::ease_bar(DrawFrame& d) {
 
     im.open_p = approach(im.open_p, im.open ? 1.0f : 0.0f, k.dt, tok::kSheet);
     d.open_ease = ease_out(im.open_p);
+    im.ease_edge_swipe(k);
 }
 
 // Where the bar goes: the layout gives it the right end of the status area (or its middle),

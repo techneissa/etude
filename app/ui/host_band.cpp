@@ -65,8 +65,10 @@ void Ui::Impl::draw_band(DrawFrame& d) {
     // The replay's bar draws the band's row itself (draw_bar).
     const bool replay = d.info.replay != nullptr;
     if (band_shown && !replay) {
+        k.block_edge_swipe(d.band_place.band);
         im.band.draw(k, d.song, d.band_place);
         if (!lane_rect.empty() && im.editor->lane_open()) {
+            k.block_edge_swipe(lane_rect);
             // The magnifier may float anywhere under the top row while a handle is dragged.
             const RectF bubble{0.0f, f.row_max.y, f.display.x, f.keyboard_top - f.row_max.y};
             im.editor->draw_lane(k, lane_rect, bubble);

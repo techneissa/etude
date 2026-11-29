@@ -17,10 +17,24 @@ namespace etude {
 // The slop is `kTapSlopMm` of real screen, rounded up to a whole design point (a design point is
 // 1/96 inch at the panel's real size): 10 points, 2.65 mm.
 inline constexpr float kTouchSlopPt = pt_from_mm_up(kTapSlopMm); // design points
-inline constexpr double kLongPressS = 0.45;             // seconds
+inline constexpr double kLongPressS = 0.45; // seconds
 // A held minus or plus button steps at the long-press time, then once every this long.
 inline constexpr double kStepRepeatS = 0.12;            // seconds
 inline constexpr double kIgnoreMouseAfterFingerS = 0.6; // seconds
+// Left-edge back swipe: a finger that lands within `kEdgeSwipeZoneMm` of the left edge and moves
+// right past `kEdgeSwipeTravelMm` at least as fast as `kEdgeSwipeMinSpeedMmS` goes back; a
+// cancelled swipe snaps the page back over `kEdgeSwipeSnapS`.
+inline constexpr float kEdgeSwipeZoneMm = 7.0f;                                // mm from left edge
+inline constexpr float kEdgeSwipeZonePt = pt_from_mm_up(kEdgeSwipeZoneMm);     // design points
+inline constexpr float kEdgeSwipeTravelMm = 18.0f;                             // mm rightward travel
+inline constexpr float kEdgeSwipeTravelPt = pt_from_mm_up(kEdgeSwipeTravelMm); // design points
+inline constexpr float kEdgeSwipeMinSpeedMmS = 40.0f;                          // mm/s rightward at lift
+inline constexpr float kEdgeSwipeMinSpeedPt =
+    pt_from_mm_up(kEdgeSwipeMinSpeedMmS);       // design points/s
+inline constexpr float kEdgeSwipeSnapS = 0.16f; // seconds to snap back
+// Horizontal counterpart of `kDragAxisRatio` (`decide_drag_axis`): an edge swipe claims a drag only
+// when rightward travel is at least `kEdgeSwipeAxisRatio` times vertical travel at the touch slop.
+inline constexpr float kEdgeSwipeAxisRatio = 1.5f;
 
 // Turns timestamped touch points into the gestures a touch screen needs: tap, double tap, long
 // press, drag, two-finger pinch, and the momentum that carries a drag or a pinch on after the
@@ -261,6 +275,46 @@ class BarSwipeTracker {
     bool claimed_ = false;
     DragAxis axis_ = DragAxis::Undecided;
     float start_y_ = 0.0f;
+};
+
+// Left-edge back swipe. A single finger that lands within `kEdgeSwipeZonePt` (scaled by `unit`) of
+// the left edge (`area.left`), in the vertical band `[area.top, area.bottom)` (unbounded below when
+// `bottom <= top`), not on a blocked control, and starts moving horizontally right (at least
+// `kDragAxisRatio` times its vertical move at the slop) claims the touch so controls under it let
+// go and the page can follow `offset()`. Lifting after at least `kEdgeSwipeTravelPt * unit`
+// rightward travel and at least `kEdgeSwipeMinSpeedPt * unit` rightward speed reports `Fire`; a
+// short, slow, reversed or multi-finger touch reports `Cancel` so the page snaps back.
+enum class EdgeSwipe : std::uint8_t {
+    None,
+    Claim,  // this touch is a back swipe: controls under it let go, page starts following
+    Move,   // the finger moved while swiping: read `offset()`
+    Fire,   // lifted past the travel and speed thresholds: go back or close
+    Cancel, // ended without firing: snap the page back
+};
+
+struct EdgeSwipeArea {
+    bool enabled = false; // a page that can go back is open and accepts a touch swipe
+    bool blocked = false; // the touch began on a sideways-dragging control or screen keys
+    float left = 0.0f;    // left edge in caller units
+    float top = 0.0f;     // swipes begin at or below this (under the top row)
+    float bottom = 0.0f;  // swipes begin strictly above this (`bottom <= top`: no lower bound)
+    float unit = 1.0f;    // caller units per design point
+};
+
+class EdgeSwipeTracker {
+  public:
+    EdgeSwipe on_event(const GestureRecognizer::Event& event, const EdgeSwipeArea& area);
+    float offset() const { return claimed_ ? offset_ : 0.0f; }
+    bool active() const { return claimed_; }
+    void reset();
+
+  private:
+    bool tracking_ = false;
+    bool claimed_ = false;
+    DragAxis axis_ = DragAxis::Undecided;
+    float start_x_ = 0.0f;
+    float claim_dx_ = 0.0f; // rightward travel at the moment of claim, so `offset()` starts at 0
+    float offset_ = 0.0f;
 };
 
 } // namespace etude

@@ -30,6 +30,8 @@ class ProgressPage {
     void open_medals(int ladder_of);
     void close() { open_ = false; }
     bool is_open() const { return open_; }
+    // Closes an open medal ladder; false when none was open (the page itself should close).
+    bool back();
     // Draws the page filling `area`; true when Back was tapped. The daily goal of the profile in use
     // and the wall's view are in `app`.
     bool draw(Kit& k, LibraryPort& port, const Box& area, etude::AppSettings& app);

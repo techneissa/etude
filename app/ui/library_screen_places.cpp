@@ -38,6 +38,7 @@ using namespace lib_shared;
 // A row that scrolls sideways under a finger (a shelf, the places): the drag and its coasting, and
 // a trackpad's sideways scroll. `id` names the row; `offset` is its scroll, `max` its end.
 void LibraryScreen::sideways(Kit& k, int id, const Box& row, float& offset, float max) {
+    k.block_edge_swipe({row.x0, row.y0, row.w(), row.h()});
     const ImGuiIO& io = ImGui::GetIO();
     const bool hovered = ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem) &&
                          row.holds({io.MousePos.x, io.MousePos.y, io.MousePos.x, io.MousePos.y});

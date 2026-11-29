@@ -138,6 +138,7 @@ float Ui::Impl::prepare_kit_frame(const UiFrameInfo& info, bool reduced_motion, 
     k.high_contrast = high_contrast;
     k.start_pending_toast();
     k.toast_regions = ToastRegions{};
+    k.edge_swipe_block_count = 0;
     set_reduced_motion(k.reduced_motion);
     apply_style(k);
     return scale;
@@ -321,8 +322,12 @@ void Ui::Impl::end_frame(DrawFrame& d) {
     }
     ImGui::PopFont();
     finish_frame(k);
+    im.edge_blocks = k.edge_swipe_blocks;
+    im.edge_block_count = k.edge_swipe_block_count;
+    k.edge_swipe_block_count = 0;
     im.slider_held = k.slider_held;
     k.slider_held = false;
+    im.apply_edge_swipe_offset(k);
 
     render_draw_data(im.renderer);
 }

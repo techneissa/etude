@@ -83,6 +83,16 @@ struct Kit {
     // there is none): a finger that lands there is the chip's, and a screen reading raw finger
     // events (the section editor) leaves it out.
     RectF toast_chip;
+    // Sideways-dragging controls (sliders, chip strips, shelves, section band, editor roll) and
+    // screen keyboards drawn this frame, in ImGui points: a left-edge back swipe never starts on one.
+    static constexpr std::size_t kMaxEdgeSwipeBlocks = 32;
+    std::array<RectF, kMaxEdgeSwipeBlocks> edge_swipe_blocks{};
+    std::size_t edge_swipe_block_count = 0;
+    void block_edge_swipe(const RectF& r) {
+        if (!r.empty() && edge_swipe_block_count < kMaxEdgeSwipeBlocks) {
+            edge_swipe_blocks[edge_swipe_block_count++] = r;
+        }
+    }
     // Keeps the toast clear of `r` (core ToastRegions::add_avoid): a list that cannot take it fails
     // placement closed, and asserts here.
     void toast_avoid(const RectF& r);

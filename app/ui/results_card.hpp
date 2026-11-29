@@ -48,6 +48,7 @@ class ResultsCardView {
     // `board`: the page opens on its Board tab (the developer's flag).
     void open_summary(bool board = false, bool runs = false);
     void close_summary() { summary_open_ = false; }
+    bool summary_open() const { return shown_ && summary_open_; }
     // A card is on screen (it was drawn last frame).
     bool shown() const { return shown_; }
     // The scale the card was last drawn at, in pixels per design point (the host warms the font at

@@ -160,6 +160,25 @@ struct Ui::Impl {
     // one) and a real mouse as one finger, never the mouse SDL makes up from a finger.
     GestureRecognizer swipe_input;
     BarSwipeTracker swipe;
+    // Left-edge back swipe: shares `swipe_input`, touch only (`swipe_from_finger`).
+    enum class EdgeTarget : std::uint8_t {
+        None,
+        CrashSheet,
+        Editor,
+        Settings,
+        Library,
+        Learn,
+        Summary,
+    };
+    EdgeSwipeTracker edge_swipe;
+    bool swipe_from_finger = false;
+    EdgeTarget edge_target = EdgeTarget::None; // what the active drag or snap-back moves
+    bool edge_closing = false;                 // holding offset while a swiped panel fades out
+    float edge_swipe_dx = 0.0f;                // current horizontal shift in ImGui points
+    float edge_snap_from = 0.0f;               // shift when snap-back began
+    float edge_snap_p = 1.0f;                  // 0..1 snap-back progress (1: settled)
+    std::array<RectF, Kit::kMaxEdgeSwipeBlocks> edge_blocks{};
+    std::size_t edge_block_count = 0;
     double swipe_clock_s = 0.0;
     double last_finger_s = -1e9;
     FingerCount fingers; // fingers on the screen, to see a second one land (core finger_count.hpp)
@@ -197,6 +216,14 @@ struct Ui::Impl {
     bool scale_pill_wanted(const DrawFrame& d) const;
     void decide_bar(DrawFrame& d);
     void swipe_bar(DrawFrame& d);
+    void cancel_swipe_touch();
+    EdgeTarget active_edge_target() const;
+    bool edge_point_blocked(float x, float y) const;
+    bool fire_edge_back(DrawFrame& d, EdgeTarget target);
+    void handle_edge_swipe(DrawFrame& d, const GestureRecognizer::Event& e, EdgeTarget target,
+                           EdgeSwipeArea& edge_area);
+    void ease_edge_swipe(const Kit& k);
+    void apply_edge_swipe_offset(const Kit& k) const;
     void ease_bar(DrawFrame& d);
     void place_bar(DrawFrame& d);
     void place_band(DrawFrame& d);

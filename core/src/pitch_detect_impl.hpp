@@ -187,7 +187,8 @@ inline constexpr int kMinBeforeSpectrum = 2048;
 
 // When the gate closes on a note not yet confirmed, a sound that lasted this long after its onset
 // (43 ms) was a note whose pitch was not found, and gets "not sure"; a shorter one was a knock or
-// a click and gets nothing.
+// a click and gets nothing in open detection. Expected-note mode answers "not sure" to it too,
+// unless it cut off a note already answered.
 inline constexpr int kShortestUnsure = 2048;
 
 // No further flux onset this long after one: the same attack keeps raising the flux.
@@ -281,6 +282,7 @@ struct PitchDetector::Impl {
     // Note state.
     State state = State::Idle;
     std::int64_t onset = 0;
+    bool after_answer = false; // this onset came while an answered note was still sounding
     std::vector<float> delta;
     std::vector<float> obs;
     std::vector<float> next;

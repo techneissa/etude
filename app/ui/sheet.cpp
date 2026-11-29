@@ -233,6 +233,14 @@ void SettingsSheet::note_open_height(const PageArea& cap_area, float u) {
     }
 }
 
+bool SettingsSheet::back() {
+    if (is_subpage(nav_.page)) {
+        nav_.go(parent_of(nav_.page), -1.0f);
+        return true;
+    }
+    return false;
+}
+
 bool SettingsSheet::draw(Kit& k, UiModel& model, const Frame& f, float open) {
     nav_.update(k.dt);
     const SheetFrame cap_frame = sheet_frame(f.display.x, f.display.y, f.top, k.u);

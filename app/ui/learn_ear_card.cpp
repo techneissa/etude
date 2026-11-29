@@ -90,7 +90,7 @@ void LearnScreen::draw_ear(Kit& k, UiModel& model, LearnPort& port, const Box& a
     const EarLayout e = ear_layout(area, k.u, needs);
     ImDrawList* dl = ImGui::GetWindowDrawList();
     if (draw_back(k, e.back, "##learn-back")) {
-        page_ = Page::Gallery;
+        back();
     }
     label_at(k, dl, k.bold, k.s(tok::kTitle), e.title, LabelAlign::Left, col::kText, "Ear");
     dl->AddLine({area.x0, e.header.y1}, {area.x1, e.header.y1}, u32(col::kHairline),
@@ -492,6 +492,7 @@ void paint_ear_keys(Kit& k, const EarSession& ear, const EarLayout& e, const Ear
 // a hint tints the answer.
 // Returns the note tapped, else -1.
 int LearnScreen::ear_keys(Kit& k, const EarLayout& e) {
+    k.block_edge_swipe({e.keyboard.x0, e.keyboard.y0, e.keyboard.w(), e.keyboard.h()});
     const EarKeys keys = ear_keys_layout(e.keyboard, e.white_w, ear_.view_low(), ear_.view_top(), k.s(tok::kHit));
     const bool tapped_now = tapped(press_area(k, "##ear-keys-surface", e.keyboard));
     const bool down = ImGui::IsItemActive();

@@ -407,6 +407,20 @@ float travel_of(const BarSwipeArea& area) {
     return kBarSwipeTravelPt * (area.unit > 0.0f ? area.unit : 1.0f);
 }
 
+float unit_of(float unit) { return std::isfinite(unit) && unit > 0.0f ? unit : 1.0f; }
+
+bool in_edge_zone(const EdgeSwipeArea& area, float x, float y) {
+    if (!area.enabled || area.blocked || !std::isfinite(x) || !std::isfinite(y) ||
+        !std::isfinite(area.left) || !std::isfinite(area.top) || !std::isfinite(area.bottom)) {
+        return false;
+    }
+    const float u = unit_of(area.unit);
+    if (x < area.left || x > area.left + kEdgeSwipeZonePt * u || y < area.top) {
+        return false;
+    }
+    return area.bottom <= area.top || y < area.bottom;
+}
+
 } // namespace
 
 DragAxis decide_drag_axis(float total_dx, float total_dy) {
@@ -475,6 +489,97 @@ BarSwipe BarSwipeTracker::on_event(const GestureRecognizer::Event& event,
         break;
     }
     return BarSwipe::None;
+}
+
+void EdgeSwipeTracker::reset() {
+    tracking_ = false;
+    claimed_ = false;
+    axis_ = DragAxis::Undecided;
+    start_x_ = 0.0f;
+    claim_dx_ = 0.0f;
+    offset_ = 0.0f;
+}
+
+EdgeSwipe EdgeSwipeTracker::on_event(const GestureRecognizer::Event& event,
+                                     const EdgeSwipeArea& area) {
+    switch (event.kind) {
+    case Kind::DragStart:
+        reset();
+        if (in_edge_zone(area, event.x, event.y)) {
+            tracking_ = true;
+            start_x_ = event.x;
+        }
+        return EdgeSwipe::None;
+    case Kind::DragMove:
+        if (!tracking_ || !std::isfinite(event.total_dx) || !std::isfinite(event.total_dy)) {
+            return EdgeSwipe::None;
+        }
+        if (axis_ == DragAxis::Undecided) {
+            // Decided once at the slop: horizontal counterpart of `decide_drag_axis`, requiring
+            // rightward travel at least `kEdgeSwipeAxisRatio` times vertical travel.
+            if (event.total_dx > 0.0f &&
+                event.total_dx >= kEdgeSwipeAxisRatio * std::fabs(event.total_dy)) {
+                axis_ = DragAxis::Horizontal;
+            } else {
+                axis_ = DragAxis::Vertical;
+                tracking_ = false;
+                return EdgeSwipe::None;
+            }
+        }
+        if (axis_ != DragAxis::Horizontal) {
+            return EdgeSwipe::None;
+        }
+        if (!area.enabled) {
+            const bool was_claimed = claimed_;
+            reset();
+            return was_claimed ? EdgeSwipe::Cancel : EdgeSwipe::None;
+        }
+        if (!claimed_) {
+            claimed_ = true;
+            claim_dx_ = std::max(0.0f, event.total_dx);
+            offset_ = 0.0f;
+            return EdgeSwipe::Claim;
+        }
+        offset_ = std::max(0.0f, event.total_dx - claim_dx_);
+        return EdgeSwipe::Move;
+    case Kind::DragEnd: {
+        if (!tracking_) {
+            return EdgeSwipe::None;
+        }
+        const bool was_claimed = claimed_;
+        const float final_dx = std::isfinite(event.x) ? (event.x - start_x_) : offset_;
+        reset();
+        if (!was_claimed) {
+            return EdgeSwipe::None;
+        }
+        const float u = unit_of(area.unit);
+        if (area.enabled && std::isfinite(final_dx) && std::isfinite(event.vx) &&
+            final_dx >= kEdgeSwipeTravelPt * u && event.vx >= kEdgeSwipeMinSpeedPt * u) {
+            return EdgeSwipe::Fire;
+        }
+        return EdgeSwipe::Cancel;
+    }
+    case Kind::Cancel:
+    case Kind::PinchStart: {
+        const bool was_claimed = claimed_;
+        reset();
+        return was_claimed ? EdgeSwipe::Cancel : EdgeSwipe::None;
+    }
+    case Kind::Press:
+    case Kind::Tap:
+    case Kind::DoubleTap:
+    case Kind::LongPress:
+    case Kind::PinchMove:
+    case Kind::PinchEnd:
+    case Kind::Fling:
+    case Kind::ZoomFling:
+    case Kind::FlingEnd:
+    case Kind::HeldMove:
+    case Kind::HeldEnd:
+    case Kind::HeldRelease:
+        break;
+    }
+    return EdgeSwipe::None;
 }
 
 } // namespace etude

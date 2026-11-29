@@ -26,6 +26,8 @@ class SettingsSheet {
     // Draws the sheet `open` (0..1, eased) of the way in. Returns true when it asks to close: the
     // close button or a tap on the dimmed screen.
     bool draw(Kit& k, UiModel& model, const Frame& f, float open);
+    // Pops a sub-page back to its parent; false when already on a top-level rail page.
+    bool back();
     // The sheet and its scrim take no pointer input from the next frame on. Called each frame
     // from the one the close starts in until the sheet has slid away, so a tap on what it covers
     // works at once.

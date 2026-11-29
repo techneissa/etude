@@ -59,6 +59,9 @@ void PitchDetector::Impl::start_note(std::int64_t at, bool refractory) {
     const bool quick = state == State::Acquiring &&
                        static_cast<float>(at - last) <
                            kQuickOnsetSeconds * static_cast<float>(cfg.sample_rate);
+    if (!quick) {
+        after_answer = state == State::Done;
+    }
     if (quick) {
         end_current_note();
         onset = at;

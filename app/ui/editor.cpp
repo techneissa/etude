@@ -272,6 +272,16 @@ void SectionEditor::ensure_tile(Kit& k, const SectionsView& v, const EditorLayou
     gfx::set_target(renderer_, previous);
 }
 
+void SectionEditor::cancel_touch() {
+    drag_ = Drag::None;
+    held_ = false;
+    grab_.cancel();
+    gestures_.cancel();
+    gestures_.clear_events();
+    tracking_ = false;
+    pinching_ = false;
+}
+
 bool SectionEditor::draw(Kit& k, const Frame& f) {
     SectionsPort* sp = k.sections;
     if (!open_ || sp == nullptr) {
@@ -288,6 +298,7 @@ bool SectionEditor::draw(Kit& k, const Frame& f) {
     const float pad = k.s(10.0f);
     const EditorLayout l =
         editor_layout({area.x + pad, area.y + pad, area.w - 2.0f * pad, area.h - 2.0f * pad}, k.u);
+    k.block_edge_swipe({l.roll.x, l.ruler.y, l.roll.w, l.bands.bottom() - l.ruler.y});
 
     // The scrim, so nothing under the editor takes a touch.
     if (begin_scrim("##editor-scrim", {0.0f, f.row_max.y},

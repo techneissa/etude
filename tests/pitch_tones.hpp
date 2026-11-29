@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Exact (unstretched) harmonic test tones shared by the pitch tests.
+// Exact (unstretched) harmonic test tones shared by the pitch tests. No piano is exactly harmonic,
+// and the detector undoes the stretch it expects, so on short frames these read a few cents flat
+// (about 4 around C4, more higher up).
 #pragma once
 
 #include <algorithm>

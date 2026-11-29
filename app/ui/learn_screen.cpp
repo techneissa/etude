@@ -108,6 +108,14 @@ void LearnScreen::close() {
 }
 
 bool LearnScreen::back() {
+    if (settings_open_) {
+        settings_open_ = false;
+        return true;
+    }
+    if (ear_settings_open_) {
+        ear_settings_open_ = false;
+        return true;
+    }
     if (page_ != Page::Gallery) {
         page_ = Page::Gallery;
         melodies_.cancel();

@@ -47,6 +47,8 @@
 #include <backends/imgui_impl_sdlrenderer3.h>
 #include <imgui_internal.h> // BringWindowToDisplayFront
 
+#include <SDL3/SDL_timer.h>
+
 #include <algorithm>
 #include <array>
 #include <cassert>
@@ -148,8 +150,20 @@ void render_draw_data(SDL_Renderer* renderer) {
 }
 
 void Ui::Impl::swipe_event(const SDL_Event& e, ImVec2 display, std::int64_t now_ns) {
-    const double t = static_cast<double>(now_ns) * 1e-9;
-    swipe_clock_s = std::max(swipe_clock_s, t);
+    // Convert the SDL event's own OS timestamp onto `now_ns`'s clock by its age, so a burst of
+    // queued moves and a lift after a frame stall keeps its true inter-event timing.
+    const auto advance_clock = [&] {
+        std::int64_t stamp_ns = now_ns;
+        if (e.common.timestamp != 0) {
+            constexpr std::int64_t kMaxEventAgeNs = 1'000'000'000LL;
+            const auto age = static_cast<std::int64_t>(SDL_GetTicksNS()) -
+                             static_cast<std::int64_t>(e.common.timestamp);
+            if (age >= 0 && age <= kMaxEventAgeNs) {
+                stamp_ns = now_ns - age;
+            }
+        }
+        swipe_clock_s = std::max(swipe_clock_s, static_cast<double>(stamp_ns) * 1e-9);
+    };
     const auto finger_id = [&] { return static_cast<std::int64_t>(e.tfinger.fingerID); };
     switch (e.type) {
     case SDL_EVENT_FINGER_DOWN:
@@ -160,12 +174,14 @@ void Ui::Impl::swipe_event(const SDL_Event& e, ImVec2 display, std::int64_t now_
         if (!is_screen_touch(e.tfinger.touchID)) {
             return;
         }
+        advance_clock();
         last_finger_s = swipe_clock_s;
         const float x = e.tfinger.x * display.x;
         const float y = e.tfinger.y * display.y;
         const bool scripted = e.tfinger.touchID == kScriptedTouchId;
         const long frame = ImGui::GetFrameCount();
         if (e.type == SDL_EVENT_FINGER_DOWN) {
+            swipe_from_finger = true;
             // A second finger takes the press from the first: no control reads it as a tap.
             fingers.down(scripted, frame);
             if (fingers.total() > 1) {
@@ -189,19 +205,24 @@ void Ui::Impl::swipe_event(const SDL_Event& e, ImVec2 display, std::int64_t now_
     }
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
     case SDL_EVENT_MOUSE_BUTTON_UP:
-        if (e.button.button == SDL_BUTTON_LEFT && e.button.which != SDL_TOUCH_MOUSEID &&
-            swipe_clock_s - last_finger_s > kIgnoreMouseAfterFingerS) {
-            if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
-                swipe_input.down(0, e.button.x, e.button.y, swipe_clock_s);
-            } else {
-                swipe_input.up(0, e.button.x, e.button.y, swipe_clock_s);
+        if (e.button.button == SDL_BUTTON_LEFT && e.button.which != SDL_TOUCH_MOUSEID) {
+            advance_clock();
+            if (swipe_clock_s - last_finger_s > kIgnoreMouseAfterFingerS) {
+                if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
+                    swipe_from_finger = false;
+                    swipe_input.down(0, e.button.x, e.button.y, swipe_clock_s);
+                } else {
+                    swipe_input.up(0, e.button.x, e.button.y, swipe_clock_s);
+                }
             }
         }
         break;
     case SDL_EVENT_MOUSE_MOTION:
-        if ((e.motion.state & SDL_BUTTON_LMASK) != 0 && e.motion.which != SDL_TOUCH_MOUSEID &&
-            swipe_clock_s - last_finger_s > kIgnoreMouseAfterFingerS) {
-            swipe_input.move(0, e.motion.x, e.motion.y, swipe_clock_s);
+        if ((e.motion.state & SDL_BUTTON_LMASK) != 0 && e.motion.which != SDL_TOUCH_MOUSEID) {
+            advance_clock();
+            if (swipe_clock_s - last_finger_s > kIgnoreMouseAfterFingerS) {
+                swipe_input.move(0, e.motion.x, e.motion.y, swipe_clock_s);
+            }
         }
         break;
     default:

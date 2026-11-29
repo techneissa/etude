@@ -255,6 +255,7 @@ add_executable(etude
   ui/host_band.cpp
   ui/host_bar_reveal.cpp
   ui/host_crash.cpp
+  ui/host_edge_back.cpp
   ui/host_fonts.cpp
   ui/host_frame.cpp
   ui/host_learn.cpp
