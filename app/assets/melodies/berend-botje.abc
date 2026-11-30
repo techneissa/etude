@@ -1,0 +1,22 @@
+% Traditional Songs: Berend Botje
+% Melody checked note by note against:
+%   P. Groen and G. R. Jager, Oude en nieuwe Groninger liederen (II), W. D. Meinema,
+%   Delft, 1930, p. 124, no. 69 ("69. Berend Botje"), scan at
+%   https://www.delpher.nl/nl/boeken/view?coll=boeken&identifier=MMKB18:028648000:00048,
+%   the voice line ("Zang"), in its key of G.
+%   The pause (fermata) in bar 7 is left out.
+% Melody: public domain (traditional).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:Berend Botje
+C:Traditional
+M:4/4
+L:1/8
+Q:1/4=112
+K:G
+V:1 clef=treble name="Right hand"
+D2 B2 B2 B2 | E2 c2 c2 c2 | F2 c2 c2 c2 | c2 d2 B2 BB |
+D2 B2 B3 B | D2 B2 B2 z2 | e3 d c2 G2 | A2 GG G2 z2 |]
+V:2 clef=bass name="Left hand"
+G,8 | C,8 | D,8 | D,2 G,6 |
+G,8 | G,6 z2 | C,8 | D,2 G,4 z2 |]

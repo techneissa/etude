@@ -1,0 +1,24 @@
+% Traditional Songs: Wie komt er alle jaren
+% Melody checked note by note against:
+%   J. Veldkamp and K. de Boer, Kun je nog zingen, zing dan mee! Voor jonge kinderen,
+%   6th ed., P. Noordhoff, Groningen, [1937], p. 138, no. 75 ("Sint Nicolaas"),
+%   scan at https://www.delpher.nl/nl/boeken/view?coll=boeken&identifier=MMKB06:000007261:00148,
+%   the voice line ("Zang"), transposed from E down a major third to C;
+%   the piano introduction and postlude are left out.
+% Melody: public domain (Nelly van der Linden van Snelrewaard-Boudewijns, d. 1926).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:Wie komt er alle jaren
+C:Nelly van der Linden van Snelrewaard-Boudewijns
+M:4/4
+L:1/8
+Q:1/4=116
+K:C
+V:1 clef=treble name="Right hand"
+G2 | C2 C2 D2 D2 | E4 D2 C2 | F2 F2 E2 C2 | D4 C4 |
+C4 D2 E2 | A2 A2 G2 G2 | B3 G F2 G2 | c8 |
+C4 D2 E2 | A2 A2 G2 G2 | B3 G F2 G2 | c6 G2 | c6 |]
+V:2 clef=bass name="Left hand"
+z2 | C,4 G,,4 | C,8 | F,4 C,4 | G,,4 C,4 |
+C,8 | F,4 C,4 | G,,8 | C,8 |
+C,8 | F,4 C,4 | G,,8 | C,6 G,,2 | C,6 |]

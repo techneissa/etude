@@ -1,0 +1,27 @@
+% Traditional Songs: Zie ginds komt de stoomboot
+% Melody checked note by note against:
+%   L. H. Deelman Iz., Melodieën-Gids voor Bruiloften en andere gezellige bijeenkomsten,
+%   2nd ed., J. D. Dijk, Groningen, 1890s (KB PPN 036713775: "Groningen : Dijk. 18XX",
+%   "2e dr", "1e dr. 1893"; WorldCat OCLC 64471104; preface dated 30 August 1893),
+%   p. 61, no. 257 ("Daar ginds komt de stoomboot van Spanje weer aan"), scan at
+%   https://speelmuziek.liederenbank.nl/?page=bookbrowser_popup&id=DeelmanMG&scan=070,
+%   the top line, in its key of G.
+% Melody: public domain (traditional; German folk tune "Im Märzen der Bauer").
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:Zie ginds komt de stoomboot
+C:Traditional
+M:3/4
+L:1/8
+Q:1/4=120
+K:G
+V:1 clef=treble name="Right hand"
+D2 | G2 G2 B2 | A2 A2 c2 | F2 F2 A2 | G4 D2 |
+G2 G2 B2 | A2 A2 c2 | F2 F2 A2 | G4 d2 |
+B2 B2 d2 | c2 c2 d2 | c2 c2 B2 | A4 G2 |
+G2 GABc | d2 B2 G2 | c2 A2 F2 | G4 |]
+V:2 clef=bass name="Left hand"
+z2 | G,6 | D,6 | D,6 | G,6 |
+G,6 | D,6 | D,6 | G,6 |
+G,6 | C,4 G,2 | C,4 G,2 | D,4 z2 |
+G,6 | G,6 | C,2 D,4 | G,4 |]

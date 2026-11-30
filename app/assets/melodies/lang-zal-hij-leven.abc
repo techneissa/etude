@@ -1,0 +1,23 @@
+% Traditional Songs: Lang zal hij leven
+% Melody checked note by note against:
+%   L. H. Deelman Iz., Melodieën-Gids voor Bruiloften en andere gezellige bijeenkomsten,
+%   2nd ed., J. D. Dijk, Groningen, 1890s (KB PPN 036713775: "Groningen : Dijk. 18XX",
+%   "2e dr", "1e dr. 1893"; WorldCat OCLC 64471104; preface dated 30 August 1893),
+%   p. 6, no. 20 ("Lang zullen ze leven"), scan at
+%   https://speelmuziek.liederenbank.nl/?page=bookbrowser_popup&id=DeelmanMG&scan=015,
+%   the top line, in its key of G (triplets on beat 2 of bars 1 to 3, as printed).
+% Melody: public domain (traditional).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:Lang zal hij leven
+C:Traditional
+M:4/4
+L:1/8
+Q:1/4=112
+K:G
+V:1 clef=treble name="Right hand"
+G2 (3GGG G2 D2 | A2 (3AAA A2 F2 | B2 (3BBB dc BA | G2 d2 d2 c2 |
+B4 A4 | G4 d2 c2 | B4 A4 | G8 |]
+V:2 clef=bass name="Left hand"
+G,8 | D,8 | G,4 D,4 | G,6 D,2 |
+G,4 D,4 | G,6 D,2 | G,4 D,4 | G,8 |]
