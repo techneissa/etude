@@ -1,0 +1,20 @@
+% Traditional Songs: Sly panenky silnici
+% Melody checked note by note against:
+%   Florence Hudson Botsford, Folk Songs of Many Peoples, vol. 1, Womans Press, New York, 1921,
+%   p. 138 (Tripping Maidens) (Internet Archive, folksongsofmanyp0000unse), the voice line,
+%   transposed from B-flat to C.
+% Melody: public domain (traditional).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:Šly panenky silnicí
+C:Traditional
+M:2/4
+L:1/8
+Q:1/4=92
+K:C
+V:1 clef=treble name="Right hand"
+ccBA | AG c2 | cB d2 | dc e2 | ccBA | AG c2 | cB d2 | c2 z2 |
+GGBd | fe c2 | ed B2 | fe c2 | GGBd | fe c2 | edAB | c2 z2 |]
+V:2 clef=bass name="Left hand"
+C,4 | C,4 | G,,4 | C,4 | C,4 | C,4 | G,,4 | C,4 |
+G,,4 | C,4 | G,,4 | C,4 | G,,4 | C,4 | G,,4 | C,2 z2 |]

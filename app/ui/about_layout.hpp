@@ -57,6 +57,21 @@ inline constexpr float kNotesCaptionH = tok::kCaption * phone_tok::kLineRatio;
 inline constexpr float kNotesLineH = tok::kLabel * phone_tok::kLineRatio;
 } // namespace about_tok
 
+// Song Sources (pages_song_sources.cpp), the page a row on About opens.
+namespace sources_tok {
+inline constexpr float kBannerH = 80.0f;       // the banner on a wide page
+inline constexpr float kBannerNarrowH = 48.0f; // and on a narrow one: its Back and little more
+inline constexpr float kStaffMinW = 56.0f;     // the least room the banner's staff is drawn in
+inline constexpr float kPlateW = 72.0f;        // a source's logo plate in the list
+inline constexpr float kPlateH = 44.0f;
+inline constexpr float kRowPlateW = 44.0f; // the plates on About's row
+inline constexpr float kRowPlateH = 30.0f;
+inline constexpr float kListMaxW = 280.0f; // the list beside the chosen source
+inline constexpr float kListShare = 0.36f; // and its share of the page under that
+inline constexpr float kCodeSide = 152.0f; // a QR code on a wide page
+inline constexpr float kCodeNarrowSide = 96.0f;
+} // namespace sources_tok
+
 // The links' hit areas from the row's top, for a GitHub name `name_w` wide.
 struct AboutLinks {
     Rect github;

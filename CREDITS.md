@@ -37,6 +37,19 @@ Sheet music is engraved by Verovio in the Bravura music font, drawn by lunasvg a
 | The hands | drawn in-house |
 | The icons that change state morph with a C++ port of the technique of [morphicons](https://github.com/guillermolg00/morphicons) | MIT, Copyright (c) 2026 Guillermo |
 
+## Logos
+
+Shown to name and link to their owners; none is covered by Etude's GPL licence. Files, sources and
+terms: [`app/assets/brands/README.md`](app/assets/brands/README.md).
+
+| Logo | Terms |
+| --- | --- |
+| [Mutopia Project](https://www.mutopiaproject.org): "MutopiaProject logo" by Glen Larsen, from https://www.mutopiaproject.org/images/mutopia-logo.svg | [CC BY-NC-SA 3.0](http://creativecommons.org/licenses/by-nc-sa/3.0/), unchanged |
+| [OpenScore](https://github.com/OpenScore), from the picture of its GitHub account | logo of OpenScore, used only to name and link to the source; no stated licence |
+| [DCMLab](https://github.com/DCMLab), from the picture of its GitHub account | logo of DCMLab, used only to name and link to the source; no stated licence |
+| [HymnWiki](https://www.hymnwiki.org), from https://www.hymnwiki.org/wiki/hymnwiki.png | logo of HymnWiki, used only to name and link to the source; no stated licence |
+| GitHub, Buy Me a Coffee | each brand's own terms for its mark |
+
 ## Music and sound
 
 | Music or sound | Licence |

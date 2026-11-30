@@ -1,0 +1,19 @@
+% Traditional Songs: Lavender's Blue
+% Melody checked note by note against:
+%   Walter Crane, The Baby's Opera, 1877 (Warne printing), p. 17
+%   (Internet Archive, babysoperabookof00cran), the upper voice, in its key of G.
+% Melody: public domain (traditional).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:Lavender's Blue
+C:Traditional
+M:3/8
+L:1/16
+Q:3/8=48
+K:G
+V:1 clef=treble name="Right hand"
+G2 d2 d2 | d2 cBAG | G2 e2 e2 | e6 |
+G2 d2 d2 | d2 cBAG | c2 B2 A2 | G6 |]
+V:2 clef=bass name="Left hand"
+G,6 | G,6 | C,6 | C,6 |
+G,6 | G,6 | D,6 | G,6 |]

@@ -20,6 +20,10 @@
 namespace etude::app {
 std::span<const unsigned char> embedded_brand_github();
 std::span<const unsigned char> embedded_brand_coffee();
+std::span<const unsigned char> embedded_logo_mutopia(); // SVG
+std::span<const unsigned char> embedded_logo_openscore();
+std::span<const unsigned char> embedded_logo_dcmlab();
+std::span<const unsigned char> embedded_logo_hymnwiki();
 } // namespace etude::app
 
 namespace etude::app::ui {
@@ -34,9 +38,12 @@ struct Cached {
     SDL_Texture* texture = nullptr;
     SDL_Renderer* renderer = nullptr;
     int px = 0;
+    int w = 0; // the picture's own size
+    int h = 0;
 };
 std::array<Cached, 2> g_cache;
 std::array<Cached, etude::kIconColourCount * 2> g_icon_cache; // a colour, then its slot
+std::array<Cached, kSourceLogoCount * 3> g_logo_cache;        // a logo, then its slot
 
 struct Picture {
     std::vector<std::uint32_t> pixels; // ARGB, row after row
@@ -118,6 +125,58 @@ Picture icon_picture(etude::IconColour colour, int px) {
     return fitted(decode_png(icon_png(colour, 256)), px);
 }
 
+// Mutopia's wordmark on white, as large as `max_w` by `max_h` pixels hold it.
+Picture render_wordmark(std::span<const unsigned char> svg, int max_w, int max_h) {
+    Picture out;
+    const auto doc =
+        lunasvg::Document::loadFromData(reinterpret_cast<const char*>(svg.data()), svg.size());
+    if (!doc || !(doc->width() > 0.0f) || !(doc->height() > 0.0f)) {
+        return out;
+    }
+    const float scale = std::min(static_cast<float>(max_w) / doc->width(),
+                                 static_cast<float>(max_h) / doc->height());
+    const int w = std::max(1, static_cast<int>(doc->width() * scale));
+    const int h = std::max(1, static_cast<int>(doc->height() * scale));
+    const lunasvg::Bitmap bitmap = doc->renderToBitmap(w, h, 0xFFFFFFFFu); // opaque
+    if (bitmap.isNull()) {
+        return out;
+    }
+    out.w = w;
+    out.h = h;
+    out.pixels.resize(static_cast<std::size_t>(w) * static_cast<std::size_t>(h));
+    for (int row = 0; row < h; ++row) {
+        std::copy_n(bitmap.data() + row * bitmap.stride(), static_cast<std::size_t>(w) * 4,
+                    reinterpret_cast<std::uint8_t*>(out.pixels.data()) +
+                        static_cast<std::size_t>(row) * static_cast<std::size_t>(w) * 4);
+    }
+    return out;
+}
+
+// A logo's file at the size that fits `max_w` by `max_h` pixels (a smaller bitmap stays as it is).
+Picture logo_picture(SourceLogo logo, int max_w, int max_h) {
+    if (logo == SourceLogo::Mutopia) {
+        return render_wordmark(embedded_logo_mutopia(), max_w, max_h);
+    }
+    Picture p = decode_png(logo == SourceLogo::OpenScore ? embedded_logo_openscore()
+                           : logo == SourceLogo::Dcml    ? embedded_logo_dcmlab()
+                                                         : embedded_logo_hymnwiki());
+    if (p.pixels.empty()) {
+        return p;
+    }
+    const double scale =
+        std::min(static_cast<double>(max_w) / p.w, static_cast<double>(max_h) / p.h);
+    if (scale < 1.0) {
+        const int w = std::max(1, static_cast<int>(std::lround(p.w * scale)));
+        const int h = std::max(1, static_cast<int>(std::lround(p.h * scale)));
+        if (w < p.w && h < p.h) {
+            p.pixels = downscale_argb(p.pixels, p.w, p.h, w, h);
+            p.w = w;
+            p.h = h;
+        }
+    }
+    return p;
+}
+
 void drop(Cached& c) {
     if (c.texture != nullptr) {
         gfx::destroy_texture(c.texture);
@@ -150,6 +209,8 @@ template <class Make> SDL_Texture* texture_in(Cached& c, SDL_Renderer* renderer,
     gfx::update_texture(tex, p.pixels.data(), p.w * 4);
     gfx::set_texture_blend(tex, SDL_BLENDMODE_BLEND);
     c.texture = tex;
+    c.w = p.w;
+    c.h = p.h;
     return tex;
 }
 
@@ -253,11 +314,45 @@ void draw_app_icon(const Kit& k, ImDrawList* dl, etude::IconColour colour, IconS
     dl->AddImage(ref, {x0, y0}, {x0 + edge, y0 + edge}, {0, 0}, {1, 1}, tint);
 }
 
+bool draw_source_logo(const Kit& k, ImDrawList* dl, SourceLogo logo, const Box& box,
+                      LogoSlot slot) {
+    if (audit::icons_hidden()) {
+        return true;
+    }
+    if (k.renderer == nullptr || !(box.w() > 0.0f) || !(box.h() > 0.0f)) {
+        return false;
+    }
+    const float fb = std::max(1.0f, k.fb_scale);
+    const int max_w = std::max(1, static_cast<int>(std::lround(box.w() * fb)));
+    const int max_h = std::max(1, static_cast<int>(std::lround(box.h() * fb)));
+    Cached& c = g_logo_cache[static_cast<std::size_t>(logo) * 3 + static_cast<std::size_t>(slot)];
+    // A slot's box keeps its shape, so its width names its size.
+    SDL_Texture* tex = texture_in(c, k.renderer, max_w, [logo, max_h](int width) {
+        return logo_picture(logo, width, max_h);
+    });
+    if (tex == nullptr) {
+        return false;
+    }
+    // A bitmap smaller than the box is drawn up to it, keeping its shape.
+    const float scale = std::min(static_cast<float>(max_w) / static_cast<float>(c.w),
+                                 static_cast<float>(max_h) / static_cast<float>(c.h));
+    const float w = static_cast<float>(c.w) * scale / fb;
+    const float h = static_cast<float>(c.h) * scale / fb;
+    const float x0 = std::round((box.cx() - w * 0.5f) * fb) / fb;
+    const float y0 = std::round((box.cy() - h * 0.5f) * fb) / fb;
+    const ImTextureRef ref(static_cast<ImTextureID>(reinterpret_cast<std::intptr_t>(tex)));
+    dl->AddImage(ref, {x0, y0}, {x0 + w, y0 + h}, {0, 0}, {1, 1}, u32({1, 1, 1, 1}));
+    return true;
+}
+
 void release_brands() {
     for (Cached& c : g_cache) {
         drop(c);
     }
     for (Cached& c : g_icon_cache) {
+        drop(c);
+    }
+    for (Cached& c : g_logo_cache) {
         drop(c);
     }
 }

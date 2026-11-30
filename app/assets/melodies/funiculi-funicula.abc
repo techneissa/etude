@@ -1,0 +1,28 @@
+% Traditional Songs: Funiculì funiculà
+% Melody checked note by note against:
+%   L. Denza, Funiculi-Funicula, G. Ricordi, Milan, 1880 (plate 47127), pp. 2-5
+%   (Wikimedia Commons, File:Funiculi Funicula original sheet music.pdf), the voice line
+%   (solo and the chorus's echoes), transposed from E-flat to C: first verse and the refrain once.
+% Melody: public domain (Luigi Denza, died 1922).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:Funiculì funiculà
+C:Luigi Denza
+M:6/8
+L:1/8
+Q:3/8=100
+K:C
+V:1 clef=treble name="Right hand"
+G | c6- | c2 c B2 B | G2 G A2 A | E3 E3- | E2 E D2 C | C6- | C z E D2 C | C6- | C z z z2 G |
+c6- | c2 c B2 B | G2 G A2 A | E3 E3- | E2 E D2 C | C6- | C z E D2 C | C6- | C z z z2 E |
+E6- | E2 E ^F2 F | E2 E ^F2 F | E3 E3- | E2 B, B,2 B, | B,6- | B, z B, B,2 B, | B,6- | B, z z z2 G |
+G6- | G2 G A2 A | G2 G A2 A | G3 G3- | G2 D D2 D | D6- | D z D D2 D | D6- | D z z z3 |
+B3 A z z | B3 A z z | c2 B A2 c | B3- B z z | B3 A z z | B3 A z z | c2 B A2 c | G z E E2 E |
+E2 E E2 E | E2 E E2 E | E2 E E2 E | c6 | d2 c A2 c | G z E E2 F | G2 F E2 D | C z z z2 |]
+V:2 clef=bass name="Left hand"
+z | C,6 | C,6 | C,6 | C,6 | C,3 G,,3 | C,6 | C,3 G,,3 | C,6 | C,6 |
+C,6 | C,6 | C,6 | C,6 | C,3 G,,3 | C,6 | C,3 G,,3 | C,6 | C,6 |
+E,6 | E,3 B,,3 | E,3 B,,3 | E,6 | E,3 B,,3 | E,6 | E,3 B,,3 | E,6 | E,6 |
+G,,6 | G,,3 D,3 | G,,3 D,3 | G,,6 | G,,3 D,3 | G,,6 | G,,3 D,3 | G,,6 | G,,6 |
+G,,6 | G,,6 | G,,6 | G,,6 | G,,6 | G,,6 | G,,6 | C,6 |
+B,,6 | A,,6 | ^G,,6 | A,,6 | F,6 | G,,6 | G,,6 | C,3 z2 |]

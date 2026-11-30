@@ -118,6 +118,7 @@ class UpdateService final : public ui::AboutPort {
     bool open_link(const std::string& url) override;
     const std::string& link_sheet() const override { return sheet_; }
     void set_link_sheet(std::string url) override { sheet_ = std::move(url); }
+    bool opens_links() const override { return opens_browser_; }
 
   private:
     struct Shared;

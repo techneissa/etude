@@ -1,0 +1,23 @@
+% Traditional Songs: Londonderry Air
+% Melody checked note by note against:
+%   The Petrie Collection of the Ancient Music of Ireland, Dublin 1855, p. 57
+%   (Internet Archive, petriecollection01petr), the top voice, transposed from E-flat to F.
+% Melody: public domain (traditional, noted by Jane Ross).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:Londonderry Air
+C:Traditional
+M:4/4
+L:1/8
+Q:1/4=72
+K:F
+V:1 clef=treble name="Right hand"
+EFG | A3 G Ad cA | GF D2 z F AB | c3 d cA FA | G4 z EFG |
+A3 G Ad cA | GF D^C DE FG | A3 B AG FG | F4 z cde |
+f3 e ed cA | cA F2 z cde | f3 e ed cA | G4 z ccc |
+a3 g gf df | cA F2 z EFG | Ad cA GF DE | F4- F |]
+V:2 clef=bass name="Left hand"
+z3 | F,8 | B,,4 F,4 | F,8 | C,8 |
+F,8 | B,,4 C,4 | F,4 C,4 | F,8 |
+D,4 B,,4 | F,8 | D,4 B,,4 | C,8 |
+F,4 B,,4 | F,4 C,4 | F,4 C,4 | F,5 |]

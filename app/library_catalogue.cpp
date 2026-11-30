@@ -559,8 +559,10 @@ void LibraryCatalogue::build_song(std::size_t i, const LibraryItem& item, const 
     s.categories = song_categories(s, item, origin != origins.end() ? &origin->second : nullptr);
     index_.set(i, {s.title, s.composer, s.genre, s.folder, s.file_name, s.categories});
     if (s.state == EntryState::Loaded && s.hash != 0) {
-        r.version_input = std::make_shared<const VersionInput>(VersionInput{
-            s.hash, {s.title, s.composer, s.file_name, s.folder, s.half_stars, item.entry.melody}});
+        r.version_input = std::make_shared<const VersionInput>(
+            VersionInput{s.hash,
+                         {s.title, s.composer, s.file_name, s.folder, s.half_stars,
+                          item.entry.melody, bundled(s.hash) != nullptr}});
     } else {
         r.version_input = nullptr;
     }

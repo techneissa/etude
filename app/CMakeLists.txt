@@ -138,6 +138,20 @@ etude_embed_file(${CMAKE_CURRENT_SOURCE_DIR}/assets/brands/github-mark.svg embed
 set(brand_coffee_source ${CMAKE_CURRENT_BINARY_DIR}/embedded_brand_coffee.cpp)
 etude_embed_file(${CMAKE_CURRENT_SOURCE_DIR}/assets/brands/bmc-logo-yellow.png embedded_brand_coffee
                    ${brand_coffee_source})
+# The song sources' own logos (assets/brands/README.md), for the Song Sources page.
+set(source_logo_sources)
+foreach(logo mutopia:mutopia-logo.svg openscore:openscore-logo.png dcmlab:dcmlab-logo.png
+             hymnwiki:hymnwiki-logo.png)
+  string(REPLACE ":" ";" logo ${logo})
+  list(GET logo 0 logo_name)
+  list(GET logo 1 logo_file)
+  set(logo_source ${CMAKE_CURRENT_BINARY_DIR}/embedded_logo_${logo_name}.cpp)
+  etude_embed_file(${CMAKE_CURRENT_SOURCE_DIR}/assets/brands/${logo_file} embedded_logo_${logo_name}
+                   ${logo_source})
+  list(APPEND source_logo_sources ${logo_source})
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+                                         ${CMAKE_CURRENT_SOURCE_DIR}/assets/brands/${logo_file})
+endforeach()
 set(melodies_source ${CMAKE_CURRENT_BINARY_DIR}/embedded_melodies.cpp)
 etude_embed_melodies(${CMAKE_CURRENT_SOURCE_DIR}/assets/melodies ${melodies_source})
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${ETUDE_FONT_FILE}
@@ -332,6 +346,7 @@ add_executable(etude
   ui/pages_input.cpp
   ui/pages_learn_colours.cpp
   ui/pages_midi_ports.cpp
+  ui/pages_song_sources.cpp
   ui/panel_names.cpp
   ui/preview.cpp
   ui/profile_confirm.cpp
@@ -442,7 +457,7 @@ endif()
 # Generated, so kept out of the warning flags.
 add_library(etude_font OBJECT ${font_source} ${font_regular_source} ${music_font_source}
   ${icons_source}
-  ${icon_sources} ${brand_github_source} ${brand_coffee_source}
+  ${icon_sources} ${brand_github_source} ${brand_coffee_source} ${source_logo_sources}
   ${melodies_source})
 target_compile_features(etude_font PRIVATE cxx_std_20)
 target_sources(etude PRIVATE $<TARGET_OBJECTS:etude_font>)

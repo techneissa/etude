@@ -4,11 +4,13 @@
 // the active page's draw lists horizontally while it follows the finger.
 #include "host_impl.hpp"
 
+#include "about_port.hpp"
 #include "etude/touch_gesture.hpp"
 #include "kit_colour.hpp"
 #include "kit_core.hpp"
 #include "kit_motion.hpp"
 #include "osk.hpp"
+#include "pages.hpp"
 #include "tap.hpp"
 #include "tokens.hpp"
 
@@ -105,7 +107,8 @@ bool Ui::Impl::fire_edge_back(DrawFrame& d, EdgeTarget target) {
         editor->close(d.k);
         return false;
     case EdgeTarget::Settings:
-        if (sheet.back()) {
+        if (sheet.back() || (sheet.page() == Page::About && d.k.about != nullptr &&
+                             song_sources_back(*d.k.about))) {
             return false;
         }
         open = false;

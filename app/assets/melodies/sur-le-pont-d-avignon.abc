@@ -1,0 +1,22 @@
+% Traditional Songs: Sur le pont d'Avignon
+% Melody checked note by note against:
+%   J.-B. Weckerlin, Chansons et rondes enfantines, Garnier freres, Paris 1885,
+%   p. 20 (Internet Archive, chansonsetronde00weck),
+%   in its key of G, the da capo written out.
+% Melody: public domain (traditional).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:Sur le pont d'Avignon
+C:Traditional
+M:2/4
+L:1/8
+Q:1/4=92
+K:G
+V:1 clef=treble name="Right hand"
+GG G2 | AA A2 | B>c dG | F>G AD | GG G2 | AA A2 | B>c dG | AF G z |
+G>G GG | A2 G z | G>G GG | A2 G z |
+GG G2 | AA A2 | B>c dG | F>G AD | GG G2 | AA A2 | B>c dG | AF G z |]
+V:2 clef=bass name="Left hand"
+G,4 | D,4 | G,4 | D,4 | G,4 | D,4 | G,4 | D,2 G,2 |
+G,4 | D,2 G,2 | G,4 | D,2 G,2 |
+G,4 | D,4 | G,4 | D,4 | G,4 | D,4 | G,4 | D,2 G,2 |]

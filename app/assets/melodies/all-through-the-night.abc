@@ -1,0 +1,24 @@
+% Traditional Songs: Ar Hyd y Nos (All Through the Night)
+% Melody checked note by note against:
+%   Granville Bantock, One Hundred Folksongs of All Nations, Oliver Ditson, 1911, no. 13, p. 19
+%   (Internet Archive, onehundredfolkso00bant), the voice line, in its key of G,
+%   one verse (the print repeats it for the second).
+% Melody: public domain (traditional).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:Ar Hyd y Nos
+C:Traditional
+M:4/4
+L:1/8
+Q:1/4=84
+K:G
+V:1 clef=treble name="Right hand"
+G3F E2 G2 | A3G F2 D2 | E4 F3F | G6 z2 |
+G3F E2 G2 | A3G F2 D2 | E4 F3F | G6 z2 |
+c2 B2 c2 d2 | e2 d2 c2 B2 | c2 B2 A2 G2 | B2 A2 G2 F2 |
+G3F E2 G2 | A3G F2 D2 | E4 F3F | G6 z2 |]
+V:2 clef=bass name="Left hand"
+G,4 C,4 | D,8 | C,4 D,4 | G,8 |
+G,4 C,4 | D,8 | C,4 D,4 | G,8 |
+C,4 G,4 | C,4 G,4 | C,4 D,4 | D,8 |
+G,4 C,4 | D,8 | C,4 D,4 | G,6 z2 |]

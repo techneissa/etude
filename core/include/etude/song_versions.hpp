@@ -98,6 +98,9 @@ struct VersionSong {
     std::string folder;    // the folders it is in, '/' separated; may be empty
     int half_stars = 0;    // our difficulty rating, 2 to 10; 0 not known
     MelodyContour melody;
+    // It came with the app. Two such songs are two pieces however alike they sound (many folk
+    // tunes share their shape); only the player's own join makes them one.
+    bool bundled = false;
 };
 
 // A group's most songs: past it, a song is not added (a group that large is a false chain).

@@ -36,6 +36,7 @@ class UploadPort;
 class SourcesPort;
 class AboutPort;
 class IconPort;
+class LibraryPort;
 // --- Kit ---------------------------------------------------------------------------------------
 
 // The toast on screen (core ToastState: one at a time, a fixed buffer) and where it points.
@@ -156,6 +157,8 @@ struct Kit {
     SourcesPort* sources = nullptr;
     // The update check and the links, for the About page; null when the app has none.
     AboutPort* about = nullptr;
+    // The library, for the free catalogues' song counts on Song Sources; null when there is none.
+    const LibraryPort* library = nullptr;
     // The best title on the device, for the About page's icon colours; null: only the default.
     IconPort* icons = nullptr;
     SDL_Renderer* renderer = nullptr;

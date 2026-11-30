@@ -45,9 +45,22 @@ struct UpdateView {
     bool busy = false;
 };
 
+// The Song Sources page inside About. It lives with the port so that Get songs' credits can ask
+// for it.
+struct SongSourcesView {
+    bool open = false;
+    bool asked = false;  // asked for from elsewhere: the next visit to About keeps it open
+    bool detail = false; // a narrow page: the chosen source's details in the list's place
+    int chosen = 0;
+    float list_scroll = 0.0f;    // where the list was when a source was opened
+    bool restore_scroll = false; // put the list back there on its next frame
+};
+
 class AboutPort {
   public:
     virtual ~AboutPort() = default;
+
+    SongSourcesView sources;
 
     // The latest view. The reference stays valid until the next call.
     virtual const UpdateView& update() = 0;
@@ -72,6 +85,8 @@ class AboutPort {
     // Opens `url` in the browser where the machine has one and returns true; else returns false
     // and the page shows the address and its QR code (`link_sheet`).
     virtual bool open_link(const std::string& url) = 0;
+    // Whether this machine has a browser that `open_link` opens.
+    virtual bool opens_links() const { return false; }
     // The address whose sheet is open ("" for none). It lives here so that a developer flag can
     // start with one open.
     virtual const std::string& link_sheet() const = 0;

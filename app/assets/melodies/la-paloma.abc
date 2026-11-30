@@ -1,0 +1,28 @@
+% Traditional Songs: La paloma
+% Melody checked note by note against:
+%   Sebastian Yradier, La paloma, Century Music, New York, 1906, pp. 2-4
+%   (Internet Archive, lapalomadovecanc00yrad), the voice line, in its key of C: first verse and
+%   the refrain up to "donde vivo yo", whose last note is held; the grace notes are left out.
+% Melody: public domain (Sebastian Yradier, died 1865).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:La paloma
+C:Sebastián Yradier
+M:2/4
+L:1/8
+Q:1/4=66
+K:C
+V:1 clef=treble name="Right hand"
+G | G4- | (3GEF GA | (3BcA BG | F4 | z2 z d | d4 | (3dec dB | (3cBA GF | E4- | E2 z G |
+G4- | (3GEF GA | (3BcA BG | F4- | F2 z d | d4- | (3dec dB | (3cBA GF | E4 |
+(3ccc cB | (3ddc BA | AG3- | G4 | (3BBB BA | (3AGG GA | G/F/ E3- | E4 |
+(3ccc cB | (3ddc BA | AG3- | G4 | (3BBB BA | (3AGG GA | G/F/ E3- |
+(3EGG (3GA^F | G4 | (3zGG (3GGA | B2 d2- | (3dec (3dBc | (3ABc ed | (3DEF A/A/G | E4 |
+(3zGG (3GA^F | G4 | (3zGG (3GGA | B2 d2- | (3df7/4e/4 (3dec | (3dB3/2c/2 ed | (3DEF A/A/G | C2 z |]
+V:2 clef=bass name="Left hand"
+z | C,4 | C,4 | C,4 | G,,4 | G,,4 | G,,4 | G,,4 | G,,4 | C,4 | C,4 |
+C,4 | C,4 | C,4 | G,,4 | G,,4 | G,,4 | G,,4 | G,,4 | C,4 |
+C,4 | C,4 | G,,4 | G,,4 | G,,4 | G,,4 | C,4 | C,4 |
+C,4 | C,4 | G,,4 | G,,4 | G,,4 | G,,4 | C,4 |
+C,4 | C,4 | C,4 | D,4 | D,4 | G,,4 | G,,4 | C,4 |
+C,4 | C,4 | C,4 | D,4 | D,4 | G,,4 | G,,4 | C,2 z |]

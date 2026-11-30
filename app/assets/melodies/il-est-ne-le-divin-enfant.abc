@@ -1,0 +1,28 @@
+% Traditional Songs: Il est ne le divin enfant
+% Melody checked note by note against:
+%   Georges Legeay, Noels anciens avec accompagnement de piano, Paris 1875, no. 25, pp. 50-51
+%   (Wikimedia Commons, File:Il est ne le divin enfant (Legeay 1875).JPEG),
+%   in its key of G: refrain, first verse, refrain, without the piano's introductions.
+% Melody: public domain (traditional).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:Il est né le divin enfant
+C:Traditional
+M:2/4
+L:1/8
+Q:1/4=92
+K:G
+V:1 clef=treble name="Right hand"
+D2 G2 | G2 BG | D2 G2 | G4 | G2 GA | B2 cB | A2 G2 | A2 A2 |
+D2 G2 | G2 BG | D2 G2 | G4 | G2 A2 | B2 AG | A2 F2 | G4 |
+B2 d2 | d2 dc | B2 d2 | d2 z2 | B2 d2 | d2 ed | c2 B2 | B2 A2 |
+B2 d2 | d2 dc | B2 d2 | d2 z2 | B2 d2 | d2 ed | c2 B2 | A2 z2 |
+D2 G2 | G2 BG | D2 G2 | G4 | G2 GA | B2 cB | A2 G2 | A2 A2 |
+D2 G2 | G2 BG | D2 G2 | G4 | G2 A2 | B2 AG | A2 F2 | G4 |]
+V:2 clef=bass name="Left hand"
+G,4 | G,4 | G,4 | G,4 | G,4 | G,4 | D,4 | D,4 |
+G,4 | G,4 | G,4 | G,4 | G,2 D,2 | G,4 | C,2 D,2 | G,4 |
+G,4 | G,4 | G,4 | G,4 | G,4 | G,4 | C,2 G,2 | D,4 |
+G,4 | G,4 | G,4 | G,4 | G,4 | G,4 | C,4 | D,4 |
+G,4 | G,4 | G,4 | G,4 | G,4 | G,4 | D,4 | D,4 |
+G,4 | G,4 | G,4 | G,4 | G,2 D,2 | G,4 | C,2 D,2 | G,4 |]

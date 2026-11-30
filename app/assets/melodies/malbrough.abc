@@ -1,0 +1,26 @@
+% Traditional Songs: Malbrough s'en va-t-en guerre
+% Melody checked note by note against:
+%   J.-B. Weckerlin, Chansons et rondes enfantines, Garnier freres, Paris 1885,
+%   p. 42 (Malbrough) (Internet Archive, chansonsetronde00weck),
+%   in its key of G, the da capo written out.
+% Melody: public domain (traditional).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:Malbrough s'en va-t-en guerre
+C:Traditional
+M:6/8
+L:1/8
+Q:1/4=132
+K:G
+V:1 clef=treble name="Right hand"
+D | B2 B B2 A | c3 B>c B | A2 A A>G A | B3 G2 D |
+B2 B B2 A | c3 B2 d | B2 G A2 F | G3- G z d |
+d2 B e2 e | d3- d2 d | d2 B e2 e | d3- d2 D |
+B2 B B2 A | c3 B>c B | A2 A A>G A | B3 G2 D |
+B2 B B2 A | c3 B2 d | B2 G A2 F | G3- G z |]
+V:2 clef=bass name="Left hand"
+z | G,6 | C,3 G,3 | D,6 | G,6 |
+G,6 | C,3 G,3 | D,6 | G,4 z2 |
+G,3 C,3 | G,6 | G,3 C,3 | G,6 |
+G,6 | C,3 G,3 | D,6 | G,6 |
+G,6 | C,3 G,3 | D,6 | G,4 z |]

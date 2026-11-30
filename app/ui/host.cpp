@@ -378,7 +378,10 @@ bool Ui::slider_held() const { return impl_->slider_held; }
 std::uint32_t Ui::info_bubble() const { return impl_->kit.info_id; }
 void Ui::dismiss_toast() { impl_->kit.toast.state.dismiss(); }
 
-void Ui::set_library(LibraryPort* port) { impl_->library_port = port; }
+void Ui::set_library(LibraryPort* port) {
+    impl_->library_port = port;
+    impl_->kit.library = port;
+}
 
 void Ui::set_midi_ports(const PortLists* lists) { impl_->midi_ports = lists; }
 

@@ -1,0 +1,22 @@
+% Traditional Songs: Kuckuck, Kuckuck, ruft's aus dem Wald
+% Melody checked note by note against:
+%   Friederike Merck, Unser Liederbuch, vol. 1, B. Schott's Soehne, Mainz, copyright 1900,
+%   p. 27 (Fruehlingsbotschaft) (Internet Archive, unserliederbuchd01merc),
+%   in its key of G.
+% Melody: public domain (traditional).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:Kuckuck, Kuckuck, ruft's aus dem Wald
+C:Traditional
+M:3/4
+L:1/4
+Q:1/4=108
+K:G
+V:1 clef=treble name="Right hand"
+d B z | d B z | AGA | G2 z |
+AAB | c2 A | BBc | d2 B |
+d2 B | d2 B | cBA | G2 z |]
+V:2 clef=bass name="Left hand"
+G,3 | G,3 | D,3 | G,3 |
+D,3 | D,3 | G,3 | G,3 |
+G,3 | G,3 | D,3 | G,,3 |]

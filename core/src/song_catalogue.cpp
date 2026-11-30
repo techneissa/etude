@@ -36,7 +36,8 @@ constexpr std::array<CatalogueInfo, kCatalogueCount> kInfos{{
      "Songs for voice and piano from the OpenScore Lieder corpus; the voice plays along.", "",
      kGitHubRawHosts, "https://raw.githubusercontent.com/OpenScore/Lieder/main/scores/", true},
     {CatalogueId::Dcml, "dcml", "DCMLab", "DCMLab", "https://github.com/DCMLab/dcml_corpora",
-     "CC BY-NC-SA 4.0", "Piano scores of ten composers, from the research corpora of DCMLab.",
+     "CC BY-NC-SA 4.0",
+     "Piano scores from the collections of DCMLab, a music research lab at EPFL in Lausanne.",
      "DCMLab, https://github.com/DCMLab/dcml_corpora", kGitHubRawHosts,
      "https://raw.githubusercontent.com/DCMLab/", true},
 }};

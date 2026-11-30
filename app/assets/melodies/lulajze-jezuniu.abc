@@ -1,0 +1,28 @@
+% Traditional Songs: Lulajze Jezuniu
+% Melody checked note by note against:
+%   Florence Hudson Botsford, Folk Songs of Many Peoples, vol. 1, Womans Press, New York, 1921,
+%   p. 86 (Lullaby Carol) (Internet Archive, folksongsofmanyp0000unse), the upper voice,
+%   transposed from E-flat to C, the repeat written out.
+% Melody: public domain (traditional).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:Lulajże Jezuniu
+C:Traditional
+M:3/4
+L:1/8
+Q:1/4=84
+K:C
+V:1 clef=treble name="Right hand"
+E2 ED E2 | F2 F2 E2 | D2 D2 EF | A2 G4 |
+E2 ED E2 | F2 F2 E2 | D2 G3 F | F2 E4 |
+G2 G2 cB | A2 AG AG | F2 F2 A2 | A2 G4 |
+E2 ED E2 | F2 F2 E2 | D2 G3 F | F2 E4 |
+G2 G2 cB | A2 AG AG | F2 F2 A2 | A2 G4 |
+E2 ED E2 | F2 F2 E2 | D2 G3 F | F2 E4 |]
+V:2 clef=bass name="Left hand"
+C,6 | F,4 C,2 | G,,6 | C,6 |
+C,6 | F,4 C,2 | G,,6 | C,6 |
+C,6 | F,6 | D,6 | C,6 |
+C,6 | F,4 C,2 | G,,6 | C,6 |
+C,6 | F,6 | D,6 | C,6 |
+C,6 | F,4 C,2 | G,,6 | C,6 |]

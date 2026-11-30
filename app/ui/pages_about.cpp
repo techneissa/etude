@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The About page: one row with the app's icon, its name and version and the links (GitHub and Buy Me
-// a Coffee), the Updates in two boxes, and the row of icon colours.
-// The Updates are the status box (one status line, what is new in an update that is out and its
-// button, a failure's short line with its (!) for the whole reason) and the settings box (the daily
-// check's switch, "Check now" and when the last check was); side by side in a wide window, else one
-// under the other. The page only reads the AboutPort's view and calls its actions: the check runs on
-// a thread of its own (app/update_service.hpp). Laid out by about_layout.hpp. On a machine with no
-// browser a tap on a link opens a sheet with the address's QR code (pages_about_link.cpp).
-// The icon colours (pages_about_icons.cpp) come under the Updates, not under the icon, so that on a
-// small panel the update status stays in view.
+// The About page: one row with the app's icon, its name and version and the links (GitHub and Buy
+// Me a Coffee), the Updates in two boxes, and the row of icon colours. The Updates are the status
+// box (one status line, what is new in an update that is out and its button, a failure's short line
+// with its (!) for the whole reason) and the settings box (the daily check's switch, "Check now"
+// and when the last check was); side by side in a wide window, else one under the other. The page
+// only reads the AboutPort's view and calls its actions: the check runs on a thread of its own
+// (app/update_service.hpp). Laid out by about_layout.hpp. On a machine with no browser a tap on a
+// link opens a sheet with the address's QR code (pages_about_link.cpp). The icon colours
+// (pages_about_icons.cpp) come under the Updates, not under the icon, so that on a small panel the
+// update status stays in view. A row under the header opens Song Sources (pages_song_sources.cpp)
+// in the page's place.
 #include "pages.hpp"
 
 #include "about_layout.hpp"
@@ -123,8 +124,9 @@ ImVec4 phase_ink(UpdatePhase p) {
     return col::kText2;
 }
 
-// The first frame of a visit to the page: a link sheet left open on the last visit is closed. The
-// very first visit keeps what a developer flag opened.
+// The first frame of a visit to the page: a link sheet or Song Sources left open on the last visit
+// is closed. The very first visit keeps what a developer flag opened, and a visit asked for from
+// elsewhere keeps Song Sources.
 void on_page_visit(AboutPort& port) {
     static int last_frame = -10;
     static bool visited = false;
@@ -133,8 +135,12 @@ void on_page_visit(AboutPort& port) {
         if (visited) {
             port.set_link_sheet("");
         }
+        if (!port.sources.asked) {
+            port.sources = {};
+        }
         visited = true;
     }
+    port.sources.asked = false;
     last_frame = frame;
 }
 
@@ -460,7 +466,6 @@ void updates_boxes(Kit& k, UiModel& model, AboutPort& port, const UpdateView& v,
 } // namespace
 
 void page_about(Kit& k, UiModel& model, int columns) {
-    (void)columns;
     static NullAboutPort none;
     AboutPort& port = k.about != nullptr ? *k.about : none;
     port.set_auto_check(model.app.update_auto_check);
@@ -472,6 +477,10 @@ void page_about(Kit& k, UiModel& model, int columns) {
         draw_link_sheet(k, port, origin, w, body_h);
         ImGui::SetCursorScreenPos(origin);
         ImGui::Dummy({w, body_h});
+        return;
+    }
+    if (port.sources.open) {
+        page_song_sources(k, port, columns >= 2);
         return;
     }
     static const std::string version = "Version " + std::string(app_version());
@@ -493,6 +502,7 @@ void page_about(Kit& k, UiModel& model, int columns) {
     if (!url.empty()) {
         port.open_link(url);
     }
+    song_sources_row(k, port);
 
     section(k, "Updates");
     const UpdateView& v = port.update();

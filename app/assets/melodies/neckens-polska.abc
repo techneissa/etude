@@ -1,0 +1,25 @@
+% Traditional Songs: Neckens polska
+% Melody checked note by note against:
+%   Gustaf Haegg, Songs of Sweden, G. Schirmer, New York, 1909, pp. 6-7 (The Watersprite)
+%   (Internet Archive, songsofswedeneig00hggg), the voice line, in its key of D minor.
+% Melody: public domain (traditional).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:Neckens polska
+C:Traditional
+M:3/4
+L:1/16
+Q:1/4=88
+K:Dm
+V:1 clef=treble name="Right hand"
+D3F A4 ^c4 | e3f d2d2 =c2c2 | A2A2 F4 A3G | E3F D4 z4 |
+D3F A4 ^c4 | e3f d2d2 =c2c2 | A2A2 F4 A3G | E3F D4 z4 |
+F2F2 A2A2 c3A | G2G2 AGFG A4 | F2F2 A2A2 c3A | G2G2 AGFG A4 |
+F3A G4 A3G | E3F D4 d4 | ^c2d2 A2F2 A3G | E3F D4 d4 |
+^c2d2 A2F2 A3G | E3F D4 z4 |]
+V:2 clef=bass name="Left hand"
+D,12 | A,,12 | D,12 | A,,4 D,8 |
+D,12 | A,,12 | D,12 | A,,4 D,8 |
+F,12 | C,12 | F,12 | C,12 |
+D,4 G,,8 | A,,4 D,8 | A,,8 G,,4 | A,,4 D,8 |
+A,,8 G,,4 | A,,4 D,8 |]

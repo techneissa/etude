@@ -28,6 +28,7 @@ struct Prep {
     std::string catalogue;
     VersionLabel label = VersionLabel::None;
     bool usable = false;
+    bool bundled = false;
     std::vector<int> pitch; // the melody as pitches from the first note, when usable
 };
 
@@ -41,6 +42,7 @@ Prep prep_of(const VersionSong& s) {
     std::sort(p.core.begin(), p.core.end());
     p.label = f.label != VersionLabel::None ? f.label : version_label(s.title, s.file_name);
     p.usable = s.melody.usable();
+    p.bundled = s.bundled;
     if (p.usable) {
         p.pitch = pitches_of(s.melody);
     }
@@ -75,6 +77,9 @@ bool catalogues_differ(const std::string& a, const std::string& b) {
 Verdict judge(const Prep& a, const Prep& b, double sim) {
     const bool both_composers = !a.composer.empty() && !b.composer.empty();
     if (both_composers && a.composer != b.composer) {
+        return {};
+    }
+    if (a.bundled && b.bundled) {
         return {};
     }
     // "Nocturne Op. 27 No. 1" and "No. 2" are two pieces whatever the title and melody say.

@@ -4,6 +4,7 @@
 #include "library_screen_shared.hpp"
 
 #include "../sheet/sheet_preview.hpp"
+#include "about_port.hpp"
 #include "icon_audit.hpp"
 #include "icons.hpp"
 #include "kit_buttons.hpp"
@@ -375,7 +376,8 @@ void LibraryScreen::draw_credits(Kit& k, UiModel& model, LibraryPort& port, cons
     for (const CatalogueInfo& info : catalogue_infos()) {
         blocks += info.enabled ? block_h(info) : 0.0f;
     }
-    const float content = hit + gap + blocks + hit + caption * 1.6f;
+    // After the catalogues: "Support them", then the online switch.
+    const float content = hit + gap + blocks + 2.0f * hit + gap + caption * 1.6f;
     const float h = std::min(area.h() - 2.0f * margin, content + 2.0f * pad);
     // On whole pixels, so the icons on it sit centred.
     const float x = std::floor(area.cx() - w * 0.5f);
@@ -422,6 +424,17 @@ void LibraryScreen::draw_credits(Kit& k, UiModel& model, LibraryPort& port, cons
                      info.about.data()); // a literal, so it ends with a NUL
         cy += about_h(info) + k.s(tok::kS4);
     }
+    // The way to Song Sources, the settings' page about them (it opens over the library).
+    const float sw = chip_width(k, lib_icon::kHeart, "Support them", nullptr);
+    ImGui::SetCursorScreenPos({tx, cy});
+    if (k.about != nullptr && text_chip(k, "##credits-support", lib_icon::kHeart, "Support them",
+                                        nullptr, {tx, cy}, sw, false)) {
+        k.about->sources = {};
+        k.about->sources.open = true;
+        k.about->sources.asked = true;
+        over_ = Over::None;
+    }
+    cy += hit + gap;
     // Online: on or off, and the listings read again.
     catalogue_sweep::drawn(Setting::GetSongsOnline);
     bool& online = model.app.get_songs_online;

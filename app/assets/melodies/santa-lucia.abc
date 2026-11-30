@@ -1,0 +1,24 @@
+% Traditional Songs: Santa Lucia
+% Melody checked note by note against:
+%   Granville Bantock, One Hundred Folksongs of All Nations, Oliver Ditson, 1911, no. 49,
+%   pp. 84-85 (Internet Archive, onehundredfolkso00bant), the voice line,
+%   transposed from E-flat to C.
+% Melody: public domain (Teodoro Cottrau, died 1879).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:Santa Lucia
+C:Teodoro Cottrau
+M:3/8
+L:1/16
+Q:3/8=44
+K:C
+V:1 clef=treble name="Right hand"
+G2 G3c | cB B4 | F2 F3A | AG G4 | E2 A2 G2 | G^F =F4 | F2 E2 D2 | A2 G4 |
+G2 G3c | cB B4 | F2 F3A | AG G4 | E2 A2 G2 | G^F =F4 | F2 E2 D2 | A2 G4 |
+e2 d2 c2 | BA d4 | d2 c2 A2 | ^FG c4 | ec cG GE | Fd d4 | d2 A3B | d2 c4 |
+e2 d2 c2 | BA d4 | d2 c2 A2 | ^FG c4 | ec cG GE | Fd d4 | d2 e3d | d2 c2 z2 |]
+V:2 clef=bass name="Left hand"
+C,6 | G,,6 | G,,6 | C,6 | C,6 | D,6 | G,,6 | C,6 |
+C,6 | G,,6 | G,,6 | C,6 | C,6 | D,6 | G,,6 | C,6 |
+C,6 | F,6 | F,6 | C,6 | C,6 | G,,6 | G,,6 | C,6 |
+C,6 | F,6 | F,6 | C,6 | C,6 | G,,6 | G,,6 | C,4 z2 |]

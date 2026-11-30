@@ -238,6 +238,13 @@ SCENARIOS=(
     "about-link-coffee|strip|false|--panel about --about-demo uptodate --about-link coffee"
     "about-link-release|strip|false|--panel about --about-demo available-page --about-link release"
     "about-link-tapped|strip|false|--panel about --about-demo uptodate --audit-tap ##about_github"
+    # Song Sources: the page, then a source with no second code, the one with the longest addresses
+    # under its two codes, and the one with its logo's credit (on a narrow panel each opens in the
+    # list's place).
+    "page-sources|strip|false|--panel about --about-demo uptodate --audit-tap ##about_sources"
+    "page-sources-dcml|strip|false|--panel about --about-demo uptodate --audit-tap ##about_sources,scroll:##source_dcml"
+    "page-sources-world|strip|false|--panel about --about-demo uptodate --audit-tap ##about_sources,scroll:##source_world"
+    "page-sources-mutopia|strip|false|--panel about --about-demo uptodate --audit-tap ##about_sources,scroll:##source_mutopia"
     # The notice after a crash (a made-up report): on a Pi (no browser) and on a Mac;
     # "Send report" tapped (the report to read, scrolling), and on a Pi its action
     # tapped too (the address as a QR code).
@@ -486,6 +493,7 @@ SCENARIOS=(
     "get-versions|strip|false|--panel library --library-query mutopia --catalogue-sites scripts/test-data/catalogue --audit-tap ##get-ver-0-2|get_songs_online = true"
     "get-filters|strip|false|--panel library --library-query prelude --catalogue-sites scripts/test-data/catalogue --audit-tap ##get-filters|get_songs_online = true"
     "get-credits|strip|false|--panel library --catalogue-sites scripts/test-data/catalogue --audit-tap ##library-get|get_songs_online = true"
+    "get-credits-support|strip|false|--panel library --catalogue-sites scripts/test-data/catalogue --audit-tap ##library-get --audit-wheel -40|get_songs_online = true"
     # The long pages scrolled to the end, so the rows below the fold are drawn and checked too.
     "scrolled-notes|strip|false|--panel notes --audit-wheel -60"
     "scrolled-input|strip|false|--panel input --audit-wheel -60"

@@ -1,0 +1,20 @@
+% Traditional Songs: Ein Maennlein steht im Walde
+% Melody checked note by note against:
+%   Friederike Merck, Unser Liederbuch, vol. 1, B. Schott's Soehne, Mainz, copyright 1900,
+%   p. 9 (Raetsel, printed with E. Humperdinck's name) (Internet Archive, unserliederbuchd01merc),
+%   in its key of F, the repeat written out.
+% Melody: public domain (traditional; Humperdinck died 1921).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:Ein Männlein steht im Walde
+C:Traditional
+M:2/4
+L:1/8
+Q:1/4=84
+K:F
+V:1 clef=treble name="Right hand"
+C | FGAB | c2 dB | A2 G2 | F2 z C | FGAB | c2 dB | A2 G2 | F2 z2 |
+c>B Ac | BA G2 | c>B Ac | BA G2 | FGAB | c2 dB | A2 G2 | F2 z |]
+V:2 clef=bass name="Left hand"
+z | F,4 | F,2 B,,2 | F,2 C,2 | F,4 | F,4 | F,2 B,,2 | F,2 C,2 | F,4 |
+F,4 | C,4 | F,4 | C,4 | F,4 | F,2 B,,2 | F,2 C,2 | F,2 z |]

@@ -1,0 +1,22 @@
+% Traditional Songs: Jeg lagde mig saa silde
+% Melody checked note by note against:
+%   Granville Bantock, One Hundred Folksongs of All Nations, Oliver Ditson, 1911, no. 59,
+%   p. 106 (Internet Archive, onehundredfolkso00bant), the voice line and the top voice of the
+%   chorus, first verse (Norwegian underlay), transposed from B minor to A minor.
+% Melody: public domain (traditional).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:Jeg lagde mig saa silde
+C:Traditional
+M:2/4
+L:1/16
+Q:1/4=66
+K:Am
+V:1 clef=treble name="Right hand"
+^D2 | E2E2 E2^G2 | A4 A2c2 | c2B2 B2G2 | E6 E2 | A4 G2E2 | F4 E2C2 | D4 E2^D2 |
+E4 E2^G2 | A4 c2B2 | B2A2 B2G2 | E6 E2 | A4 G2E2 | F4 E2C2 | D4 E4 |
+E3E c3B | B3c A3^F | ^G4 A2 |]
+V:2 clef=bass name="Left hand"
+z2 | A,,8 | A,,8 | E,8 | A,,8 | D,4 E,4 | D,4 C,4 | B,,4 E,4 |
+A,,8 | A,,8 | E,8 | A,,8 | D,4 E,4 | D,4 C,4 | B,,4 A,,4 |
+A,,4 C,4 | D,8 | E,4 A,,2 |]

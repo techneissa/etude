@@ -8,17 +8,18 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 
 namespace etude::app::ui {
 
 const QrGrid& qr_for(const std::string& url) {
-    static std::string last;
-    static QrGrid grid;
-    if (url != last) {
-        last = url;
-        grid = make_qr(url);
+    // The app shows a handful of addresses, so each one's code is kept.
+    static std::map<std::string, QrGrid> grids;
+    auto it = grids.find(url);
+    if (it == grids.end()) {
+        it = grids.emplace(url, make_qr(url)).first;
     }
-    return grid;
+    return it->second;
 }
 
 void draw_qr(const Kit& k, ImDrawList* dl, ImVec2 a, float side, const QrGrid& grid) {

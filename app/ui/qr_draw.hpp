@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // A QR code drawn on the screen, for the pages that show an address to a phone (Add songs and the
-// About page's link sheet). The code is made once per address and drawn in whole framebuffer
-// pixels, black on a white tile with its quiet zone inside the tile.
+// About page's link sheet and Song Sources). The code is made once per address and drawn in whole
+// framebuffer pixels, black on a white tile with its quiet zone inside the tile.
 #pragma once
 
 #include "kit_core.hpp"
@@ -12,7 +12,7 @@
 
 namespace etude::app::ui {
 
-// The code for `url`, made again only when the address changes.
+// The code for `url`, made once for each address.
 const QrGrid& qr_for(const std::string& url);
 
 // Draws `grid` in black on a white tile at `a`, `side` across: whole framebuffer pixels per module,

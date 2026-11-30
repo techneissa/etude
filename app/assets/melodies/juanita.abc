@@ -1,0 +1,24 @@
+% Traditional Songs: Juanita
+% Melody checked note by note against:
+%   Favorite Songs and Hymns for School and Home, American Book Co., New York, 1899, p. 44
+%   (Spanish Melody) (Internet Archive, favoritesongshym0000unse), the upper voice,
+%   transposed from D to C.
+% Melody: public domain (traditional Spanish air).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:Juanita
+C:Traditional
+M:3/4
+L:1/16
+Q:1/4=92
+K:C
+V:1 clef=treble name="Right hand"
+G6 z2 F2E2 | E4 D4 z4 | D3E F6 F2 | E3A G4 z4 | G6 z2 F2E2 | E4 D4 z4 |
+D3E F4 G,4 | C8 z4 | E2G2 c6 B2 | B4 A4 z4 | D3D G6 F2 | E3A G4 z4 |
+E2G2 c6 B2 | B4 A4 z4 | G3G G4 E4 | C8 z4 | E4 E4 (3E2D2E2 | F4 F4 z4 |
+D3D G6 F2 | E3A G4 z4 | E4 E4 (3E2D2E2 | F4 F4 z4 | G,2G,2 E4 D4 | C8 z4 |]
+V:2 clef=bass name="Left hand"
+C,12 | G,,12 | G,,12 | C,12 | C,12 | G,,12 |
+G,,12 | C,12 | C,12 | F,12 | G,,12 | C,12 |
+C,12 | F,12 | G,,12 | C,12 | C,12 | G,,12 |
+G,,12 | C,12 | C,12 | G,,12 | G,,12 | C,8 z4 |]

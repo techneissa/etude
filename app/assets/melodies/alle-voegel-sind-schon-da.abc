@@ -1,0 +1,22 @@
+% Traditional Songs: Alle Voegel sind schon da
+% Melody checked note by note against:
+%   Friederike Merck, Unser Liederbuch, vol. 1, B. Schott's Soehne, Mainz, copyright 1900,
+%   p. 4 (Fruehlings Ankunft) (Internet Archive, unserliederbuchd01merc),
+%   transposed from D to C.
+% Melody: public domain (traditional).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:Alle Vögel sind schon da
+C:Traditional
+M:4/4
+L:1/8
+Q:1/4=108
+K:C
+V:1 clef=treble name="Right hand"
+C3 E G2 c2 | A2 cA G4 | F3 G E2 C2 | D4 C2 z2 |
+G2 G2 F2 F2 | E2 GE D4 | G2 G2 F2 F2 | E2 GE D4 |
+C3 E G2 c2 | A2 cA G4 | F3 G E2 C2 | D4 C2 z2 |]
+V:2 clef=bass name="Left hand"
+C,8 | F,4 C,4 | G,,4 C,4 | G,,4 C,4 |
+C,4 G,,4 | C,4 G,,4 | C,4 G,,4 | C,4 G,,4 |
+C,8 | F,4 C,4 | G,,4 C,4 | G,,4 C,4 |]

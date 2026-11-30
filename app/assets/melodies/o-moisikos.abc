@@ -1,0 +1,20 @@
+% Traditional Songs: O Moisikos
+% Melody checked note by note against:
+%   Granville Bantock, One Hundred Folksongs of All Nations, Oliver Ditson, 1911, no. 80,
+%   p. 138 (Internet Archive, onehundredfolkso00bant), the voice line, first verse,
+%   in its key of A minor; the grace notes are left out.
+% Melody: public domain (attributed to Athanasios Christopoulos, died 1847).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:O Moisikos
+C:Athanasios Christopoulos (attributed)
+M:2/4
+L:1/16
+Q:1/4=72
+K:Am
+V:1 clef=treble name="Right hand"
+e3e | e3d c3B | A4 A3A | B3c B2c2 | A4 e3e | e3d c2B2 | A4 A3A | B2e2e2e2 | A2 z2 G3G |
+A3G AGAB | c4 G3G | A3G AGAB | c4 e3e | e3d c3B | A4 A3A | B2e2e2e2 | A4 |]
+V:2 clef=bass name="Left hand"
+z4 | E,8 | A,,8 | D,4 E,4 | A,,8 | E,8 | A,,8 | D,4 E,4 | A,,8 |
+G,,8 | C,8 | G,,8 | C,8 | E,8 | A,,8 | D,4 E,4 | A,,4 |]

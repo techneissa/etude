@@ -1,0 +1,20 @@
+% Traditional Songs: La Ricciolella (the tune of the Carnival of Venice)
+% Melody checked note by note against:
+%   Granville Bantock, One Hundred Folksongs of All Nations, Oliver Ditson, 1911, no. 48,
+%   pp. 82-83 (Internet Archive, onehundredfolkso00bant), the upper voice,
+%   transposed from G to C.
+% Melody: public domain (traditional, 18th century).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:La Ricciolella
+C:Traditional
+M:6/8
+L:1/8
+Q:3/8=60
+K:C
+V:1 clef=treble name="Right hand"
+G | A2 G F2 E | G2 ^F =F2 D | E2 F A2 G | E2 z z2 G | c2 G GFE | G2 ^F =F2 D | E2 F A2 G | E2 z z2 G |
+F2 E D2 C | B,2 B, A2 G | ^F2 G =F2 D | C2 z z2 G | GFE EDC | B,2 B, A2 G | ^F2 G =F2 D | C2 z z2 |]
+V:2 clef=bass name="Left hand"
+z | C,6 | G,,6 | G,,6 | C,6 | C,6 | G,,6 | G,,6 | C,6 |
+G,,6 | G,,6 | G,,6 | C,6 | C,6 | G,,6 | G,,6 | C,5 |]

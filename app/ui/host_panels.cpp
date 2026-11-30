@@ -4,6 +4,7 @@
 // reading helps.
 #include "host_impl.hpp"
 
+#include "about_port.hpp"
 #include "editor.hpp"
 #include "etude/results_card.hpp"
 #include "icons.hpp"
@@ -33,6 +34,11 @@ void Ui::Impl::draw_panels(DrawFrame& d) {
     SectionsPort& sections = d.sections;
     if (im.library_port != nullptr && im.library.showing()) {
         im.library.draw(k, model, *im.library_port, f);
+        // The credits' "Support them": Song Sources, in the settings over the library.
+        if (k.about != nullptr && k.about->sources.asked && !im.open) {
+            im.open = true;
+            im.sheet.open_at(Page::About);
+        }
         // The Progress page's pencil opens the profile's sheet; a card of the Household view makes
         // that profile the one in use.
         if (const ProgressPage::Ask ask = im.library.take_progress_ask();

@@ -1,0 +1,32 @@
+% Traditional Songs: Llwyn On (The Ash Grove)
+% Melody checked note by note against:
+%   Granville Bantock, One Hundred Folksongs of All Nations, Oliver Ditson, 1911, no. 15,
+%   pp. 22-23 (Internet Archive, onehundredfolkso00bant), the voice line, first verse and the
+%   half that follows it, transposed from A to G.
+% Melody: public domain (traditional).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:Llwyn On
+C:Traditional
+M:3/4
+L:1/16
+Q:1/4=108
+K:G
+V:1 clef=treble name="Right hand"
+D4 | G4 B4 d3c | B4 G4 G4 | A4 c2B2 A2G2 | F4 D4 D4 |
+G4 B2A2 G2F2 | E4 C4 E4 | D4 G4 F4 | G8 D4 |
+G4 B4 d3c | B4 G4 G4 | A4 c2B2 A2G2 | F4 D4 D4 |
+G4 B2A2 G2F2 | E4 C4 E4 | D4 G4 F4 | G8 D4 |
+G4 B4 d4 | d4 c4 B4 | A4 c4 c4 | c4 B4 A4 |
+G4 B4 B4 | B4 A4 G4 | A4 d4 ^c4 | d8 D4 |
+G4 B4 d3c | B4 G4 G4 | A4 c2B2 A2G2 | F4 D4 D4 |
+G4 B2A2 G2F2 | E4 C4 E4 | D4 G4 F4 | G8 |]
+V:2 clef=bass name="Left hand"
+z4 | G,12 | G,12 | C,12 | D,12 |
+G,12 | C,12 | D,12 | G,12 |
+G,12 | G,12 | C,12 | D,12 |
+G,12 | C,12 | D,12 | G,12 |
+G,12 | G,12 | D,12 | D,12 |
+G,12 | E,12 | A,,12 | D,12 |
+G,12 | G,12 | C,12 | D,12 |
+G,12 | C,12 | D,12 | G,8 |]

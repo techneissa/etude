@@ -45,6 +45,12 @@ void page_add_songs(Kit& k, UiModel& model, int columns);
 // (pages_about_link.cpp): Back, the address's name, its QR code and the address in text.
 void page_about(Kit& k, UiModel& model, int columns);
 void draw_link_sheet(Kit& k, AboutPort& port, ImVec2 origin, float w, float body_h);
+// Song Sources (pages_song_sources.cpp): the row on About that opens it, the page in About's
+// place (`wide`: the list beside the chosen source, else one at a time), and one step back from it
+// (false when it is not open).
+void song_sources_row(Kit& k, AboutPort& port);
+void page_song_sources(Kit& k, AboutPort& port, bool wide);
+bool song_sources_back(AboutPort& port);
 // The row of icon colours under the About page's Updates (pages_about_icons.cpp).
 void about_icon_picker(Kit& k, UiModel& model);
 
