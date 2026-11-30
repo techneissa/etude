@@ -269,38 +269,15 @@ inline bool text_chip(Kit& k, const char* id, const char* glyph_text, std::strin
     return chip(k, id, text, pos, o);
 }
 
-// One row of a popover menu: an icon, words, an optional hint at the right.
+// One row of a popover menu: an icon, words, an optional hint at the right. The row is a hit tall,
+// taller where the words wrap (`menu_row_height`); `keep_right` is room left for a mark there.
 bool menu_row(Kit& k, const char* id, const char* glyph_text, const char* label, const char* hint,
-              ImVec2 pos, float w, bool on, bool enabled = true);
+              ImVec2 pos, float w, bool on, bool enabled = true, float keep_right = 0.0f);
+float menu_row_height(const Kit& k, const char* glyph_text, const char* label, const char* hint,
+                      float w, bool on, float keep_right = 0.0f);
 
-// --- Title lines -------------------------------------------------------------------------------
+// --- Wrapped lines -----------------------------------------------------------------------------
 
-struct TitleLines {
-    FitText line[2];
-    int count = 0;
-};
-
-// `text` on at most two lines, the first `first_w` wide and the second `rest_w`, broken between
-// words, the second cut with an ellipsis. Cached by (font, size, widths, text): a card that did
-// not change is neither measured nor copied.
-const TitleLines& title_lines(ImFont* font, float size, std::string_view text, float first_w,
-                              float rest_w);
-// Empties the title caches (their keys hold font addresses, see `forget_fonts`).
-void forget_title_lines();
-
-// `text` whole, on as many lines as it takes at `width` as `label_at` draws it, broken between
-// words (inside one only where a word is wider than a line): for text that is never cut. Cached as
-// `title_lines` is; the reference stays good until the next `trim_wrapped_lines` or
-// `forget_title_lines`.
-const std::vector<std::string>& wrapped_lines(ImFont* font, float size, std::string_view text,
-                                              float width);
-// Empties that cache once it has grown large. Call it only while no reference from it is held.
-void trim_wrapped_lines();
-
-// The height of `lines` wrapped lines of `size`, one under the other.
-inline float lines_height(float size, std::size_t lines) {
-    return static_cast<float>(lines) * size * lib_tok::kGetLineLead;
-}
 // `lines` one under the other from `y`, which is left under the last.
 void text_lines(const Kit& k, ImDrawList* dl, ImFont* font, float size, float x, float right,
                 float& y, ImVec4 ink, const std::vector<std::string>& lines);

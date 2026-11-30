@@ -251,7 +251,15 @@ void LibraryScreen::set_scope(LibraryCatalogue& cat, const LibraryScope& scope) 
     scroll_.begin_restore(0.0f);
 }
 
-float LibraryScreen::keep_scroll(const Kit& k, UiModel& model) {
+float LibraryScreen::keep_scroll(const Kit& k, UiModel& model, bool wait) {
+    if (wait) {
+        // Nothing asked and nothing noted until the rows are there. A touch meanwhile takes the
+        // list: it stays where the player has it.
+        if (ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+            scroll_.restore_left_s = 0.0f;
+        }
+        return ImGui::GetScrollY();
+    }
     if (scroll_.restoring()) {
         const float want = scroll_.want_dp * k.u;
         ImGui::SetScrollY(want);

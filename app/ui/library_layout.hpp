@@ -124,6 +124,29 @@ inline float card_min_width(float u, bool versions) {
     return (versions ? lib_tok::kVersionsCardMinW : lib_tok::kCardMinW) * u;
 }
 
+// The cards' words are measured this many cards a frame, but for the rows in view, which are
+// measured as they come: a long library never stalls a frame.
+inline constexpr int kMeasureCardsPerFrame = 300;
+
+// A grid card's words: the room of each line of the title and the composer, and of the title's
+// first `lib_tok::kCardNarrowLines` lines, which stop before the heart.
+struct CardText {
+    float width = 0.0f;
+    float first_w = 0.0f;
+};
+inline CardText card_text(float card_w, float u) {
+    const float pad = tok::kS3 * u;
+    return {card_w - 2.0f * pad, card_w - (tok::kS1 + tok::kHit) * u - pad};
+}
+// How much taller than usual a card with `title` and `composer` lines is.
+inline float card_extra(std::size_t title, std::size_t composer, float u) {
+    const float usual = static_cast<float>(lib_tok::kCardTitleLines) * lib_tok::kTitleLine +
+                        static_cast<float>(lib_tok::kCardComposerLines) * lib_tok::kComposerLine;
+    const float wanted = static_cast<float>(title) * lib_tok::kTitleLine +
+                         static_cast<float>(composer) * lib_tok::kComposerLine;
+    return std::ceil(std::max(0.0f, wanted - usual) * u);
+}
+
 // A grid card `card`'s controls and its own tap area: the heart in the top corner and Play in the
 // bottom one (a hit area each, `kS1` in from the edge), the chips' row over Play where the piece has
 // versions (`chips_top` is its top), and the card's tap area, which opens the details: the card less

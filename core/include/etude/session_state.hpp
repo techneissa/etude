@@ -64,6 +64,7 @@ enum class PracticeMode : std::uint8_t {
     FreePlay, // no grading: the song plays or waits for nothing
     Wait,     // the song stops at the hit line until the right notes are down
     Flow,     // the song keeps going and each note is graded
+    Follow,   // as Flow, the tempo easing while the player is late (follow_tempo.hpp)
 };
 
 // What you hear of the song while you practise (Playback mutes the rest).
@@ -327,6 +328,9 @@ struct AppSettings {
     // About > "Check automatically" (`update_auto_check`): look for a newer release once a day. Off
     // by default; it only looks and never installs. The device's, not a profile's.
     bool update_auto_check = false;
+    // About > "Beta versions" (`update_beta_versions`): the update check offers betas too. Off by
+    // default. The device's, not a profile's.
+    bool update_beta_versions = false;
     // About > the app icon's colour (`icon_colour`, icon_colour.hpp): the device's, so the Dock or the
     // launcher shows it at every start. The page only offers the colours the profiles' titles have
     // unlocked; a stored colour is kept even when the profile that earned it is gone.

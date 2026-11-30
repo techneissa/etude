@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The song's transport in the revealed bar (replay, skip back, play/pause, skip forward, the
-// song's sound, the hands, Flow or Wait) and the resume countdown that follows closing the
+// song's sound, the hands, the practice mode) and the resume countdown that follows closing the
 // settings. Everything reads and acts on a SongPort. The song's sections and the playhead along
 // them are the section band's (section_band.hpp).
 #pragma once
 
 #include "bar_metrics.hpp"
+#include "icons.hpp"
 #include "kit_core.hpp"
 #include "kit_icon.hpp"
 #include "song_port.hpp"
 
 #include "etude/top_indicator.hpp"
+
+#include <array>
 
 namespace etude::app::ui {
 
@@ -23,9 +26,20 @@ float hand_cell(const Kit& k, float cell);
 // the control.
 void song_control(Kit& k, SongPort& song, bar_metrics::Ctl c, ImVec2 centre, ImVec2 hit,
                   float drawn, bool live, bool prominent, const char* caption);
-// How the Flow/Wait control looks: a chip with the mode's icon and name (Chip), the icon alone in a
-// bar cell (Icon, the tight and narrower bar forms), or the icon with the mode's name under it, as the
-// Groups bar captions its icons (Captioned).
+// Each mode's icon and the words said when it is chosen, by PlayMode's number.
+struct ModeFace {
+    const char* icon;
+    const char* said;
+};
+inline constexpr std::array<ModeFace, 3> kModeFaces{{
+    {icon::kTrail, "Flow: the song plays on and grades each note"},
+    {icon::kSeconds, "Wait: the song waits for each chord"},
+    {icon::kGauge, "Follow: the song slows while you are behind"},
+}};
+
+// How the mode control looks: a chip with the mode's icon and name (Chip), the icon alone in a
+// bar cell (Icon, the tight and narrower bar forms), or the icon with the mode's name under it, as
+// the Groups bar captions its icons (Captioned).
 enum class ModeLook : std::uint8_t { Chip, Icon, Captioned };
 // A hand toggle's face as the bar draws it: the hand, its L or R in the corner, the shake of a
 // refused tap, dimmed when the hand has no notes; true when it was tapped. `x` is the left edge of a
@@ -35,7 +49,7 @@ enum class ModeLook : std::uint8_t { Chip, Icon, Captioned };
 bool hand_toggle_face(Kit& k, const char* id, bool left, float x, float cy, float width,
                       float hit_h, float drawn, bool on, bool available, bool live, bool caption);
 void hand_toggle_refused(bool left, double now);
-// The Flow/Wait control in a hit area at `pos`, `hit` big (its face `drawn` tall). A tap switches
+// The mode control in a hit area at `pos`, `hit` big (its face `drawn` tall). A tap switches
 // the mode (SongPort::set_mode) and says so; a long press names it.
 void mode_chip(Kit& k, SongPort& song, ImVec2 pos, ImVec2 hit, float drawn, ModeLook look,
                bool live);

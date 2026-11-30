@@ -403,10 +403,11 @@ void song_control(Kit& k, SongPort& song, bar_metrics::Ctl c, ImVec2 centre, ImV
 void mode_chip(Kit& k, SongPort& song, ImVec2 pos, ImVec2 hit, float drawn, ModeLook look,
                bool live) {
     const SongView& v = song.view();
-    const bool wait = v.mode == PlayMode::Wait;
-    const char* icon = wait ? icon::kSeconds : icon::kTrail;
-    const char* name = wait ? "Wait" : "Flow";
-    const char* label = "Flow or Wait: Wait holds the song at each chord";
+    const int mode = static_cast<int>(v.mode);
+    const ModeFace& face = kModeFaces[static_cast<std::size_t>(mode)];
+    const char* icon = face.icon;
+    const char* name = bar_metrics::mode_caption(mode);
+    const char* label = "Mode: Flow grades as the song plays, Wait holds it, Follow slows with you";
     bool tap = false;
     switch (look) {
     case ModeLook::Chip: {
@@ -425,14 +426,13 @@ void mode_chip(Kit& k, SongPort& song, ImVec2 pos, ImVec2 hit, float drawn, Mode
     case ModeLook::Icon:
     case ModeLook::Captioned:
         tap = icon_toggle(k, "##mode", icon, label, {pos.x + hit.x * 0.5f, pos.y + hit.y * 0.5f},
-                          hit, drawn, false, live,
-                          look == ModeLook::Captioned ? bar_metrics::mode_caption(wait) : nullptr);
+                          hit, drawn, false, live, look == ModeLook::Captioned ? name : nullptr);
         break;
     }
     if (tap) {
-        song.set_mode(wait ? PlayMode::Flow : PlayMode::Wait, k.now_ns);
-        k.say(wait ? "Flow: the song plays on and grades each note"
-                   : "Wait: the song waits for each chord");
+        const int next = (mode + 1) % static_cast<int>(kModeFaces.size());
+        song.set_mode(static_cast<PlayMode>(next), k.now_ns);
+        k.say(kModeFaces[static_cast<std::size_t>(next)].said);
     }
 }
 

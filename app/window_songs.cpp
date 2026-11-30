@@ -303,12 +303,10 @@ void WindowBase::finish_saved_restore(etude::app::SavedSongRestore::Result resul
     loading.reset();
     switch (plan.outcome) {
     case etude::RestoreOutcome::SongMissing:
-        pending_toast.set(std::string("Last song not found: ") + name, true,
-                          {std::string_view("Last song not found: ").size(), name.size()});
+        pending_toast.set(std::string("Last song not found: ") + name, true);
         break;
     case etude::RestoreOutcome::SongUnreadable:
-        pending_toast.set(std::string("Last song can't be read: ") + name, true,
-                          {std::string_view("Last song can't be read: ").size(), name.size()});
+        pending_toast.set(std::string("Last song can't be read: ") + name, true);
         break;
     case etude::RestoreOutcome::SongChanged:
         pending_toast.set("Last song changed since; starting it from the top", true);

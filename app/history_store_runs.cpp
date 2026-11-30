@@ -230,6 +230,7 @@ int HistoryStore::find_run_id(const RunRecord& record, std::int64_t profile_id, 
     select_run_id_.bind(2, hash_to_column(record.song_hash));
     select_run_id_.bind(3, record.start_utc_s);
     select_run_id_.bind(4, static_cast<std::int64_t>(record.mode == RunMode::Wait ? 1 : 0));
+    select_run_id_.bind(8, static_cast<std::int64_t>(record.mode == RunMode::Follow ? 1 : 0));
     select_run_id_.bind(5, static_cast<std::int64_t>(record.hands == HandFilter::Left    ? 1
                                                      : record.hands == HandFilter::Right ? 2
                                                                                          : 0));
@@ -261,7 +262,8 @@ int HistoryStore::read_events(std::int64_t run_id, std::int64_t profile_id,
     stored.run_id = run_id;
     const std::int64_t mode = select_event_set_.column_int(0);
     const std::int64_t hands = select_event_set_.column_int(1);
-    stored.setup.mode = mode == 1 ? RunMode::Wait : RunMode::Flow;
+    stored.setup.mode =
+        mode_from_columns(mode, select_event_set_.column_int(11)).value_or(RunMode::Flow);
     stored.setup.hands = hands == 1   ? HandFilter::Left
                          : hands == 2 ? HandFilter::Right
                                       : HandFilter::Both;
@@ -319,7 +321,8 @@ int HistoryStore::read_ghost(const Job& job, std::optional<StoredRunEvents>& out
         c.run_id = select_candidates_.column_int(0);
         const std::int64_t mode = select_candidates_.column_int(1);
         const std::int64_t hands = select_candidates_.column_int(2);
-        c.setup.mode = mode == 1 ? RunMode::Wait : RunMode::Flow;
+        c.setup.mode =
+            mode_from_columns(mode, select_candidates_.column_int(8)).value_or(RunMode::Flow);
         c.setup.hands = hands == 1   ? HandFilter::Left
                         : hands == 2 ? HandFilter::Right
                                      : HandFilter::Both;

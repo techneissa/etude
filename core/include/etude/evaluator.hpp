@@ -9,6 +9,7 @@
 #include "etude/transport.hpp"
 #include "etude/transpose.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -228,6 +229,19 @@ class FlowEvaluator {
     // How many notes of the song this evaluator grades (the practised hands' playable notes): what
     // a pass through the whole song gives results for.
     std::size_t practised_notes() const;
+    // Calls f(start_s, key) for each practised note (a unison once) starting in [from_s, to_s).
+    template <class F> void for_each_target(double from_s, double to_s, F f) const {
+        auto it = std::lower_bound(targets_.begin(), targets_.end(), from_s,
+                                   [](const Target& t, double s) { return t.start_s < s; });
+        for (; it != targets_.end() && it->start_s < to_s; ++it) {
+            f(it->start_s, it->key);
+        }
+    }
+    // How many times the undecided notes were dropped (a seek, a new key, song or options): a
+    // caller that watches the same notes drops its own when this moves.
+    std::uint64_t drops() const { return drops_; }
+    // Presses stamped in [from_ns, to_ns) (latency corrected) that match nothing are not wrong.
+    void excuse_presses(std::int64_t from_ns, std::int64_t to_ns) { grace_ = {from_ns, to_ns}; }
 
     // Undecided notes and presses, for tests.
     std::size_t pending_notes() const { return pending_.size(); }
@@ -333,6 +347,7 @@ class FlowEvaluator {
     // Wall-time spans where presses are ignored: [first, second). The last may be open.
     std::vector<std::array<std::int64_t, 2>> dead_;
     std::int64_t ignore_before_ns_ = 0;
+    std::uint64_t drops_ = 0; // see drops()
     // Presses stamped in [first, second) that match nothing are not wrong (after a key change).
     std::array<std::int64_t, 2> grace_{0, 0};
     std::int64_t clock_ns_ = 0;

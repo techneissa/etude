@@ -59,7 +59,7 @@ inline std::string icon_unlock_hint(const etude::IconColourInfo& colour) {
 
 // `texts`, fullest first, said in a room `room` wide by `width(text)`: the first one that fits on
 // one line, else the first that wraps into two lines that each fit, else the last one's lines as
-// they wrap (the caller cuts what is still wider, which needs a room under a word's width).
+// they wrap (the caller breaks what is still wider, which needs a room under a word's width).
 template <class Width>
 std::vector<std::string> icon_picker_lines(const std::vector<std::string>& texts, float room,
                                            const Width& width) {

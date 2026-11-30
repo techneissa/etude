@@ -100,9 +100,14 @@ inline void board_ordinal_words(int n, FitText* out) {
 
 // The line under the chart about the page's run: its points and, if it made the best runs, its
 // place ("933 · #2 of your best"); otherwise how far it is under the last of them ("790 · 30
-// under your 5th best"); a run with no score says so.
-// `brief` is for a column the long line does not fit: "933 \xC2\xB7 #2", "790 \xC2\xB7 30 under 5th".
+// under your 5th best"); a run with no score says so. Nothing for an unranked run: the head says
+// it. `brief` is for a column the long line does not fit: "933 \xC2\xB7 #2", "790 \xC2\xB7 30 under
+// 5th".
 inline void board_chart_line_words(const RunsChart& chart, FitText* out, bool brief = false) {
+    if (chart.place == RunPlace::Unranked) {
+        out->assign("");
+        return;
+    }
     if (chart.place == RunPlace::TooShort) {
         out->assign("Too short to score");
         return;

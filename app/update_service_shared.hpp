@@ -13,6 +13,7 @@
 #include <condition_variable>
 #include <filesystem>
 #include <mutex>
+#include <optional>
 #include <string>
 
 namespace etude::app {
@@ -37,6 +38,8 @@ struct UpdateService::Shared {
     bool cancel_wanted = false;
     bool ready_wanted = false; // the first frame is on screen: write the ready file
     bool auto_check = false;
+    std::optional<bool> betas;   // "Beta versions"; empty until the app first says
+    bool choice_changed = false; // `betas` was switched: the worker drops the last answer
     bool busy = false;         // a song plays, a run or a recording is on
     ui::UpdateView latest;     // the worker's, under the mutex
     std::uint64_t serial = 1;  // bumped on each change of `latest`
@@ -55,6 +58,7 @@ struct UpdateService::Shared {
     void save_state() const;
     void load_state();
     void run_check();
+    void forget_answer();
     enum class Offer : std::uint8_t { Done, Cancelled, Failed };
     Offer attach_offer(const LatestRelease& release, const FetchProgress& wanted,
                        ui::UpdateView& next, FailureText& why);

@@ -24,7 +24,7 @@ inline constexpr const char* kStatusFile = "status";
 // The folder, by descriptor.
 Fd open_update_dir(const Context& c, std::string& error);
 
-// The request: `version=X.Y.Z` and nothing else, taken out of the folder (it is removed whatever it
+// The request: `version=<release version>` and nothing else, taken out of the folder (it is removed whatever it
 // says, so it cannot start another run). "" with `error` when there is none (`error` empty), or it is
 // not a plain file of the app's own, or says anything else.
 std::string take_request(const Context& c, int update_fd, std::string& error);

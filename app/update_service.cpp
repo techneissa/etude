@@ -21,6 +21,7 @@
 #include <fstream>
 #include <sstream>
 #include <utility>
+#include <vector>
 
 #if defined(__APPLE__)
 #include <sys/sysctl.h>
@@ -31,7 +32,6 @@ namespace etude::app {
 namespace {
 
 constexpr std::size_t kNotesLines = 4;
-constexpr std::size_t kNotesChars = 72;
 
 std::string read_text(const std::filesystem::path& path, std::size_t max_bytes) {
     std::ifstream in(path, std::ios::binary);
@@ -47,6 +47,18 @@ std::int64_t system_seconds() {
         .count();
 }
 
+// The releases in GitHub's answer: `releases/latest` is one release, the list (with betas) several.
+bool read_feed(const std::string& body, bool list, std::vector<LatestRelease>& releases) {
+    if (list) {
+        ReleaseListResult read = parse_release_list(body);
+        releases = std::move(read.releases);
+        return read.ok();
+    }
+    LatestReleaseResult latest = parse_latest_release(body);
+    releases.push_back(std::move(latest.release));
+    return latest.ok();
+}
+
 } // namespace
 
 std::filesystem::path update_dir_for(const std::filesystem::path& exe) {
@@ -56,10 +68,8 @@ std::filesystem::path update_dir_for(const std::filesystem::path& exe) {
     const fs::path version = bin.parent_path();
     const fs::path versions = version.parent_path();
     const std::string name = version.filename().string();
-    const std::optional<SemVer> parsed = parse_semver(name);
     if (exe.filename() != "etude" || bin.filename() != "bin" || versions.filename() != "versions" ||
-        !exe.is_absolute() || !parsed || !parsed->prerelease.empty() ||
-        name.find('+') != std::string::npos) {
+        !exe.is_absolute() || !parse_release_version(name)) {
         return {};
     }
     return versions.parent_path() / "update";
@@ -194,7 +204,10 @@ UpdateService::Shared::Offer UpdateService::Shared::attach_offer(const LatestRel
         }
         if (next.installable) {
             std::lock_guard lock(mutex);
-            found = UpdateOffer{true, release, info.info, pick};
+            // "Beta versions" switched during this check: its offer is not kept.
+            if (!choice_changed) {
+                found = UpdateOffer{true, release, info.info, pick};
+            }
         }
     }
     return Offer::Done;
@@ -210,8 +223,14 @@ void UpdateService::Shared::run_check() {
     last_try_s = options.clock();
     save_state(); // an attempt counts for the daily check even when it fails, or the app quits
     const auto still_wanted = [this](std::uint64_t, std::uint64_t) { return !stopping(); };
-    const FetchResult feed = options.fetcher->fetch(kLatestReleaseUrl, update_fetch_hosts(),
-                                                    kMaxFeedBytes, still_wanted);
+    bool with_betas = false;
+    {
+        std::lock_guard lock(mutex);
+        with_betas = betas.value_or(false);
+    }
+    const FetchResult feed = options.fetcher->fetch(
+        with_betas ? kReleaseListUrl : kLatestReleaseUrl, update_fetch_hosts(),
+        with_betas ? kMaxFeedListBytes : kMaxFeedBytes, still_wanted);
     if (feed.cancelled) {
         publish(before);
         return;
@@ -227,25 +246,20 @@ void UpdateService::Shared::run_check() {
         fail(fetch_failure_text(feed));
         return;
     }
-    const LatestReleaseResult latest_release = parse_latest_release(feed.body);
-    if (!latest_release.ok()) {
+    std::vector<LatestRelease> releases;
+    if (!read_feed(feed.body, with_betas, releases)) {
         fail({"GitHub's answer could not be read", "Unreadable answer"});
         return;
     }
-    const VersionOrder order = compare_versions(latest_release.release.version, options.current_version);
-    if (order == VersionOrder::Malformed) {
-        fail({"The release's version could not be read", "Unreadable version"});
-        return;
-    }
+    const LatestRelease* offered = release_to_offer(releases, options.current_version, with_betas);
     const std::int64_t now = options.clock();
     next = ui::UpdateView{};
     next.last_checked_s = now;
-    next.release_page = latest_release.release.page_url;
     {
         std::lock_guard lock(mutex);
         found = UpdateOffer{};
     }
-    if (order != VersionOrder::Newer) {
+    if (offered == nullptr) {
         next.phase = ui::UpdatePhase::UpToDate;
         last_ok_s = now;
         last_was_current = true;
@@ -255,10 +269,11 @@ void UpdateService::Shared::run_check() {
         return;
     }
     next.phase = ui::UpdatePhase::Available;
-    next.version = latest_release.release.version;
-    next.notes = release_notes_lines(latest_release.release.notes, kNotesLines, kNotesChars);
+    next.release_page = offered->page_url;
+    next.version = offered->version;
+    next.notes = release_notes_lines(offered->notes, kNotesLines);
     FailureText why;
-    switch (attach_offer(latest_release.release, still_wanted, next, why)) {
+    switch (attach_offer(*offered, still_wanted, next, why)) {
     case Offer::Cancelled:
         publish(before);
         return;
@@ -275,11 +290,37 @@ void UpdateService::Shared::run_check() {
     publish(next);
 }
 
+// The last answer was for the other "Beta versions" choice: it is neither shown, installed nor
+// kept. A failed check stays, since its Retry checks again.
+void UpdateService::Shared::forget_answer() {
+    {
+        std::lock_guard lock(mutex);
+        found = UpdateOffer{};
+    }
+    last_was_current = false;
+    last_was_available = false;
+    save_state();
+    const ui::UpdateView view = current();
+    if (view.phase == ui::UpdatePhase::Available || view.phase == ui::UpdatePhase::UpToDate ||
+        (view.phase == ui::UpdatePhase::Failed && !view.retry_is_check)) {
+        ui::UpdateView next;
+        next.last_checked_s = view.last_checked_s;
+        publish(next);
+    }
+}
+
 void UpdateService::Shared::work() {
     std::unique_lock lock(mutex);
     cv.wait_for(lock, std::chrono::milliseconds(options.startup_delay_ms),
-                [this] { return quit || check_wanted || install_wanted || ready_wanted; });
+                [this] { return quit || choice_changed || check_wanted || install_wanted || ready_wanted; });
     while (!quit) {
+        if (choice_changed) {
+            choice_changed = false;
+            lock.unlock();
+            forget_answer();
+            lock.lock();
+            continue;
+        }
         if (ready_wanted) {
             ready_wanted = false;
             lock.unlock();
@@ -306,8 +347,9 @@ void UpdateService::Shared::work() {
             continue;
         }
         check_wanted = false;
-        cv.wait_for(lock, std::chrono::milliseconds(options.poll_ms),
-                    [this] { return quit || check_wanted || install_wanted || ready_wanted; });
+        cv.wait_for(lock, std::chrono::milliseconds(options.poll_ms), [this] {
+            return quit || choice_changed || check_wanted || install_wanted || ready_wanted;
+        });
     }
 }
 
@@ -431,6 +473,21 @@ void UpdateService::startup_progress(bool frame_shown, HistoryOpen history) {
 void UpdateService::set_auto_check(bool on) {
     std::lock_guard lock(shared_->mutex);
     shared_->auto_check = on;
+}
+
+void UpdateService::set_beta_versions(bool on) {
+    {
+        std::lock_guard lock(shared_->mutex);
+        if (shared_->betas == on) {
+            return;
+        }
+        if (shared_->betas.has_value()) { // the first call only says how the setting stands
+            shared_->choice_changed = true;
+            shared_->found.valid = false;
+        }
+        shared_->betas = on;
+    }
+    shared_->cv.notify_all();
 }
 
 bool UpdateService::open_link(const std::string& url) {

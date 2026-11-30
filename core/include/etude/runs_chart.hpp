@@ -21,8 +21,9 @@ struct ChartRun {
     friend bool operator==(const ChartRun&, const ChartRun&) = default;
 };
 
-// Where the page's run stands: no score (too few notes graded), among the best runs, or below them.
-enum class RunPlace : std::uint8_t { TooShort, Best, Below };
+// Where the page's run stands: no score (too few notes graded), among the best runs, below them, or
+// on no board whatever its length (a Follow run).
+enum class RunPlace : std::uint8_t { TooShort, Best, Below, Unranked };
 
 struct RunsChart {
     // The best runs, oldest first (the order the bars and the line draw), at most kChartRuns.

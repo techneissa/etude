@@ -22,6 +22,10 @@ struct SemVer {
 // number, an empty or non-ASCII identifier, a number past 32 bits, spaces.
 std::optional<SemVer> parse_semver(std::string_view text);
 
+// A version Etude releases: "X.Y.Z" (stable) or "X.Y.Z-beta.N" with N from 1 (beta, the one with a
+// `prerelease`), at most 32 characters. Anything else is never tagged, offered or installed.
+std::optional<SemVer> parse_release_version(std::string_view text);
+
 // -1, 0 or 1 by semver precedence: a prerelease is older than its release, numeric identifiers
 // compare as numbers and sort before text ones, and a longer list wins over its own prefix.
 int compare_semver(const SemVer& a, const SemVer& b);

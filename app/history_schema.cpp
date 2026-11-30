@@ -342,7 +342,17 @@ constexpr std::string_view kVersion15 = R"sql(
 ALTER TABLE song_practice ADD COLUMN duet_part INTEGER NOT NULL DEFAULT 0;
 )sql";
 
-constexpr std::array<Migration, 15> kMigrations{{
+// Version 16: a run played in Follow Mode, where the tempo eased while the player was late. Version
+// 1 holds `mode` to 0 and 1, so such a run is mode 0 (graded on timing, as Flow is) with follow 1,
+// and the runs there are stay as they are. The index of same_run() takes the new column in.
+constexpr std::string_view kVersion16 = R"sql(
+ALTER TABLE runs ADD COLUMN follow INTEGER NOT NULL DEFAULT 0 CHECK (follow IN (0, 1));
+DROP INDEX IF EXISTS runs_same_run;
+CREATE UNIQUE INDEX runs_same_run ON runs
+    (profile_id, song_hash, start_utc_s, mode, hands, speed_percent, transpose_semitones, follow);
+)sql";
+
+constexpr std::array<Migration, 16> kMigrations{{
     {1, kVersion1},
     {2, kVersion2},
     {3, kVersion3},
@@ -358,6 +368,7 @@ constexpr std::array<Migration, 15> kMigrations{{
     {13, kVersion13},
     {14, kVersion14},
     {15, kVersion15},
+    {16, kVersion16},
 }};
 
 } // namespace

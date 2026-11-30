@@ -92,9 +92,14 @@ void LibraryScreen::draw_flat(Kit& k, UiModel& model, LibraryPort& port, const B
     if (compact && !rows_compact_) {
         scroll_top_ = true; // the strip opens on its first row, whole
     }
+    note_words(cat);
     if (rows_version_ != cat.view_version() || rows_width_ != width || rows_unit_ != k.u ||
         rows_near_ != near || rows_view_ != view || rows_versions_ != versions ||
-        rows_compact_ != compact) {
+        rows_compact_ != compact || rows_cards_ != order.size() ||
+        rows_sections_ != sections.size()) {
+        // (The sizes too: songs that left are dropped from a list before it is made again.)
+        rows_cards_ = order.size();
+        rows_sections_ = sections.size();
         rows_compact_ = compact;
         rows_version_ = cat.view_version();
         rows_width_ = width;
@@ -111,7 +116,19 @@ void LibraryScreen::draw_flat(Kit& k, UiModel& model, LibraryPort& port, const B
             columns_ = grid_columns(width, card_min_width(k.u, versions), gap,
                                     alpha ? pad - k.s(tok::kS2) : pad);
         }
-        rows_.build(sections, columns_.columns, card_h, gap, head_h, headers);
+        trim_wrapped_lines(); // no line from it is held here
+        // A header is as tall as the longest name's lines (every header the same).
+        rows_head_h_ = head_h;
+        const float ls = k.s(tok::kLabel);
+        for (std::size_t i = 0; headers && i < sections.size(); ++i) {
+            const std::size_t n = wrapped_count(k.bold, ls,
+                                                near ? std::string_view("Closest matches")
+                                                     : cat.section_label(sections[i]),
+                                                width - 3.0f * pad - k.s(tok::kHit));
+            rows_head_h_ = std::max(rows_head_h_, std::ceil(lines_height(ls, n) + k.s(tok::kS2)));
+        }
+        lay_rows(cat, sections, order, {columns_.card_w, card_h, k.u, list, compact},
+                 columns_.columns, gap, rows_head_h_, headers);
     }
     if (alpha) {
         draw_alpha(k, cat, {cards.x1, box.y0, box.x1, box.y1}, grid_top_);
@@ -133,8 +150,8 @@ void LibraryScreen::draw_flat(Kit& k, UiModel& model, LibraryPort& port, const B
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImVec2 origin = ImGui::GetWindowPos();
     const float top_pad = compact ? 0.0f : tok::kS1 * k.u; // the strip is one row, no room to spare
-    const float scroll = keep_scroll(k, model);
     const float view_h = cards.h();
+    const float scroll = keep_scroll(k, model, restore_waits(k, view_h));
     // The places (the Inbox, the collections, the groups, or the way back) above the songs.
     const float places_h = compact ? 0.0f : places_height(k, cat, view); // none in the strip
     if (places_h > 0.0f) {
@@ -143,14 +160,17 @@ void LibraryScreen::draw_flat(Kit& k, UiModel& model, LibraryPort& port, const B
     // A line over the cards when the list is empty, or says what the search found.
     float lead = places_h > 0.0f ? top_pad + places_h : 0.0f;
     const auto message = [&](const char* glyph_text, const char* line, const char* sub) {
+        const float room = cards.w() - 2.0f * pad;
         if (compact) {
-            // The strip is one hit tall: the line alone, no picture.
-            const FitText cut = fit(k.bold, k.s(tok::kLabel), line, cards.w() - 2.0f * pad);
-            label_at(k, dl, k.bold, k.s(tok::kLabel),
-                     {origin.x + pad, origin.y - scroll, origin.x + cards.w() - pad,
-                      origin.y - scroll + k.s(tok::kHit)},
-                     LabelAlign::Left, col::kText2, cut.c_str());
-            return k.s(tok::kHit);
+            // The strip is one hit tall: the line alone, no picture, stepped down to fit it.
+            const SteppedLines words =
+                stepped_lines(k.bold, k.s(tok::kLabel), k.s(tok::kMark), line, room);
+            const float h = std::max(k.s(tok::kHit), lines_height(words.size, words.lines->size()));
+            label_lines(
+                k, dl, k.bold, words.size,
+                {origin.x + pad, origin.y - scroll, origin.x + pad + room, origin.y - scroll + h},
+                LabelAlign::Left, col::kText2, *words.lines);
+            return h;
         }
         const float y = origin.y + std::max(top_pad, lead) + k.s(tok::kS5) - scroll;
         const float cx = origin.x + cards.w() * 0.5f;
@@ -159,22 +179,33 @@ void LibraryScreen::draw_flat(Kit& k, UiModel& model, LibraryPort& port, const B
                   col::kText3);
         }
         const float ts = k.s(tok::kBody);
-        const ImVec2 sz = text_size(k.bold, ts, line);
         const float ly = y + k.s(tok::kIconLg) + k.s(tok::kS3);
-        const Box line_slot{origin.x, ly, origin.x + cards.w(), ly + sz.y};
-        label_at(k, dl, k.bold, ts, line_slot, LabelAlign::Centre, col::kText2, line);
-        float bottom = ly + sz.y;
+        float bottom = ly;
+        const auto centred = [&](ImFont* font, float size, const char* text, ImVec4 ink) {
+            const std::vector<std::string>& lines = wrapped_lines(font, size, text, room);
+            const float h = lines_height(size, lines.size());
+            label_lines(k, dl, font, size,
+                        {origin.x + pad, bottom, origin.x + pad + room, bottom + h},
+                        LabelAlign::Centre, ink, lines);
+            bottom += h;
+        };
+        centred(k.bold, ts, line, col::kText2);
         if (sub != nullptr) {
-            const float ss = k.s(tok::kLabel);
-            const FitText cut = fit(k.regular, ss, sub, cards.w() - 2.0f * pad);
-            const ImVec2 s2 = text_size(k.regular, ss, cut.c_str());
-            label_at(k, dl, k.regular, ss,
-                     {origin.x, bottom + k.s(tok::kS2), origin.x + cards.w(),
-                      bottom + k.s(tok::kS2) + s2.y},
-                     LabelAlign::Centre, col::kText3, cut.c_str());
-            bottom += k.s(tok::kS2) + s2.y;
+            bottom += k.s(tok::kS2);
+            centred(k.regular, k.s(tok::kLabel), sub, col::kText3);
         }
         return bottom - (origin.y - scroll);
+    };
+    // A line over the cards, left, wrapped; moves `lead` under it.
+    const auto note_line = [&](const FitText& line) {
+        const float ts = k.s(tok::kLabel);
+        const float room = cards.w() - 2.0f * pad;
+        const std::vector<std::string>& lines = wrapped_lines(k.regular, ts, line.view(), room);
+        const float ly = std::max(top_pad, lead) + k.s(tok::kS2);
+        float y = origin.y + ly - scroll;
+        text_lines(k, dl, k.regular, ts, origin.x + pad, origin.x + pad + room, y, col::kText2,
+                   lines);
+        lead = ly + lines_height(ts, lines.size());
     };
     const bool filtered = cat.order().filter != BrowseFilter::All || facet_count(cat.order()) > 0;
     if (cat.size() == 0 && port.listing()) {
@@ -187,15 +218,7 @@ void LibraryScreen::draw_flat(Kit& k, UiModel& model, LibraryPort& port, const B
         FitText line;
         line.format("None of your songs match \xE2\x80\x9C%s\xE2\x80\x9D",
                     cat.shown_query().c_str());
-        const float ts = k.s(tok::kLabel);
-        const FitText cut = fit(k.regular, ts, line.view(), cards.w() - 2.0f * pad);
-        const float ly = std::max(top_pad, lead) + k.s(tok::kS2);
-        const float line_h = text_size(k.regular, ts, cut.c_str()).y;
-        const float line_y = origin.y + ly - scroll;
-        label_at(k, dl, k.regular, ts,
-                 {origin.x + pad, line_y, origin.x + cards.w() - pad, line_y + line_h},
-                 LabelAlign::Left, col::kText2, cut.c_str());
-        lead = ly + line_h;
+        note_line(line);
     } else if (order.empty() && cat.searching()) {
         FitText line;
         line.format("No songs match \xE2\x80\x9C%s\xE2\x80\x9D", cat.shown_query().c_str());
@@ -206,12 +229,7 @@ void LibraryScreen::draw_flat(Kit& k, UiModel& model, LibraryPort& port, const B
         FitText line;
         line.format("No songs match \xE2\x80\x9C%s\xE2\x80\x9D. The closest:",
                     cat.shown_query().c_str());
-        const float ts = k.s(tok::kLabel);
-        const FitText cut = fit(k.regular, ts, line.view(), cards.w() - 2.0f * pad);
-        const float ly = std::max(top_pad, lead) + k.s(tok::kS2);
-        text_at(k, dl, k.regular, ts, {origin.x + pad, origin.y + ly - scroll}, col::kText2,
-                cut.c_str());
-        lead = ly + text_size(k.regular, ts, cut.c_str()).y;
+        note_line(line);
     }
     // "Clear filters" under a message when a filter hides songs.
     if (filtered && ((order.empty() && (cat.searching() || !cat.view_stale())) || near) &&
@@ -227,6 +245,8 @@ void LibraryScreen::draw_flat(Kit& k, UiModel& model, LibraryPort& port, const B
     }
     const float grid_top = lead > 0.0f ? lead + k.s(tok::kS2) : top_pad;
     grid_top_ = grid_top;
+    // The rows in view take their words' height before anything is placed by them.
+    measure_view(k, cat, order, scroll - grid_top, scroll - grid_top + view_h + card_h);
     // Scroll the open song into view the first time, and a page on PageUp/PageDown.
     if (reveal_current_ && !order.empty()) {
         reveal_current_ = false;
@@ -237,7 +257,7 @@ void LibraryScreen::draw_flat(Kit& k, UiModel& model, LibraryPort& port, const B
             if (it != order.end()) {
                 const GridRows::Place p =
                     rows_.place(static_cast<std::uint32_t>(it - order.begin()));
-                ImGui::SetScrollY(std::max(0.0f, grid_top + p.y - (view_h - card_h) * 0.5f));
+                ImGui::SetScrollY(std::max(0.0f, grid_top + p.y - (view_h - p.height) * 0.5f));
             }
         }
     }
@@ -246,12 +266,13 @@ void LibraryScreen::draw_flat(Kit& k, UiModel& model, LibraryPort& port, const B
         page_ = 0;
     }
     // Only the cards in view are drawn.
+    // (None above the view: a row not measured yet would run its words into it.)
     const GridRows::Range range =
-        rows_.visible(scroll - grid_top - card_h, scroll - grid_top + view_h + card_h);
+        rows_.visible(scroll - grid_top, scroll - grid_top + view_h + card_h);
     for (std::uint32_t r = range.first; r < range.last; ++r) {
         const GridRows::Place p = rows_.place(r);
         const ImVec2 a{origin.x + columns_.x(p.column), origin.y + grid_top + p.y - scroll};
-        const ImVec2 b{a.x + columns_.card_w, a.y + card_h};
+        const ImVec2 b{a.x + columns_.card_w, a.y + p.height};
         if (list) {
             draw_row(k, port, order[r], a, b);
         } else {
@@ -267,14 +288,17 @@ void LibraryScreen::draw_flat(Kit& k, UiModel& model, LibraryPort& port, const B
     const float get_top = grid_top + (order.empty() ? 0.0f : rows_.content_height());
     const float get_h =
         draw_get_songs(k, model, port, {origin.x, origin.y + get_top - scroll}, cards.w());
-    // The scroll range: everything above, then a pad under the last row.
-    ImGui::SetCursorPos({0.0f, get_top + std::max(get_h, order.empty() ? 0.0f : pad)});
-    ImGui::Dummy({1.0f, 1.0f});
     // A drag that starts on the places row may be its own, sideways.
     const ImVec2 press_at = ImGui::GetIO().MouseClickedPos[0];
     const float places_y = origin.y + top_pad - scroll;
     drag_scroll(k, places_h > 0.0f && press_at.y >= places_y &&
                        press_at.y < places_y + k.s(tok::kHit));
+    // After the drag has moved the scroll, which what grew above the view moves further.
+    sweep_rows(k, cat, order, grid_top);
+    // The scroll range: everything above, then a pad under the last row.
+    const float end = grid_top + (order.empty() ? 0.0f : rows_.content_height());
+    ImGui::SetCursorPos({0.0f, end + std::max(get_h, order.empty() ? 0.0f : pad)});
+    ImGui::Dummy({1.0f, 1.0f});
     ImGui::EndChild();
 }
 
@@ -284,7 +308,7 @@ void LibraryScreen::draw_group_heads(Kit& k, ImDrawList* dl, LibraryCatalogue& c
                                      const std::vector<BrowseSection>& sections, bool near,
                                      ImVec2 at, ImVec2 size, float grid_top, float scroll) {
     const float pad = k.s(lib_tok::kSidePad);
-    const float head_h = k.s(lib_tok::kHeadH);
+    const float head_h = rows_head_h_;
     const float top = at.y + scroll; // the window's top
     const GridRows::Sticky sticky = rows_.sticky(scroll - grid_top);
     for (std::size_t sec = 0; sec < sections.size(); ++sec) {
@@ -303,11 +327,12 @@ void LibraryScreen::draw_group_heads(Kit& k, ImDrawList* dl, LibraryCatalogue& c
         FitText count;
         count.format("%u", sections[sec].end - sections[sec].begin);
         const ImVec2 cs = text_size(k.regular, ts, count.c_str());
-        const FitText name = fit(k.bold, ts, label, size.x - 3.0f * pad - cs.x);
-        const ImVec2 ns = text_size(k.bold, ts, name.c_str());
-        label_at(k, dl, k.bold, ts, {at.x + pad, hy, at.x + pad + ns.x, hy + head_h},
-                 LabelAlign::Left, col::kText2, name.c_str());
-        const float count_x = at.x + pad + ns.x + k.s(tok::kS2);
+        const std::vector<std::string>& name =
+            wrapped_lines(k.bold, ts, label, size.x - 3.0f * pad - k.s(tok::kHit));
+        const float name_w = widest_line(k.bold, ts, name);
+        label_lines(k, dl, k.bold, ts, {at.x + pad, hy, at.x + pad + name_w, hy + head_h},
+                    LabelAlign::Left, col::kText2, name);
+        const float count_x = at.x + pad + name_w + k.s(tok::kS2);
         label_at(k, dl, k.regular, ts, {count_x, hy, count_x + cs.x, hy + head_h},
                  LabelAlign::Left, col::kText3, count.c_str());
     }
@@ -394,6 +419,38 @@ void LibraryScreen::draw_shelves(Kit& k, UiModel& model, LibraryPort& port, cons
         return sideways_.back().x;
     };
 
+    // Each shelf is a row of `rows_`, a section under its header; a shelf's cards share one height.
+    const float ts = k.s(tok::kLabel);
+    const float name_room =
+        box.w() - 2.0f * pad - k.s(tok::kHit) - k.s(tok::kIconSm) - 2.0f * k.s(tok::kS2);
+    note_words(cat);
+    if (rows_version_ != cat.view_version() || rows_width_ != box.w() || rows_unit_ != k.u ||
+        rows_view_ != BrowseView::Shelves || rows_versions_ != versions ||
+        rows_cards_ != order.size() || rows_sections_ != shelves.size()) {
+        rows_cards_ = order.size();
+        rows_sections_ = shelves.size();
+        rows_compact_ = false;
+        rows_version_ = cat.view_version();
+        rows_width_ = box.w();
+        rows_unit_ = k.u;
+        rows_near_ = false;
+        rows_view_ = BrowseView::Shelves;
+        rows_versions_ = versions;
+        trim_wrapped_lines(); // no line from it is held here
+        shelf_sections_.clear();
+        rows_head_h_ = head_h;
+        for (std::size_t si = 0; si < shelves.size(); ++si) {
+            const LibraryShelf& sh = shelves[si];
+            shelf_sections_.push_back({static_cast<std::uint32_t>(si), sh.begin, sh.end});
+            const std::size_t n = wrapped_count(k.bold, ts, cat.shelf_label(sh), name_room);
+            rows_head_h_ =
+                std::max(rows_head_h_, std::ceil(lines_height(ts, n) + 2.0f * k.s(tok::kS2)));
+        }
+        lay_rows(cat, shelf_sections_, order, {card_w, card_h, k.u, false, false},
+                 static_cast<int>(kLibraryShelfSongs), gap * 2.0f, rows_head_h_, true);
+    }
+    const float shelf_head_h = rows_head_h_;
+
     ImGui::SetCursorScreenPos({box.x0, box.y0});
     ImGui::BeginChild("##library-shelves", {box.w(), box.h()}, ImGuiChildFlags_None,
                       ImGuiWindowFlags_NoBackground);
@@ -403,7 +460,7 @@ void LibraryScreen::draw_shelves(Kit& k, UiModel& model, LibraryPort& port, cons
     }
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImVec2 origin = ImGui::GetWindowPos();
-    const float scroll = keep_scroll(k, model);
+    const float scroll = keep_scroll(k, model, restore_waits(k, box.h()));
     const float top_pad = tok::kS1 * k.u;
     float top = top_pad;
     const float places_h = places_height(k, cat, BrowseView::Shelves);
@@ -415,25 +472,27 @@ void LibraryScreen::draw_shelves(Kit& k, UiModel& model, LibraryPort& port, cons
         const char* line = cat.size() > 0   ? "No songs here"
                            : port.listing() ? "Reading your songs\xE2\x80\xA6"
                                             : "No songs yet";
-        const float ts = k.s(tok::kBody);
+        const float body = k.s(tok::kBody);
         const float line_y = origin.y + top + k.s(tok::kS5) - scroll;
-        label_at(k, dl, k.bold, ts,
-                 {origin.x, line_y, origin.x + box.w(), line_y + text_size(k.bold, ts, line).y},
+        label_at(k, dl, k.bold, body,
+                 {origin.x, line_y, origin.x + box.w(), line_y + text_size(k.bold, body, line).y},
                  LabelAlign::Centre, col::kText2, line);
     }
-    const float pitch = head_h + card_h + gap * 2.0f;
     if (page_ != 0) {
-        ImGui::SetScrollY(std::max(0.0f, scroll + static_cast<float>(page_) * (box.h() - pitch)));
+        const float usual = shelf_head_h + card_h + gap * 2.0f;
+        ImGui::SetScrollY(std::max(0.0f, scroll + static_cast<float>(page_) * (box.h() - usual)));
         page_ = 0;
     }
-    // Only the shelves in view.
-    const auto first = static_cast<std::size_t>(std::max(0.0f, (scroll - top) / pitch));
-    for (std::size_t si = first; si < shelves.size(); ++si) {
-        const float sy = origin.y + top + pitch * static_cast<float>(si) - scroll;
+    measure_view(k, cat, order, scroll - top, scroll - top + box.h());
+    // Only the shelves in view; `shelves` is not read again after one opens.
+    bool opened = false;
+    for (std::size_t si = rows_.row_at(scroll - top); si < rows_.row_count(); ++si) {
+        const float sy = origin.y + top + rows_.section_top(si) - scroll;
         if (sy > origin.y + box.h()) {
             break;
         }
         const LibraryShelf& sh = shelves[si];
+        const float shelf_card_h = card_h + rows_.row_extra(si);
         ImGui::PushID(static_cast<int>(si));
         // The header: its name and count; a collection, a group or the Inbox opens from it.
         const bool opens = sh.kind == LibraryShelf::Kind::Collection ||
@@ -441,37 +500,36 @@ void LibraryScreen::draw_shelves(Kit& k, UiModel& model, LibraryPort& port, cons
                            sh.kind == LibraryShelf::Kind::Inbox;
         {
             const std::string_view label = cat.shelf_label(sh);
-            const float ts = k.s(tok::kLabel);
             FitText count;
             count.format("%u", sh.total);
             const ImVec2 cs = text_size(k.regular, ts, count.c_str());
-            const float room = box.w() - 2.0f * pad - cs.x - k.s(tok::kIconSm) - 2.0f * k.s(tok::kS2);
-            const FitText name = fit(k.bold, ts, label, room);
-            const ImVec2 ns = text_size(k.bold, ts, name.c_str());
+            const std::vector<std::string>& name = wrapped_lines(k.bold, ts, label, name_room);
+            const float name_w = widest_line(k.bold, ts, name);
+            const float head = shelf_head_h;
             float hx = origin.x + pad;
-            const float hw = ns.x + k.s(tok::kS2) + cs.x +
+            const float hw = name_w + k.s(tok::kS2) + cs.x +
                              (opens ? k.s(tok::kS2) + k.s(tok::kIconSm) : 0.0f) + k.s(tok::kS3);
             bool pressed = false;
             State st{};
             if (opens) {
                 ImGui::SetCursorScreenPos({hx - k.s(tok::kS2), sy});
-                pressed = ImGui::InvisibleButton("##shelf-open",
-                                                 {std::max(hw, k.s(tok::kHit)), head_h});
+                pressed =
+                    ImGui::InvisibleButton("##shelf-open", {std::max(hw, k.s(tok::kHit)), head});
                 st = item_state(k, false);
                 const Box face{hx - k.s(tok::kS2), sy + k.s(tok::kS1),
                                hx - k.s(tok::kS2) + std::max(hw, k.s(tok::kHit)),
-                               sy + head_h - k.s(tok::kS1)};
-                draw_state(k, dl, "##shelf-open", face, {face.x0, sy, face.x1, sy + head_h}, st);
-                note("##shelf-open", {face.x0, sy}, {face.x1, sy + head_h}, InkKind::Target);
+                               sy + head - k.s(tok::kS1)};
+                draw_state(k, dl, "##shelf-open", face, {face.x0, sy, face.x1, sy + head}, st);
+                note("##shelf-open", {face.x0, sy}, {face.x1, sy + head}, InkKind::Target);
             }
-            label_at(k, dl, k.bold, ts, {hx, sy, hx + ns.x, sy + head_h}, LabelAlign::Left,
-                     opens ? state_ink(st, col::kText) : col::kText2, name.c_str());
-            hx += ns.x + k.s(tok::kS2);
-            label_at(k, dl, k.regular, ts, {hx, sy, hx + cs.x, sy + head_h}, LabelAlign::Left,
+            label_lines(k, dl, k.bold, ts, {hx, sy, hx + name_w, sy + head}, LabelAlign::Left,
+                        opens ? state_ink(st, col::kText) : col::kText2, name);
+            hx += name_w + k.s(tok::kS2);
+            label_at(k, dl, k.regular, ts, {hx, sy, hx + cs.x, sy + head}, LabelAlign::Left,
                      col::kText3, count.c_str());
             hx += cs.x + k.s(tok::kS2);
             if (opens) {
-                glyph(k, dl, icon::kChevron, {hx + k.s(tok::kIconSm) * 0.5f, sy + head_h * 0.5f},
+                glyph(k, dl, icon::kChevron, {hx + k.s(tok::kIconSm) * 0.5f, sy + head * 0.5f},
                       k.s(tok::kIconSm), state_ink(st, col::kText2));
             }
             if (pressed) {
@@ -488,15 +546,16 @@ void LibraryScreen::draw_shelves(Kit& k, UiModel& model, LibraryPort& port, cons
                 }
                 ImGui::PopID();
                 set_scope(cat, to);
+                opened = true;
                 break; // the shelves change under it
             }
         }
         // The row of cards, scrolled sideways on its own.
-        const float ry = sy + head_h + k.s(tok::kHitGap); // a dead gap under the header
+        const float ry = sy + shelf_head_h + k.s(tok::kHitGap); // a dead gap under the header
         const auto n = static_cast<float>(sh.end - sh.begin);
         float& x = offset_of(sh);
         const float content = 2.0f * pad + n * card_w + std::max(0.0f, n - 1.0f) * gap;
-        sideways(k, static_cast<int>(si), {origin.x, ry, origin.x + box.w(), ry + card_h}, x,
+        sideways(k, static_cast<int>(si), {origin.x, ry, origin.x + box.w(), ry + shelf_card_h}, x,
                  content - box.w());
         const float step = card_w + gap;
         const auto j0 = static_cast<std::uint32_t>(std::max(0.0f, (x - pad) / step));
@@ -505,17 +564,21 @@ void LibraryScreen::draw_shelves(Kit& k, UiModel& model, LibraryPort& port, cons
             if (cx > origin.x + box.w()) {
                 break;
             }
-            draw_card(k, port, order[j], {cx, ry}, {cx + card_w, ry + card_h});
+            draw_card(k, port, order[j], {cx, ry}, {cx + card_w, ry + shelf_card_h});
         }
         ImGui::PopID();
     }
-    const float get_top =
-        top + pitch * static_cast<float>(shelves.size()) + (shelves.empty() ? k.s(tok::kS6) : 0.0f);
+    // The last shelf has its two gaps under it too.
+    const float under = shelves.empty() ? k.s(tok::kS6) : gap * 2.0f;
+    const float get_top = top + rows_.content_height() + under;
     const float get_h =
         draw_get_songs(k, model, port, {origin.x, origin.y + get_top - scroll}, box.w());
-    ImGui::SetCursorPos({0.0f, get_top + std::max(get_h, pad)});
-    ImGui::Dummy({1.0f, 1.0f});
     drag_scroll(k, true);
+    if (!opened) {
+        sweep_rows(k, cat, order, top);
+    }
+    ImGui::SetCursorPos({0.0f, top + rows_.content_height() + under + std::max(get_h, pad)});
+    ImGui::Dummy({1.0f, 1.0f});
     ImGui::EndChild();
 }
 

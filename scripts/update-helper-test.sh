@@ -565,7 +565,9 @@ expect_equal "current points at versions/0.1.0 (a relative link)" "versions/0.1.
 expect "the app is in versions/0.1.0/bin" test -x "$OLDP/versions/0.1.0/bin/etude"
 expect "its samples and fonts are under share/etude" test -f "$OLDP/versions/0.1.0/share/etude/verovio-data/font"
 point_current "$OLDP" 0.1.0 | grep -q "already points" && pass "pointing again changes nothing" || flunk "pointing again changes nothing"
-expect_equal "the project version is read from CMakeLists.txt" "$(sed -n 's/^project(etude VERSION \([0-9.]*\).*/\1/p' "$REPO/CMakeLists.txt")" "$(project_version "$REPO")"
+mkdir -p "$WORK/betarepo"
+printf 'project(etude VERSION 1.2.3 LANGUAGES C CXX)\nset(ETUDE_VERSION_SUFFIX "-beta.4")\n' >"$WORK/betarepo/CMakeLists.txt"
+expect_equal "the project version is read from CMakeLists.txt, beta suffix included" "1.2.3-beta.4" "$(project_version "$WORK/betarepo")"
 
 OLD=$WORK/old
 mkdir -p "$OLD/bin" "$OLD/share/etude" "$OLD/versions"
@@ -625,7 +627,7 @@ mkdir -p "$OLD2/bin" "$OLD2/versions"
 printf '#!/bin/sh\necho what\n' >"$OLD2/bin/etude"
 chmod 0755 "$OLD2/bin/etude" "$OLD2" "$OLD2/versions"
 migrate_old_layout "$OLD2" etude >/dev/null
-expect_equal "a binary that does not report X.Y.Z is filed under 0.0.0" "versions/0.0.0" "$(readlink "$OLD2/current")"
+expect_equal "a binary that does not report a release version is filed under 0.0.0" "versions/0.0.0" "$(readlink "$OLD2/current")"
 
 # --- 3. an update ------------------------------------------------------------------------------
 
@@ -1311,15 +1313,15 @@ rm -rf /opt/uh-anc
 echo "== the data folder through a link the app made is refused"
 baseline
 leave 0.2.0 ok
-rm -rf /home/etude/.local/share/etude
+rm -rf "$DATA"
 mkdir -p "$WORK/decoy/data" /home/etude/.local/share
-ln -s "$WORK/decoy/data" /home/etude/.local/share/etude
-chown -h etude: /home/etude/.local/share/etude
+ln -s "$WORK/decoy/data" "$DATA"
+chown -h etude: "$DATA"
 as_helper apply
 refused "a data folder behind a link the app made"
 expect_contains "  the status says the data folder was not found" "data folder" "$(status reason)"
 expect "  nothing was written through the link" test -z "$(find "$WORK/decoy/data" -mindepth 1 2>/dev/null)"
-rm -f /home/etude/.local/share/etude
+rm -f "$DATA"
 mkdir -p "$DATA"
 chown -R etude: /home/etude
 

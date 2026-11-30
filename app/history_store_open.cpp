@@ -63,7 +63,7 @@ const std::string& insert_run_sql() {
         }
         // A repeat of a run (core's same_run) is skipped; any other constraint failure is an error.
         s += ") ON CONFLICT (profile_id, song_hash, start_utc_s, mode, hands, speed_percent, "
-             "transpose_semitones) DO NOTHING";
+             "transpose_semitones, follow) DO NOTHING";
         return s;
     }();
     return sql;
@@ -224,7 +224,8 @@ constexpr std::string_view kPruneEvents =
     "PARTITION BY r2.mode, r2.hands, r2.transpose_semitones, r2.speed_percent "
     "ORDER BY r2.all_hit * 1.0 / r2.all_graded DESC, r2.all_graded DESC, s2.run_id DESC) AS place "
     "FROM run_event_sets s2 JOIN runs r2 ON r2.id = s2.run_id "
-    "WHERE r2.profile_id = ?1 AND r2.song_hash = ?2 AND s2.complete = 1 AND r2.all_graded > 0) b "
+    "WHERE r2.profile_id = ?1 AND r2.song_hash = ?2 AND s2.complete = 1 AND r2.all_graded > 0 "
+    "AND r2.follow = 0) b "
     "WHERE b.place = 1))";
 // A pin takes a run of the profile ?3 only: run ids are the database's, but a profile pins its own.
 constexpr std::string_view kPinEvents =
@@ -232,19 +233,20 @@ constexpr std::string_view kPinEvents =
     "run_id IN (SELECT id FROM runs WHERE profile_id = ?3)";
 constexpr std::string_view kSelectEventSet =
     "SELECT r.mode, r.hands, r.speed_percent, r.transpose_semitones, r.all_graded, r.all_hit, "
-    "s.dropped, s.expected_notes, s.complete, s.pinned, r.song_hash FROM run_event_sets s "
+    "s.dropped, s.expected_notes, s.complete, s.pinned, r.song_hash, r.follow FROM run_event_sets "
+    "s "
     "JOIN runs r ON r.id = s.run_id WHERE s.run_id = ?1 AND r.profile_id = ?2";
 // The run a record names: the fields core's same_run() compares (the unique index runs_same_run).
 constexpr std::string_view kSelectRunId =
     "SELECT id FROM runs WHERE profile_id = ?1 AND song_hash = ?2 AND start_utc_s = ?3 AND "
-    "mode = ?4 AND hands = ?5 AND speed_percent = ?6 AND transpose_semitones = ?7";
+    "mode = ?4 AND hands = ?5 AND speed_percent = ?6 AND transpose_semitones = ?7 AND follow = ?8";
 constexpr std::string_view kSelectEvents =
     "SELECT kind, song_ms, error_ms, key, velocity, note_index, hand, grade FROM run_events "
     "WHERE run_id = ?1 ORDER BY seq";
 // A song's runs that kept events: few (the newest N and the pinned), so the rule in core ranks them.
 constexpr std::string_view kSelectCandidates =
     "SELECT r.id, r.mode, r.hands, r.speed_percent, r.transpose_semitones, s.complete, "
-    "r.all_graded, r.all_hit FROM run_event_sets s JOIN runs r ON r.id = s.run_id "
+    "r.all_graded, r.all_hit, r.follow FROM run_event_sets s JOIN runs r ON r.id = s.run_id "
     "WHERE r.profile_id = ?1 AND r.song_hash = ?2 ORDER BY r.id";
 constexpr std::string_view kInsertMeasure =
     "INSERT INTO run_measures (run_id, measure, graded, missed, wrong) VALUES (?1, ?2, ?3, ?4, ?5)";

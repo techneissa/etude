@@ -165,7 +165,7 @@ struct Reader {
 RunRecord sanitized(const RunRecord& in) {
     RunRecord r = in;
     r.song_title = sanitized_title(in.song_title);
-    r.mode = in.mode == RunMode::Wait ? RunMode::Wait : RunMode::Flow;
+    r.mode = (in.mode == RunMode::Wait || in.mode == RunMode::Follow) ? in.mode : RunMode::Flow;
     r.hands = (in.hands == HandFilter::Left || in.hands == HandFilter::Right) ? in.hands
                                                                               : HandFilter::Both;
     r.speed_percent = clamp_speed_percent(in.speed_percent);
@@ -371,7 +371,7 @@ RunParseStatus parse_run_record(std::string_view bytes, RunRecord& out) {
     if (!in.byte(mode) || !in.byte(hands)) {
         return in.status;
     }
-    if (mode > 1 || hands > 2) {
+    if (mode > 2 || hands > 2) {
         return RunParseStatus::Corrupt;
     }
     r.mode = static_cast<RunMode>(mode);

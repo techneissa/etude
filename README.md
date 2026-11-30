@@ -149,7 +149,7 @@ Hardware testing on the Pi is still going on. [deploy/pi/CHECKLIST.md](deploy/pi
 Add songs from the library: Get songs (free catalogues), a USB stick, a network folder, or your phone over Wi-Fi. They are kept in the `Songs` folder of the settings folder (on the Pi, Etude runs as its own `etude` user: `/home/etude/.local/share/io.github.techneissa.etude`).
 
 - **Top row:** the song library, Learn, the profile switcher and the settings (gear).
-- **Bar:** tap the handle at the top for play, skip, hands, tempo, Flow or Wait and the song's sections.
+- **Bar:** tap the handle at the top for play, skip, hands, tempo, the practice mode (Flow, Wait or Follow) and the song's sections.
 - **Sheet music:** the button beside the score switches between falling notes, sheet and both.
 - **(i) buttons:** each setting explains itself.
 
@@ -165,7 +165,7 @@ Add songs from the library: Get songs (free catalogues), a USB stick, a network 
 | `↑` / `↓` | Speed +5% / −5% |
 | `[` `]` `\` | Loop start, loop end, clear loop |
 | `1` `2` `3` | Right hand, left hand, both |
-| `Q` | Flow / Wait mode |
+| `Q` | Flow, Wait or Follow mode |
 | `Page Down` / `Page Up` | Next / previous song |
 | `Esc` | Close the settings, then quit |
 

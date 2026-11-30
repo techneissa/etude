@@ -218,7 +218,7 @@ RunSummary summary_from_notes(const RunRecord& record, const ReplayTimeline& tim
         case ReplayMark::Wrong:
             break;
         }
-        if (record.mode == RunMode::Flow) { // Wait Mode has no timing, only a note played
+        if (record.mode != RunMode::Wait) { // Wait Mode has no timing, only a note played
             errors.push_back(n.error_ms);
             hand_errors[static_cast<std::size_t>(n.hand)].push_back(n.error_ms);
         }

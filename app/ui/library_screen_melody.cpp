@@ -84,8 +84,20 @@ void LibraryScreen::draw_melody_step(Kit& k, UiModel& model, LibraryPort& port, 
     const float ts = k.s(tok::kTitle);
     const float ls = k.s(tok::kLabel);
     const float rows = own != 0 ? 2.0f : 1.0f; // Cancel and the add, then Remove when it is added
-    const float h = pad * 2.0f + ts * 1.3f + ls * 1.5f + k.s(tok::kS3) + hit + k.s(tok::kS2) +
-                    ls * 1.5f + k.s(tok::kS4) + rows * hit + (rows - 1.0f) * k.s(tok::kHitGap);
+    FitText offer;
+    FitText chosen;
+    picker_words(offer, chosen, melody_suggested_, own, melody_pick_);
+    const std::vector<std::string>& offer_lines =
+        wrapped_lines(k.regular, ls, offer.view(), w - 2.0f * pad);
+    const std::vector<std::string>& chosen_lines =
+        wrapped_lines(k.regular, ls, chosen.view(), w - 2.0f * pad);
+    // Each of the two sentences has a line's room, more where it wraps.
+    const float offer_h =
+        ls * 1.5f + lines_height(ls, std::max<std::size_t>(offer_lines.size(), 1) - 1);
+    const float chosen_h =
+        ls * 1.5f + lines_height(ls, std::max<std::size_t>(chosen_lines.size(), 1) - 1);
+    const float h = pad * 2.0f + ts * 1.3f + offer_h + k.s(tok::kS3) + hit + k.s(tok::kS2) +
+                    chosen_h + k.s(tok::kS4) + rows * hit + (rows - 1.0f) * k.s(tok::kHitGap);
     // On whole pixels, so the icons on the card sit centred in their buttons.
     const float x = std::floor(area.cx() - w * 0.5f);
     const float y = std::floor(area.y0 + std::max(margin, (area.h() - h) * 0.5f));
@@ -96,13 +108,9 @@ void LibraryScreen::draw_melody_step(Kit& k, UiModel& model, LibraryPort& port, 
     label_at(k, dl, k.bold, ts, {x + pad, cy, x + w - pad, cy + ts * 1.3f}, LabelAlign::Left, col::kText,
              "Add to Melodies");
     cy += ts * 1.3f;
-    FitText offer;
-    FitText chosen;
-    picker_words(offer, chosen, melody_suggested_, own, melody_pick_);
-    const FitText offer_cut = fit(k.regular, ls, offer.view(), w - 2.0f * pad);
-    label_at(k, dl, k.regular, ls, {x + pad, cy, x + w - pad, cy + ls * 1.5f}, LabelAlign::Left,
-             col::kText2, offer_cut.c_str());
-    cy += ls * 1.5f + k.s(tok::kS3);
+    label_lines(k, dl, k.regular, ls, {x + pad, cy, x + w - pad, cy + offer_h}, LabelAlign::Left,
+                col::kText2, offer_lines);
+    cy += offer_h + k.s(tok::kS3);
     // The five steps in a row, centred: a hit across each, the chosen one lit.
     float sx = std::floor(x + (w - steps_w) * 0.5f);
     for (int step = kMelodyFirstStep; step <= kMelodyLastStep; ++step) {
@@ -120,12 +128,9 @@ void LibraryScreen::draw_melody_step(Kit& k, UiModel& model, LibraryPort& port, 
         sx += cell + k.s(tok::kHitGap);
     }
     cy += hit + k.s(tok::kS2);
-    if (!chosen.empty()) {
-        const FitText chosen_cut = fit(k.regular, ls, chosen.view(), w - 2.0f * pad);
-        label_at(k, dl, k.regular, ls, {x + pad, cy, x + w - pad, cy + ls * 1.5f}, LabelAlign::Centre,
-                 col::kText, chosen_cut.c_str());
-    }
-    cy += ls * 1.5f + k.s(tok::kS4);
+    label_lines(k, dl, k.regular, ls, {x + pad, cy, x + w - pad, cy + chosen_h}, LabelAlign::Centre,
+                col::kText, chosen_lines);
+    cy += chosen_h + k.s(tok::kS4);
     melody_buttons(k, model, port, hash, own, {x, y, x + w, y + h}, std::round(cy));
 }
 

@@ -3,9 +3,7 @@
 #include "kit_chip.hpp"
 #include "kit_colour.hpp"
 #include "kit_core.hpp"
-#include "kit_fit.hpp"
 #include "kit_icon.hpp"
-#include "kit_label_stack.hpp"
 #include "kit_text.hpp"
 #include "kit_tip.hpp"
 #include "tokens.hpp"
@@ -14,7 +12,6 @@
 #include "kit_internal.hpp"
 
 #include "clef_icon.hpp"
-#include "etude/accidental_text.hpp"
 #include "etude/note_style.hpp"
 #include "font_ink.hpp"
 #include "icon_audit.hpp"
@@ -22,6 +19,7 @@
 #include "info_toggle.hpp"
 #include "pressed_fade.hpp"
 #include "sections_port.hpp"
+#include "toast_regions.hpp"
 #include "transport.hpp"
 #include "undo_chip.hpp"
 
@@ -45,45 +43,6 @@ namespace etude::app::ui {
 
 namespace {
 
-// `fit_with_name` for the toast, remembered for the last text, size and width so a toast that
-// stays the same is not measured again every frame.
-FitText fit_name_cached(ImFont* font, float size, const char* text, TextSpan name, float max_w) {
-    static FitText last_text;
-    static float last_size = -1.0f;
-    static float last_w = -1.0f;
-    static TextSpan last_name;
-    static FitText last_out;
-    if (last_text == std::string_view(text) && last_size == size && last_w == max_w &&
-        last_name.begin == name.begin && last_name.size == name.size) {
-        return last_out;
-    }
-    last_text.assign(text);
-    last_size = size;
-    last_w = max_w;
-    last_name = name;
-    // The name's span counts bytes of the text as written: a note named in the text becomes longer
-    // (a flat sign is three bytes), so the text is converted in three pieces to keep the span.
-    static std::string before;
-    static std::string inside;
-    static std::string after;
-    const std::string_view raw(text);
-    if (has_accidental_spelling(raw)) {
-        const std::size_t begin = std::min(name.begin, raw.size());
-        const std::size_t end = std::min(begin + name.size, raw.size());
-        accidental_display_text_into(raw.substr(0, begin), before);
-        accidental_display_text_into(raw.substr(begin, end - begin), inside);
-        accidental_display_text_into(raw.substr(end), after);
-        before += inside;
-        const std::size_t shown_begin = before.size() - inside.size();
-        before += after;
-        last_out = fit_with_name(before, shown_begin, inside.size(), max_w,
-                                 [&](const char* line) { return text_size(font, size, line).x; });
-        return last_out;
-    }
-    last_out = fit_with_name(text, name.begin, name.size, max_w,
-                             [&](const char* line) { return text_size(font, size, line).x; });
-    return last_out;
-}
 // The Undo chip was tapped: the toast goes, and the section edit or the host's own change is taken
 // back.
 void run_undo(Kit& k, bool own) {
@@ -102,6 +61,7 @@ void run_undo(Kit& k, bool own) {
 struct UndoToast {
     float size;
     float pad_x;
+    float radius;
     float chip_w;
     float chip_gap;
     float chip_edge;
@@ -111,9 +71,9 @@ struct UndoToast {
     bool own; // the host's own change is undone, not a section edit
 };
 
-// The toast of an edit with its Undo chip, in `place`; the alpha style is the caller's.
-void draw_undo_toast(Kit& k, const Toast& t, const ToastPlacement& place, const char* text,
-                     ImVec4 ink, const UndoToast& u) {
+// The toast of an edit with its Undo chip, in `box`; the alpha style is the caller's.
+void draw_undo_toast(Kit& k, const RectF& box, const std::vector<std::string>& words, ImVec4 ink,
+                     const UndoToast& u) {
     const float size = u.size;
     const float pad_x = u.pad_x;
     const float chip_w = u.chip_w;
@@ -121,7 +81,6 @@ void draw_undo_toast(Kit& k, const Toast& t, const ToastPlacement& place, const 
     const float chip_edge = u.chip_edge;
     const float button_pt = u.button_pt;
     const int step = u.step;
-    const RectF& box = place.box;
     // The pill is drawn by a window that takes no input, and only the chip, a window of its
     // own on top of it, takes the touch: a finger on the words, or one that lands beside the
     // chip, reaches whatever is under the pill.
@@ -136,19 +95,10 @@ void draw_undo_toast(Kit& k, const Toast& t, const ToastPlacement& place, const 
     if (ImGui::Begin("##toast-undo-pill", nullptr, kPlain | ImGuiWindowFlags_NoInputs)) {
         ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());
         ImDrawList* wdl = ImGui::GetWindowDrawList();
-        overlay_card(k, wdl, {box.x, box.y}, {box.right(), box.bottom()}, box.h * 0.5f,
-                     col::kRaised, ImDrawFlags_RoundCornersAll, 0.8f);
-        const float room = chip_x - chip_gap - (box.x + pad_x);
-        // The whole text when the pill is whole; cut only when placement had to shorten it.
+        overlay_card(k, wdl, {box.x, box.y}, {box.right(), box.bottom()}, u.radius, col::kRaised,
+                     ImDrawFlags_RoundCornersAll, 0.8f);
         const Box slot{box.x + pad_x, box.y, chip_x - chip_gap, box.bottom()};
-        if (place.form == ToastForm::Shortened) {
-            const FitText cut = t.state.name().size > 0
-                                    ? fit_name_cached(k.regular, size, text, t.state.name(), room)
-                                    : fit(k.regular, size, text, room);
-            label_at(k, wdl, k.regular, size, slot, LabelAlign::Left, ink, cut.c_str());
-        } else {
-            label_at(k, wdl, k.regular, size, slot, LabelAlign::Left, ink, text);
-        }
+        label_lines(k, wdl, k.regular, size, slot, LabelAlign::Left, ink, words);
     }
     ImGui::End();
     ImGui::SetNextWindowPos({chip_x, box.y});
@@ -173,7 +123,7 @@ void draw_undo_toast(Kit& k, const Toast& t, const ToastPlacement& place, const 
 }
 
 // The pill for the toast's text, drawn over everything. It is never a window, so it takes no touch,
-// except in two cases: a warning that finds no room for its words shows as an icon a finger wide,
+// except in two cases: a warning whose words fit nowhere shows as an icon a finger wide,
 // and a long press on it shows the full text; and the toast of an edit carries an Undo chip, a
 // window the size of the pill. Where it goes, and in what form, is core's `place_toast`.
 void draw_toast(Kit& k, ImDrawList* dl, ImVec2 display) {
@@ -210,8 +160,6 @@ void draw_toast(Kit& k, ImDrawList* dl, ImVec2 display) {
     ImFont* title_font = song ? k.bold : k.regular;
     const float title_size =
         song ? k.s(tok::popup_type(tok::kBody, step, tok::PopupText::Text)) : size;
-    const ImVec2 ts = text_size(title_font, title_size, text);
-    const ImVec2 ds = has_detail ? text_size(k.regular, size, detail) : ImVec2{0.0f, 0.0f};
     // The song form's icons: a treble clef before the title and, when a composer is shown, a quill
     // before it; both sit in one column so the two lines' text starts together.
     const bool has_composer = has_detail && t.state.composer();
@@ -229,31 +177,103 @@ void draw_toast(Kit& k, ImDrawList* dl, ImVec2 display) {
     const float chip_gap = undo ? k.s(tok::kS2) : 0.0f;
     const float chip_edge = undo ? (k.s(tok::kHit) - k.s(tok::kFace)) * 0.5f * grow : 0.0f;
     const float end_room = undo ? chip_gap + chip_w + chip_edge : pad_x; // right of the words
-    const float w = std::max(ts.x, ds.x) + text_dx + pad_x + end_room;
-    const float h = std::max(ts.y + ds.y + line_gap + 2.0f * pad_y, undo ? k.s(tok::kHit) * grow : 0.0f);
+    // The words are never cut: they wrap to the widest pill the window takes, and the pill grows.
+    const float undo_h = undo ? k.s(tok::kHit) * grow : 0.0f;
+    const float one_line_h =
+        std::max(title_size + (has_detail ? size + line_gap : 0.0f) + 2.0f * pad_y, undo_h);
+    struct Words {
+        const std::vector<std::string>* title;
+        const std::vector<std::string>* detail;
+        float w = 0.0f;
+        float h = 0.0f;
+        float title_h = 0.0f;
+        float detail_h = 0.0f;
+    };
+    const auto words_in = [&](float pill_w) {
+        const float room = std::max(pill_w - pad_x - text_dx - end_room, size);
+        Words out;
+        out.title = &wrapped_lines(title_font, title_size, text, room);
+        out.detail = &wrapped_lines(k.regular, size, has_detail ? detail : "", room);
+        float widest = 0.0f;
+        for (const std::string& line : *out.title) {
+            widest = std::max(widest, label_width(title_font, title_size, line.c_str()));
+        }
+        for (const std::string& line : *out.detail) {
+            widest = std::max(widest, label_width(k.regular, size, line.c_str()));
+        }
+        out.title_h = lines_ink_height(title_size, out.title->size());
+        out.detail_h = lines_ink_height(size, out.detail->size());
+        out.w = widest + pad_x + text_dx + end_room;
+        out.h = std::max(out.title_h + line_gap + out.detail_h + 2.0f * pad_y, undo_h);
+        return out;
+    };
+    Words words = words_in(display.x - 2.0f * k.s(tok::kS2));
     RectF anchor;
     if (t.anchored) {
         anchor = RectF{t.anchor_min.x, t.anchor_min.y, t.anchor_max.x - t.anchor_min.x,
                        t.anchor_max.y - t.anchor_min.y};
     }
-    const ToastPlacement place =
-        place_toast(w, h, kToastMinTextEm * size + pad_x + end_room, k.s(tok::kHit), warning, anchor,
-                    display.x, display.y, k.toast_regions, k.s(tok::kS2), undo);
+    const auto place_pill = [&](const Words& pill, float min_w, bool must_show = false) {
+        // The strip is a footer over its own screen: it grows upward with the pill. The slot over
+        // the notes keeps its height, so a pill taller than it is not put there.
+        ToastRegions regions = k.toast_regions;
+        if (!regions.strip.empty() && pill.h > regions.strip.h) {
+            regions.strip.y -= pill.h - regions.strip.h;
+            regions.strip.h = pill.h;
+        }
+        // A warning's icon is a finger wide, or as tall as a one-line pill.
+        return place_toast(pill.w, pill.h, min_w, std::max(k.s(tok::kHit), one_line_h), warning,
+                           anchor, display.x, display.y, regions, k.s(tok::kS2), must_show);
+    };
+    const float narrowest = kToastMinTextEm * size + pad_x + end_room;
+    ToastPlacement place = place_pill(words, narrowest);
+    if (place.form != ToastForm::Full) {
+        // No clear room for the whole pill: one narrower (and taller) takes the width the place
+        // had, else the widest room beside what is in the way (a chord name).
+        const float beside = widest_beside(k.toast_regions, display.x, k.s(tok::kS2));
+        const Words narrow = words_in(place.form == ToastForm::Narrow ? place.box.w : beside);
+        const ToastPlacement again = place_pill(narrow, narrow.w);
+        // A warning keeps its icon unless the narrow pill shows its words.
+        if (again.form == ToastForm::Full || place.form != ToastForm::Icon) {
+            words = narrow;
+            place = again;
+        }
+    }
     // A warning without its words (the icon, or nowhere at all) asks the host for room.
     k.toast_needs_room = toast_lacks_words(warning, place.form);
+    // A warning, or a toast with an action, is never dropped: where no clear place holds its words
+    // it stands over the notes, as wide as it can.
+    if ((warning || t.state.action() != ToastAction::None) && place.form != ToastForm::Full) {
+        for (const float pill_w : {display.x - 2.0f * k.s(tok::kS2), display.x * 0.5f, narrowest}) {
+            const Words over = words_in(pill_w);
+            const ToastPlacement at = place_pill(over, over.w, true);
+            if (at.form == ToastForm::Full) {
+                words = over;
+                place = at;
+                break;
+            }
+            if (place.form != ToastForm::Icon) {
+                words = over;
+                place = at; // a warning's icon, when not even its words fit over the notes
+            }
+        }
+    }
     if (place.spot == ToastSpot::None) {
         return; // nowhere to put it that covers nothing: the message is dropped
     }
     const RectF& box = place.box;
+    // A tall pill keeps the corners of a one-line one.
+    const float radius = std::min(box.h, one_line_h) * 0.5f;
     ImGui::PushStyleVar(ImGuiStyleVar_Alpha, alpha);
     const ImVec4 ink = warning ? col::kWarning : col::kText;
     if (undo) {
-        draw_undo_toast(k, t, place, text, ink,
-                        {size, pad_x, chip_w, chip_gap, chip_edge, button_pt, k.s(tok::kFace) * grow, step, own_undo});
+        draw_undo_toast(k, box, *words.title, ink,
+                        {size, pad_x, radius, chip_w, chip_gap, chip_edge, button_pt,
+                         k.s(tok::kFace) * grow, step, own_undo});
         ImGui::PopStyleVar();
         return;
     }
-    overlay_card(k, dl, {box.x, box.y}, {box.right(), box.bottom()}, box.h * 0.5f, col::kRaised,
+    overlay_card(k, dl, {box.x, box.y}, {box.right(), box.bottom()}, radius, col::kRaised,
                  ImDrawFlags_RoundCornersAll, 0.8f);
     if (place.form == ToastForm::Icon) {
         glyph(k, dl, icon::kWarning, {box.x + box.w * 0.5f, box.y + box.h * 0.5f},
@@ -273,34 +293,24 @@ void draw_toast(Kit& k, ImDrawList* dl, ImVec2 display) {
         }
         ImGui::End();
     } else if (song) {
-        // Each line is cut to the pill with an ellipsis, only when it is longer than the room.
-        // The pill is as wide as its longest line, so the room is that line's width up to a rounding:
-        // half a pixel of slack keeps the longest line whole.
-        const float room = box.w - 2.0f * pad_x - text_dx + 0.5f;
-        const FitText top = fit(title_font, title_size, text, room);
-        const FitText low = has_detail ? fit(k.regular, size, detail, room) : FitText{};
-        const StackLine first{title_font, title_size, ink, top.c_str()};
-        const StackLine second{k.regular, size, warning ? ink : col::kText2, low.c_str()};
-        StackBands bands;
-        label_stack(k, dl, {box.x + pad_x + text_dx, box.y, box.right() - pad_x, box.bottom()},
-                    first, has_detail ? &second : nullptr, &bands, line_gap);
-        // Each icon takes its line's colour and centres on its line's capital band.
+        const float left = box.x + pad_x + text_dx;
+        const float right = box.right() - pad_x;
+        const float top = box.y + (box.h - words.title_h - line_gap - words.detail_h) * 0.5f;
+        const float low = top + words.title_h + line_gap;
+        const ImVec4 detail_ink = warning ? ink : col::kText2;
+        label_lines(k, dl, title_font, title_size, {left, top, right, top + words.title_h},
+                    LabelAlign::Left, ink, *words.title);
+        label_lines(k, dl, k.regular, size, {left, low, right, low + words.detail_h},
+                    LabelAlign::Left, detail_ink, *words.detail);
+        // Each icon takes its text's colour and centres on its first line.
         const float col_x = box.x + pad_x + icon_col * 0.5f;
-        draw_clef(k, dl, {col_x, bands.top}, clef_h, first.colour);
+        draw_clef(k, dl, {col_x, top + title_size * 0.5f}, clef_h, ink);
         if (has_composer) {
-            glyph(k, dl, icon::kQuill, {col_x, bands.bottom}, quill_size, second.colour);
+            glyph(k, dl, icon::kQuill, {col_x, low + size * 0.5f}, quill_size, detail_ink);
         }
-    } else if (place.form == ToastForm::Shortened) {
-        // A song's title in it is what is shortened, by the rule it follows wherever it shows.
-        const TextSpan name = t.state.name();
-        const FitText cut =
-            name.size > 0 ? fit_name_cached(k.regular, size, text, name, box.w - 2.0f * pad_x)
-                          : fit(k.regular, size, text, box.w - 2.0f * pad_x);
-        label_at(k, dl, k.regular, size, {box.x, box.y, box.right(), box.bottom()},
-                 LabelAlign::Centre, ink, cut.c_str());
     } else {
-        label_at(k, dl, k.regular, size, {box.x, box.y, box.right(), box.bottom()},
-                 LabelAlign::Centre, ink, text);
+        label_lines(k, dl, k.regular, size, {box.x, box.y, box.right(), box.bottom()},
+                    LabelAlign::Centre, ink, *words.title);
     }
     ImGui::PopStyleVar();
 }
@@ -355,9 +365,9 @@ void Kit::say_free(std::string_view text, bool warning) {
     }
 }
 
-void Kit::say_later(std::string_view text, bool warning, TextSpan name, SongLines lines) {
+void Kit::say_later(std::string_view text, bool warning, SongLines lines) {
     if (!text.empty()) {
-        toast.state.queue(text, warning, name, lines);
+        toast.state.queue(text, warning, lines);
         toast.anchored = false;
     }
 }
@@ -371,6 +381,7 @@ void Kit::toast_avoid(const RectF& r) {
 void Kit::start_pending_toast() { toast.state.begin_frame(now); }
 
 void finish_frame(Kit& k) {
+    trim_wrapped_lines(); // the frame is drawn: no one holds a line from it
     ImDrawList* dl = ImGui::GetForegroundDrawList();
     const ImVec2 display = ImGui::GetIO().DisplaySize;
     draw_toast(k, dl, display);
@@ -378,22 +389,28 @@ void finish_frame(Kit& k) {
     if (!k.tip.empty()) {
         const float size = k.s(tok::popup_type(tok::kLabel, step, tok::PopupText::Text));
         const float pad_x = k.s(tok::kS3);
-        // A long text (a toast's, from its icon) is cut to the window rather than run off it.
-        const auto tip = fit(k.regular, size, k.tip, display.x - 2.0f * pad_x - 2.0f * k.s(tok::kS2));
-        const ImVec2 ts = text_size(k.regular, size, tip.c_str());
-        const float bh = ts.y + k.s(tok::kS2) * 2.0f;
+        // A long text (a toast's, from its icon) wraps to the window rather than run off it.
+        const auto& lines = wrapped_lines(k.regular, size, k.tip,
+                                          display.x - 2.0f * pad_x - 2.0f * k.s(tok::kS2));
+        float text_w = 0.0f;
+        for (const std::string& line : lines) {
+            text_w = std::max(text_w, label_width(k.regular, size, line.c_str()));
+        }
+        const float bh = lines_ink_height(size, lines.size()) + k.s(tok::kS2) * 2.0f;
         const float cx = (k.tip_min.x + k.tip_max.x) * 0.5f;
         // Above the control unless that leaves the screen; a finger covers the control itself.
         float y = k.tip_min.y - bh - k.s(tok::kS2);
         if (y < k.s(tok::kS1)) {
             y = k.tip_max.y + k.s(tok::kS2);
         }
-        float x = std::clamp(cx - ts.x * 0.5f - pad_x, k.s(tok::kS2),
-                             display.x - ts.x - 2.0f * pad_x - k.s(tok::kS2));
-        overlay_card(k, dl, {x, y}, {x + ts.x + 2.0f * pad_x, y + bh}, bh * 0.5f, col::kRaised,
+        const float bw = text_w + 2.0f * pad_x;
+        const float x = std::clamp(cx - bw * 0.5f, k.s(tok::kS2),
+                                   std::max(display.x - bw - k.s(tok::kS2), k.s(tok::kS2)));
+        overlay_card(k, dl, {x, y}, {x + bw, y + bh},
+                     std::min(bh, size + k.s(tok::kS2) * 2.0f) * 0.5f, col::kRaised,
                      ImDrawFlags_RoundCornersAll, 0.8f);
-        label_at(k, dl, k.regular, size, {x, y, x + ts.x + 2.0f * pad_x, y + bh},
-                 LabelAlign::Centre, col::kText, tip.c_str());
+        label_lines(k, dl, k.regular, size, {x, y, x + bw, y + bh}, LabelAlign::Centre, col::kText,
+                    lines);
         k.tip.clear();
     }
     if (k.info_id != 0) {

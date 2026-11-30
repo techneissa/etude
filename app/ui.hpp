@@ -284,10 +284,8 @@ class Ui {
 
     // Shows `text` as the toast (the one floating pill for transient feedback: "Saved as Night",
     // "Song sound off"), replacing the one on screen. `warning` keeps it up longer, for something
-    // the player must not miss. `name` is the part of it that is a song's title: the part a toast
-    // too long for its room shortens. Empty text does nothing.
-    void show_toast(std::string_view text, bool warning = false, TextSpan name = {},
-                    SongLines song = {});
+    // the player must not miss. Long text wraps. Empty text does nothing.
+    void show_toast(std::string_view text, bool warning = false, SongLines song = {});
 
   private:
     struct Impl;

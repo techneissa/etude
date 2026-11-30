@@ -73,19 +73,37 @@ void LibraryScreen::draw_get_details(Kit& k, UiModel& model, LibraryPort& port, 
 
     // The bands the preview leaves clear: the title's at the top (the notes start under it), the
     // controls' above the keys (the notes reach it as they reach the keys).
-    const TitleLines& lines =
-        title_lines(k.bold, title_size, e.title, w - 2.0f * pad - hit - gap, w - 2.0f * pad - hit);
-    // The credit is shown whole, on as many lines as it needs.
-    FitText credit;
-    if (!e.credit.empty()) {
-        credit.format("Credit: %s", e.credit.c_str());
+    trim_wrapped_lines(); // no line from it is held here
+    const std::vector<std::string>& lines = wrapped_lines(
+        k.bold, title_size, e.title, w - 2.0f * pad - hit, w - 2.0f * pad - hit - gap);
+    by_line_.assign(e.composer.empty() ? std::string_view("Composer not known")
+                                       : std::string_view(e.composer));
+    if (!e.detail.empty()) {
+        by_line_ += " \xC2\xB7 ";
+        by_line_ += e.detail;
     }
+    const std::vector<std::string>& by_lines =
+        wrapped_lines(k.regular, label, by_line_, w - 2.0f * pad - hit);
+    from_line_.assign("From ");
+    from_line_ += info.name;
+    from_line_ += " \xC2\xB7 ";
+    from_line_ += e.licence;
+    const std::vector<std::string>& from_lines =
+        wrapped_lines(k.regular, caption, from_line_, w - 2.0f * pad);
+    // The credit is shown whole, on as many lines as it needs.
+    credit_line_.clear();
+    if (!e.credit.empty()) {
+        credit_line_ = "Credit: ";
+        credit_line_ += e.credit;
+    }
+    const std::string& credit = credit_line_;
     const float credit_h =
         credit.empty()
             ? 0.0f
             : wrapped_height(k, w - 2.0f * pad, caption, credit.c_str()) + caption * 0.4f;
-    const float top_band = pad + title_size * 1.25f * static_cast<float>(lines.count) +
-                           label * 1.4f + caption * 1.4f + credit_h + gap;
+    const float top_band = pad + title_size * 1.25f * static_cast<float>(lines.size()) +
+                           label * 1.4f * static_cast<float>(by_lines.size()) +
+                           caption * 1.4f * static_cast<float>(from_lines.size()) + credit_h + gap;
     const float bottom_band = hit + 2.0f * gap;
     const ImVec2 pa{x, y + top_band};
     const ImVec2 pb{x + w, y + h};
@@ -95,9 +113,9 @@ void LibraryScreen::draw_get_details(Kit& k, UiModel& model, LibraryPort& port, 
     const SongOpening* opening = port.preview();
     float band_top = pb.y - bottom_band;
     const auto centred = [&](std::string_view line, ImVec4 colour) {
-        const FitText cut = fit(k.regular, label, line, w - 2.0f * pad);
-        label_at(k, dl, k.regular, label, {x + pad, pa.y, x + w - pad, band_top},
-                 LabelAlign::Centre, colour, cut.c_str());
+        label_lines(k, dl, k.regular, label, {x + pad, pa.y, x + w - pad, band_top},
+                    LabelAlign::Centre, colour,
+                    wrapped_lines(k.regular, label, line, w - 2.0f * pad));
     };
     if (opening == nullptr || k.library_preview == nullptr) {
         FitText waiting;
@@ -169,30 +187,22 @@ void LibraryScreen::draw_get_details(Kit& k, UiModel& model, LibraryPort& port, 
     float cy = y + pad;
     const float tx = x + pad;
     const float text_r = x + w - pad;
-    for (int i = 0; i < lines.count; ++i) {
+    for (const std::string& line : lines) {
         label_at(k, dl, k.bold, title_size, {tx, cy, text_r - hit, cy + title_size * 1.25f},
-                 LabelAlign::Left, col::kText, lines.line[i].c_str());
+                 LabelAlign::Left, col::kText, line.c_str());
         cy += title_size * 1.25f;
     }
     {
-        FitText sub;
-        sub.assign(e.composer.empty() ? std::string_view("Composer not known")
-                                      : std::string_view(e.composer));
-        if (!e.detail.empty()) {
-            sub.append(" \xC2\xB7 ");
-            sub.append(e.detail);
+        for (const std::string& line : by_lines) {
+            label_at(k, dl, k.regular, label, {tx, cy, text_r - hit, cy + label * 1.4f},
+                     LabelAlign::Left, col::kText2, line.c_str());
+            cy += label * 1.4f;
         }
-        const FitText cut = fit(k.regular, label, sub.view(), w - 2.0f * pad - hit);
-        label_at(k, dl, k.regular, label, {tx, cy, text_r - hit, cy + label * 1.4f},
-                 LabelAlign::Left, col::kText2, cut.c_str());
-        cy += label * 1.4f;
-        FitText from;
-        from.format("From %.*s \xC2\xB7 %s", static_cast<int>(info.name.size()), info.name.data(),
-                    e.licence.c_str());
-        const FitText from_cut = fit(k.regular, caption, from.view(), w - 2.0f * pad);
-        label_at(k, dl, k.regular, caption, {tx, cy, text_r, cy + caption * 1.4f},
-                 LabelAlign::Left, col::kText3, from_cut.c_str());
-        cy += caption * 1.4f;
+        for (const std::string& line : from_lines) {
+            label_at(k, dl, k.regular, caption, {tx, cy, text_r, cy + caption * 1.4f},
+                     LabelAlign::Left, col::kText3, line.c_str());
+            cy += caption * 1.4f;
+        }
         if (!credit.empty()) {
             wrapped_text(k, dl, {tx, cy + caption * 0.2f}, w - 2.0f * pad, caption, col::kText3,
                          credit.c_str());
@@ -299,10 +309,12 @@ void LibraryScreen::draw_get_details(Kit& k, UiModel& model, LibraryPort& port, 
         }
         // An unreadable score's reason already stands where its preview would.
         if (failed && !file.unreadable && bx < controls_right) {
-            const FitText why = fit(k.regular, caption, port.catalogue_file_reason(get_entry_),
-                                    controls_right - bx);
-            label_at(k, dl, k.regular, caption, {bx, by, controls_right, by + hit},
-                     LabelAlign::Left, col::kWarning, why.c_str());
+            // Beside the buttons, in their row's height: stepped down before it wraps.
+            const SteppedLines why =
+                stepped_lines(k.regular, caption, k.s(tok::kMark),
+                              port.catalogue_file_reason(get_entry_), controls_right - bx);
+            label_lines(k, dl, k.regular, why.size, {bx, by, controls_right, by + hit},
+                        LabelAlign::Left, col::kWarning, *why.lines);
         }
     }
 }
@@ -377,8 +389,13 @@ void LibraryScreen::draw_credits(Kit& k, UiModel& model, LibraryPort& port, cons
     for (const CatalogueInfo& info : catalogue_infos()) {
         blocks += info.enabled ? block_h(info) : 0.0f;
     }
-    // After the catalogues: "Support them", then the online switch.
-    const float content = hit + gap + blocks + 2.0f * hit + gap + caption * 1.6f;
+    // After the catalogues: "Support them", then the online switch and what it does.
+    const char* note = model.app.get_songs_online
+                           ? "On: the app reaches these sites alone, when you search"
+                           : "Off: nothing is fetched; saved listings are still searched";
+    const float note_h =
+        caption * 1.6f + lines_height(caption, wrapped_count(k.regular, caption, note, inner) - 1);
+    const float content = hit + gap + blocks + 2.0f * hit + gap + note_h;
     const float h = std::min(area.h() - 2.0f * margin, content + 2.0f * pad);
     // On whole pixels, so the icons on it sit centred.
     const float x = std::floor(area.cx() - w * 0.5f);
@@ -454,13 +471,13 @@ void LibraryScreen::draw_credits(Kit& k, UiModel& model, LibraryPort& port, cons
         }
     }
     cy += hit + gap;
-    const FitText note_cut = fit(k.regular, caption,
-                                 online ? "On: the app reaches these sites alone, when you search"
-                                        : "Off: nothing is fetched; saved listings are still searched",
-                                 inner);
-    label_at(k, cdl, k.regular, caption, {tx, cy, tx + inner, cy + caption * 1.6f},
-             LabelAlign::Left, col::kText2, note_cut.c_str());
-    cy += caption * 1.6f;
+    float line_y = cy;
+    for (const std::string& line : wrapped_lines(k.regular, caption, note, inner)) {
+        label_at(k, cdl, k.regular, caption, {tx, line_y, tx + inner, line_y + caption * 1.6f},
+                 LabelAlign::Left, col::kText2, line.c_str());
+        line_y += lines_height(caption, 1);
+    }
+    cy += note_h;
     ImGui::SetCursorScreenPos({origin.x, cy + gap});
     ImGui::Dummy({1.0f, 1.0f});
     drag_scroll(k, true);

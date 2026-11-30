@@ -251,6 +251,7 @@ void WindowBase::open_history() {
 void WindowBase::start_catalogues() {
     catalogues.set_online(model.app.get_songs_online);
     about_port->set_auto_check(model.app.update_auto_check);
+    about_port->set_beta_versions(model.app.update_beta_versions);
     catalogues.start();
     library_view.set_catalogues(&catalogues);
 }

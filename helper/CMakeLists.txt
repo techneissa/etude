@@ -51,8 +51,8 @@ target_include_directories(etude_update_pure PUBLIC ${PROJECT_SOURCE_DIR}/core/i
 target_link_libraries(etude_update_pure PRIVATE etude_warnings etude_miniz etude_monocypher)
 
 add_executable(etude-update-helper
-  main.cpp
   layout.cpp
+  main.cpp
   state_store.cpp)
 target_include_directories(etude-update-helper PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(etude-update-helper PRIVATE etude_helper_core etude_warnings etude_update_pure)

@@ -19,11 +19,19 @@ int to_int(std::int64_t v) {
 std::int64_t hash_to_column(std::uint64_t hash) { return std::bit_cast<std::int64_t>(hash); }
 std::uint64_t hash_from_column(std::int64_t column) { return std::bit_cast<std::uint64_t>(column); }
 
+std::optional<RunMode> mode_from_columns(std::int64_t mode, std::int64_t follow) {
+    if (mode < 0 || mode > 1 || follow < 0 || follow > 1 || (follow == 1 && mode != 0)) {
+        return std::nullopt;
+    }
+    return follow == 1 ? RunMode::Follow : mode == 1 ? RunMode::Wait : RunMode::Flow;
+}
+
 RunColumns to_columns(const RunRecord& record) {
     const RunRecord r = sanitized(record);
     RunColumns c;
     c[RunCol::SongHash] = hash_to_column(r.song_hash);
-    c[RunCol::Mode] = static_cast<std::int64_t>(r.mode);
+    c[RunCol::Mode] = r.mode == RunMode::Wait ? 1 : 0;
+    c[RunCol::Follow] = r.mode == RunMode::Follow ? 1 : 0;
     c[RunCol::Hands] = static_cast<std::int64_t>(r.hands);
     c[RunCol::SpeedPercent] = r.speed_percent;
     c[RunCol::TransposeSemitones] = r.transpose_semitones;
@@ -59,14 +67,14 @@ RunColumns to_columns(const RunRecord& record) {
 std::optional<RunRecord> from_columns(const RunColumns& c) {
     const std::int64_t mode = c[RunCol::Mode];
     const std::int64_t hands = c[RunCol::Hands];
-    if (mode < 0 || mode > static_cast<std::int64_t>(RunMode::Wait) || hands < 0 ||
-        hands > static_cast<std::int64_t>(HandFilter::Right)) {
+    const std::optional<RunMode> run_mode = mode_from_columns(mode, c[RunCol::Follow]);
+    if (!run_mode || hands < 0 || hands > static_cast<std::int64_t>(HandFilter::Right)) {
         return std::nullopt;
     }
     RunRecord r;
     r.song_hash = hash_from_column(c[RunCol::SongHash]);
     r.song_title = c.song_title;
-    r.mode = static_cast<RunMode>(mode);
+    r.mode = *run_mode;
     r.hands = static_cast<HandFilter>(hands);
     r.speed_percent = to_int(c[RunCol::SpeedPercent]);
     r.transpose_semitones = to_int(c[RunCol::TransposeSemitones]);

@@ -6,8 +6,8 @@
 //   release.tar.gz, release.tar.gz.minisig
 //             the downloaded tarball and its signature, as the app checked them; the helper copies
 //             them and checks them again itself
-//   request   the app writes `version=X.Y.Z` (one line) last, once both files are in place
-//   ready     the new version writes `version=X.Y.Z` when it has reached its first frame and its
+//   request   the app writes `version=<release version>` (one line) last, once both files are in place
+//   ready     the new version writes `version=<release version>` when it has reached its first frame and its
 //             history has opened and migrated (ReadyGate)
 //   status    the helper writes how a run ended: state, version, from, reason, time (key=value lines)
 //
@@ -28,7 +28,7 @@ inline constexpr std::string_view kUpdateRequestFile = "request";
 inline constexpr std::string_view kUpdateReadyFile = "ready";
 inline constexpr std::string_view kUpdateStatusFile = "status";
 
-// "version=1.2.3\n", or empty when `version` is not a plain X.Y.Z version.
+// "version=1.2.3\n", or empty when `version` is not a release version (parse_release_version).
 std::string format_update_request(std::string_view version);
 // The same line: what the new version writes when its first frame is on screen.
 std::string format_update_ready(std::string_view version);
@@ -53,7 +53,7 @@ struct UpdateStatus {
 };
 
 // Reads the helper's status file; unknown keys and bad lines are skipped, a value over 300 bytes is
-// cut, and a version that is not X.Y.Z is dropped.
+// cut, and a version that is not a release version is dropped.
 UpdateStatus parse_update_status(std::string_view text);
 
 

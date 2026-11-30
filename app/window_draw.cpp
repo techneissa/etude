@@ -303,7 +303,7 @@ void WindowState::gather_song_notes(FrameCtx& ctx) {
             etude::add_wrong_flash(wrong_flash, w.key, now - w.at_ns,
                                      !model.look.reduced_effects);
         }
-        if (songs.mode() == etude::PracticeMode::Flow) {
+        if (songs.mode() != etude::PracticeMode::Wait) {
             for (const etude::app::GradeMark& g : songs.recent_grades()) {
                 grade_popups.push_back({static_cast<std::uint8_t>(g.key & 127), g.grade,
                                         static_cast<float>(now - g.at_ns) /
@@ -469,8 +469,7 @@ void WindowState::draw_ui(FrameCtx& ctx) {
     const bool live = ctx.live;
     etude::app::UiFrameInfo& info = ctx.info;
     if (!pending_toast.empty()) {
-        ui.show_toast(pending_toast.text, pending_toast.warning, pending_toast.name,
-                      pending_toast.lines());
+        ui.show_toast(pending_toast.text, pending_toast.warning, pending_toast.lines());
         pending_toast.clear();
     }
     info.key_label = scene.key_label_rect();

@@ -40,8 +40,11 @@ std::int32_t period_first_day(Period period, std::int32_t today);
 bool in_period(std::int32_t day, Period period, std::int32_t today);
 
 // Whether the run was scored when it ended (covered_percent is set for every run that graded a
-// note, even one whose points are 0). Boards and badges count only these.
-inline bool is_scored(const RunRecord& run) { return run.covered_percent > 0; }
+// note, even one whose points are 0). Boards and badges count only these, and never a Follow run:
+// its tempo eased with the player, so its points do not compare with the others'.
+inline bool is_scored(const RunRecord& run) {
+    return run.covered_percent > 0 && run.mode != RunMode::Follow;
+}
 
 // One profile's runs.
 struct ProfileRuns {

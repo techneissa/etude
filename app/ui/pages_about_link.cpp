@@ -13,7 +13,6 @@
 #include "kit_chip.hpp"
 #include "kit_colour.hpp"
 #include "kit_core.hpp"
-#include "kit_fit.hpp"
 #include "kit_text.hpp"
 #include "tokens.hpp"
 
@@ -48,7 +47,15 @@ const SheetWords& sheet_words(const std::string& url) {
 
 void draw_link_sheet(Kit& k, AboutPort& port, ImVec2 origin, float w, float body_h) {
     const SheetWords& words = sheet_words(port.link_sheet());
-    const AboutSheet g = about_sheet(w, body_h, k.u);
+    // The address is never cut: it takes the lines it needs, and the code and the hint make room.
+    const float size = k.s(tok::kTitle);
+    AboutSheet g = about_sheet(w, body_h, k.u);
+    int lines = 1;
+    // Twice: a taller address can move it beside the code, where its room is another width.
+    for (int pass = 0; pass < 2; ++pass) {
+        lines = static_cast<int>(wrapped_lines(k.bold, size, words.typed, g.address.w).size());
+        g = about_sheet(w, body_h, k.u, lines);
+    }
     ImDrawList* dl = ImGui::GetWindowDrawList();
 
     const float lift = (g.head.back.h - k.s(tok::kHit)) * 0.5f;
@@ -60,19 +67,18 @@ void draw_link_sheet(Kit& k, AboutPort& port, ImVec2 origin, float w, float body
         port.set_link_sheet("");
     }
     const Box title = box_at(origin, g.head.title);
-    label_at(k, dl, k.bold, k.s(tok::kTitle), title, LabelAlign::Left, col::kText,
-             fit(k.bold, k.s(tok::kTitle), words.name, title.w()).c_str());
+    label_lines(k, dl, k.bold, size, title, LabelAlign::Left, col::kText,
+                wrapped_lines(k.bold, size, words.name, title.w()));
 
     const Box qr = box_at(origin, g.qr);
     draw_qr(k, dl, {qr.x0, qr.y0}, qr.w(), qr_for(words.url));
 
     const LabelAlign align = g.side_by_side ? LabelAlign::Left : LabelAlign::Centre;
     const Box address = box_at(origin, g.address);
-    label_at(k, dl, k.bold, k.s(tok::kTitle), address, align, col::kText,
-             fit(k.bold, k.s(tok::kTitle), words.typed, address.w()).c_str());
+    label_lines(k, dl, k.bold, size, address, align, col::kText,
+                wrapped_lines(k.bold, size, words.typed, address.w()));
     const Box hint = box_at(origin, g.hint);
-    label_at(k, dl, k.regular, k.s(tok::kBody), hint, align, col::kText2,
-             fit(k.regular, k.s(tok::kBody), "QR Code", hint.w()).c_str());
+    label_at(k, dl, k.regular, k.s(tok::kBody), hint, align, col::kText2, "QR Code");
 }
 
 } // namespace etude::app::ui

@@ -9,12 +9,6 @@ namespace etude {
 
 namespace {
 
-bool plain_version(std::string_view v) {
-    const std::optional<SemVer> parsed = parse_semver(v);
-    return v.size() <= 32 && parsed && parsed->prerelease.empty() &&
-           v.find('+') == std::string_view::npos;
-}
-
 const char* phase_name(UpdatePhase p) {
     switch (p) {
     case UpdatePhase::None:
@@ -121,7 +115,7 @@ PendingParse parse_pending_update(std::string_view text) {
             }
             saw_phase = true;
         } else if (key == "from" || key == "to" || key == "previous") {
-            if (!value.empty() && !plain_version(value)) {
+            if (!value.empty() && !parse_release_version(value)) {
                 return bad(number, std::string(key) + " is not a version");
             }
             (key == "from" ? s.from : key == "to" ? s.to : s.previous).assign(value);

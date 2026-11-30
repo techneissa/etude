@@ -31,7 +31,7 @@ float toast_alpha(double age_s, bool warning, bool reduced_effects, ToastAction 
     return static_cast<float>(1.0 - (age - fade_from) / kToastFadeS);
 }
 
-void ToastState::put(std::string_view text, bool warning, TextSpan name, SongLines song) {
+void ToastState::put(std::string_view text, bool warning, SongLines song) {
     constexpr std::string_view kEllipsis = "\xE2\x80\xA6";
     std::size_t n = text.size();
     bool cut = false;
@@ -51,10 +51,6 @@ void ToastState::put(std::string_view text, bool warning, TextSpan name, SongLin
     text_[n] = '\0';
     warning_ = warning;
     action_ = ToastAction::None; // a new toast offers nothing until it is asked to
-    // The name as far as the kept text reaches (a cut keeps the start, then the ellipsis).
-    const std::size_t kept = cut ? n - kEllipsis.size() : n;
-    const std::size_t begin = std::min(name.begin, kept);
-    name_ = {begin, std::min(name.size, kept - begin)};
     song_ = song.on;
     composer_ = song.on && song.composer && !song.detail.empty();
     std::size_t d = song.on ? song.detail.size() : 0;
@@ -73,21 +69,20 @@ void ToastState::put(std::string_view text, bool warning, TextSpan name, SongLin
     detail_[d] = '\0';
 }
 
-void ToastState::show(std::string_view text, double now_s, bool warning, TextSpan name,
-                      SongLines song) {
+void ToastState::show(std::string_view text, double now_s, bool warning, SongLines song) {
     if (text.empty()) {
         return;
     }
-    put(text, warning, name, song);
+    put(text, warning, song);
     start_s_ = now_s;
     queued_ = false;
 }
 
-void ToastState::queue(std::string_view text, bool warning, TextSpan name, SongLines song) {
+void ToastState::queue(std::string_view text, bool warning, SongLines song) {
     if (text.empty()) {
         return;
     }
-    put(text, warning, name, song);
+    put(text, warning, song);
     queued_ = true;
 }
 
@@ -166,9 +161,9 @@ struct Placer {
     }
 };
 
-// The last resort for a toast whose action (Undo) is the player's way back (`must_show`): it stands
-// where nothing else is, over the falling notes if it must, still never over a header, the bar, a
-// popover or the control it is for. The first clear place from the top of the notes down, centred on
+// The place of a toast that must show (`must_show`) when no other holds it: where nothing else is,
+// over the falling notes if it must, still never over a header, the bar, a popover or the control it
+// is for. The first clear place from the top of the notes down, centred on
 // the anchor, else centred in the window, whole, else cut to `min_w`.
 ToastPlacement place_over_notes(const Placer& placer, const RectF& anchor, bool anchored, float w,
                                 float full_w, float h, float min_w, float gap) {
@@ -186,7 +181,7 @@ ToastPlacement place_over_notes(const Placer& placer, const RectF& anchor, bool 
         if (!(width > 0.0f) || (wi == 1 && min_w >= full_w)) {
             continue; // nothing to place, or the cut one is the whole one
         }
-        const ToastForm form = width < finite_or_zero(w) ? ToastForm::Shortened : ToastForm::Full;
+        const ToastForm form = width < finite_or_zero(w) ? ToastForm::Narrow : ToastForm::Full;
         const float centres[2] = {anchored ? anchor.x + anchor.w * 0.5f : display_w * 0.5f,
                                   display_w * 0.5f};
         for (float y = top; y + h <= display_h + kClearEps; y += step) {
@@ -219,7 +214,7 @@ ToastPlacement place_toast(float w, float h, float min_w, float icon, bool warni
     const float full_w = std::clamp(finite_or_zero(w), 0.0f, std::max(display_w - 2.0f * gap, 0.0f));
     h = std::max(finite_or_zero(h), 0.0f);
     min_w = std::clamp(finite_or_zero(min_w), 0.0f, full_w);
-    icon = std::max(finite_or_zero(icon), h);
+    icon = std::max(finite_or_zero(icon), 0.0f);
 
     const bool anchored = usable(anchor);
     const Placer placer{display_w, display_h, regions, anchor, anchored};
@@ -267,7 +262,7 @@ ToastPlacement place_toast(float w, float h, float min_w, float icon, bool warni
         const float x = slot.x + (slot.w - width) * 0.5f;
         return take(RectF{x, slot.y, width, height}, spot, form);
     };
-    const ToastForm whole = full_w < finite_or_zero(w) ? ToastForm::Shortened : ToastForm::Full;
+    const ToastForm whole = full_w < finite_or_zero(w) ? ToastForm::Narrow : ToastForm::Full;
     // In `slot`, `width` wide, slid along it to the clear place nearest the middle: against the
     // slot's ends, or `gap` beside an avoid rect that blocks the middle. The pill keeps its row.
     const auto slid_in_slot = [&](const RectF& slot, float width, float height, ToastSpot spot,
@@ -305,22 +300,34 @@ ToastPlacement place_toast(float w, float h, float min_w, float icon, bool warni
     }
     const auto cut_to = [&](const RectF& slot, ToastSpot spot) {
         const float width = std::min(full_w, slot.w);
-        return width >= min_w && in_slot(slot, width, h, spot, ToastForm::Shortened);
+        return width >= min_w && in_slot(slot, width, h, spot, ToastForm::Narrow);
     };
     if (cut_to(regions.slot, ToastSpot::Slot) || cut_to(regions.strip, ToastSpot::Strip)) {
         return out;
     }
-    if (warning) {
-        if (by_anchor(icon, icon, ToastForm::Icon) ||
-            in_slot(regions.slot, icon, icon, ToastSpot::Slot, ToastForm::Icon) ||
-            in_slot(regions.strip, icon, icon, ToastSpot::Strip, ToastForm::Icon)) {
-            return out;
+    // Words over the notes before a bare icon.
+    if (must_show) {
+        const ToastPlacement over =
+            place_over_notes(placer, anchor, anchored, w, full_w, h, min_w, gap);
+        if (over.spot != ToastSpot::None) {
+            return over;
         }
     }
-    if (must_show) {
-        return place_over_notes(placer, anchor, anchored, w, full_w, h, min_w, gap);
+    if (!warning) {
+        return ToastPlacement{};
     }
-    return ToastPlacement{};
+    if (by_anchor(icon, icon, ToastForm::Icon) ||
+        in_slot(regions.slot, icon, icon, ToastSpot::Slot, ToastForm::Icon) ||
+        in_slot(regions.strip, icon, icon, ToastSpot::Strip, ToastForm::Icon)) {
+        return out;
+    }
+    if (must_show) {
+        out = place_over_notes(placer, anchor, anchored, icon, icon, icon, icon, gap);
+        if (out.spot != ToastSpot::None) {
+            out.form = ToastForm::Icon;
+        }
+    }
+    return out;
 }
 
 } // namespace etude

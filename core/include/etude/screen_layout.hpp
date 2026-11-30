@@ -253,23 +253,22 @@ float min_name_font_px(float px_per_mm);
 // `kMinSmallNameFontPx` on a screen of `px_per_mm` pixels per millimetre, like `min_name_font_px`.
 float min_small_name_font_px(float px_per_mm);
 
-
 // The control bar's forms, richest first. Every bar style holds the same controls in the same
 // order and gives them up in the same order as the room shrinks: the look shortcuts first (they
 // open their settings pages), then the metronome toggle (which moves into the tempo chip's
 // popover), then the pin (its switch is in Settings > View), then the replay and song-sound
-// buttons, then the skip buttons, then the Flow/Wait chip (a row of the tempo chip's popover, and
+// buttons, then the skip buttons, then the mode chip (a row of the tempo chip's popover, and
 // the Q key). The sheet view has no button on the bar: it is the side button right of the score,
 // Settings > View's Show row and the I key. Play, the hand toggles and the tempo chip are on the
 // bar in every form.
 enum class BarForm : std::uint8_t {
     Full,    // every control: the note style and colours shortcuts, the metronome toggle
     Compact, // the colours shortcut goes
-    Tight,   // no look shortcut; the Flow/Wait chip shows its icon alone
+    Tight,   // no look shortcut; the mode chip shows its icon alone
     Minimal, // no metronome toggle, a narrow tempo chip; the pin goes when even this is too wide
     Lean,    // no pin, no replay, no song sound
-    Bare,    // no skip buttons either: play, the hands, the tempo chip and the Flow/Wait chip
-    Least,   // no Flow/Wait chip either (its row is in the tempo popover): play, the hands, the
+    Bare,    // no skip buttons either: play, the hands, the tempo chip and the mode chip
+    Least,   // no mode chip either (its row is in the tempo popover): play, the hands, the
              // tempo chip
 };
 
@@ -311,7 +310,7 @@ constexpr bool bar_chip_has_badge(BarForm form) { return bar_has_metronome_toggl
 constexpr bool bar_has_replay(BarForm form) {
     return form != BarForm::Lean && form != BarForm::Bare && form != BarForm::Least;
 }
-// The Flow/Wait chip is on the bar in this form (else its row is in the tempo popover).
+// The mode chip is on the bar in this form (else its row is in the tempo popover).
 constexpr bool bar_has_mode(BarForm form) { return form != BarForm::Least; }
 // The skip buttons are on the bar in this form.
 constexpr bool bar_has_skips(BarForm form) {

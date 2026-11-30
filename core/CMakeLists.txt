@@ -46,6 +46,7 @@ add_library(etude_core
   src/exercises.cpp
   src/expected_note.cpp
   src/folder_watch.cpp
+  src/follow_tempo.cpp
   src/game_feel.cpp
   src/ghost_run.cpp
   src/grade_palette.cpp
@@ -215,8 +216,8 @@ add_library(etude_core
   src/update_conf.cpp
   src/update_feed.cpp
   src/update_handoff.cpp
-  src/update_state.cpp
   src/update_key.cpp
+  src/update_state.cpp
   src/upload_auth.cpp
   src/upload_network.cpp
   src/upload_rules.cpp
@@ -226,7 +227,7 @@ add_library(etude::core ALIAS etude_core)
 target_include_directories(etude_core PUBLIC include)
 target_link_libraries(etude_core PRIVATE etude_warnings etude_pugixml etude_miniz
   etude_kissfft etude_monocypher)
-# The app's version is the project's: the one place to change it for a release. Only version.cpp
-# sees it, so a new version recompiles that file alone.
+# The app's version is the project's and its beta suffix, both in the top CMakeLists.txt: the one
+# place to change it for a release. Only version.cpp sees it, so a new version recompiles that file alone.
 set_source_files_properties(src/version.cpp PROPERTIES
-  COMPILE_DEFINITIONS "ETUDE_VERSION_STRING=\"${PROJECT_VERSION}\"")
+  COMPILE_DEFINITIONS "ETUDE_VERSION_STRING=\"${PROJECT_VERSION}${ETUDE_VERSION_SUFFIX}\"")

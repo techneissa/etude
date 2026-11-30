@@ -68,8 +68,21 @@ void plan_section_chips(const Kit& k, const SongSections* marked, float width, S
                                std::to_string(sec.last_measure)
                          : " \xC2\xB7 " + std::to_string(sec.first_measure);
         }
-        c.text = fit(k.regular, k.s(tok::kLabel), words, most - k.s(tok::kS6));
-        c.w = chip_width(k, nullptr, c.text.view());
+        // A name past a share of the row goes on the chip's two lines, the whole row's width where
+        // the share would need a third.
+        const float ls = k.s(tok::kLabel);
+        const std::vector<std::string>* lines =
+            &wrapped_lines(k.regular, ls, words, most - k.s(tok::kS6));
+        if (lines->size() > 2) {
+            lines = &wrapped_lines(k.regular, ls, words, width - k.s(tok::kS6));
+        }
+        c.text.assign(lines->empty() ? std::string_view() : std::string_view(lines->front()));
+        for (std::size_t n = 1; n < lines->size(); ++n) {
+            c.second.append(n > 1 ? " " : "");
+            c.second.append((*lines)[n]);
+        }
+        c.w = std::max(chip_width(k, nullptr, c.text.view()),
+                       chip_width(k, nullptr, c.second.view()));
         if (x > 0.0f && x + c.w > width) {
             x = 0.0f;
             ++row;
@@ -118,9 +131,11 @@ bool draw_section_chips(Kit& k, ImDrawList* dl, LibraryPort& port, const SongSec
         }
         const Section& sec = marked->sections[c.index];
         ImGui::PushID(static_cast<int>(sec.id));
-        const bool tapped =
-            text_chip(k, "##details-section", nullptr, c.text.view(), nullptr,
-                      {slot.x + c.x, cy + static_cast<float>(c.row) * slot.row_h}, c.w, false);
+        ChipOpts o;
+        o.width = c.w;
+        o.second = c.second.view();
+        const bool tapped = chip(k, "##details-section", c.text.view(),
+                                 {slot.x + c.x, cy + static_cast<float>(c.row) * slot.row_h}, o);
         ImGui::PopID();
         const LoopSpan span = tapped ? marked->span_of(sec.id) : LoopSpan{};
         if (span.ok) {
@@ -145,33 +160,37 @@ void draw_best_runs(const Kit& k, ImDrawList* dl, const std::vector<BestEntry>& 
     text_at(k, dl, k.bold, cs, {tx, cy}, col::kText3, "Best runs");
     cy += cs * 1.6f;
     for (const BestEntry& b : bests) {
-        const float line = k.s(tok::kLabel) * 1.7f;
-        if (cy + line > bottom - k.s(tok::kS3)) {
-            break;
-        }
         const float size = k.s(tok::kLabel);
-        const UnitText pct = format_unit(b.accuracy * 100.0, Unit::Percent, 0);
-        text_at(k, dl, k.bold, size, {tx, cy}, col::kText, pct.c_str());
+        const float what_x = tx + k.s(tok::kS6) + k.s(tok::kS4);
         FitText what;
-        what.format("%s, %s, %s", b.mode == RunMode::Wait ? "Wait" : "Flow",
+        what.format("%s, %s, %s", run_mode_name(b.mode),
                     b.hands == HandFilter::Both   ? "both hands"
                     : b.hands == HandFilter::Left ? "left hand"
                                                   : "right hand",
                     format_unit(b.speed_percent, Unit::Percent, 0).c_str());
-        const FitText what_cut =
-            fit(k.regular, size, what.view(), right - (tx + k.s(tok::kS6) + k.s(tok::kS4)));
-        text_at(k, dl, k.regular, size, {tx + k.s(tok::kS6) + k.s(tok::kS4), cy}, col::kText2,
-                what_cut.c_str());
+        const std::vector<std::string>& lines =
+            wrapped_lines(k.regular, size, what.view(), right - what_x);
+        const float line = k.s(tok::kLabel) * 1.7f + lines_height(size, lines.size() - 1);
+        if (cy + line > bottom - k.s(tok::kS3)) {
+            break;
+        }
+        const UnitText pct = format_unit(b.accuracy * 100.0, Unit::Percent, 0);
+        text_at(k, dl, k.bold, size, {tx, cy}, col::kText, pct.c_str());
+        float y = cy;
+        for (const std::string& l : lines) {
+            text_at(k, dl, k.regular, size, {what_x, y}, col::kText2, l.c_str());
+            y += lines_height(size, 1);
+        }
         cy += line;
     }
 }
 
 // "From Mutopia · CC BY 4.0 · the credit" for a downloaded song, "A paper hat · CC0-1.0" for a
-// bundled one; empty for any other.
-FitText origin_line(const SongOrigin* origin) {
-    FitText from;
+// bundled one; empty for any other. Put into `from`, which no length cuts.
+void origin_line(const SongOrigin* origin, std::string& from) {
+    from.clear();
     if (origin == nullptr) {
-        return from;
+        return;
     }
     CatalogueId id{};
     if (catalogue_from_key(origin->catalogue, id)) {
@@ -187,36 +206,29 @@ FitText origin_line(const SongOrigin* origin) {
         from.append(" \xC2\xB7 ");
         from.append(origin->credit);
     }
-    return from;
 }
 
-// The song's title lines (`lines`), then its composer and genre and, for a downloaded song, where
-// it is from (`from`, wrapped, `origin_h` tall); the text runs from `tx` to `right`. `cy` moves
-// past all.
-void draw_details_head(Kit& k, ImDrawList* dl, const CatalogueSong& s, const FitText& from,
-                       const TitleLines& lines, float title_size, float tx, float right,
-                       float origin_h, float& cy) {
-    for (int i = 0; i < lines.count; ++i) {
-        text_at(k, dl, k.bold, title_size, {tx, cy}, col::kText, lines.line[i].c_str());
+// The song's title lines (`lines`), then its composer and genre (`sub`) and, for a downloaded song,
+// where it is from (`from`, wrapped, `origin_h` tall); the text runs from `tx` to `right`. `cy`
+// moves past all.
+void draw_details_head(Kit& k, ImDrawList* dl, const std::vector<std::string>& sub,
+                       const std::string& from, const std::vector<std::string>& lines,
+                       float title_size, float tx, float right, float origin_h, float& cy) {
+    for (const std::string& line : lines) {
+        text_at(k, dl, k.bold, title_size, {tx, cy}, col::kText, line.c_str());
         cy += title_size * 1.25f;
     }
-    {
-        FitText sub;
-        sub.assign(s.composer.empty() ? std::string_view("Composer not known")
-                                      : std::string_view(s.composer));
-        sub.append(" \xC2\xB7 ");
-        sub.append(s.genre.empty() ? std::string_view("Other") : std::string_view(s.genre));
-        const float size = k.s(tok::kLabel);
-        const FitText cut = fit(k.regular, size, sub.view(), right - tx);
-        text_at(k, dl, k.regular, size, {tx, cy}, col::kText2, cut.c_str());
-        cy += size * 1.4f;
-        if (!from.empty()) {
-            const float cs = k.s(tok::kCaption);
-            wrapped_text(k, dl, {tx, cy + cs * 0.2f}, right - tx, cs, col::kText3, from.c_str());
-            cy += origin_h;
-        }
-        cy += k.s(tok::kS2);
+    const float size = k.s(tok::kLabel);
+    for (std::size_t n = 0; n < sub.size(); ++n) {
+        text_at(k, dl, k.regular, size, {tx, cy}, col::kText2, sub[n].c_str());
+        cy += n + 1 < sub.size() ? lines_height(size, 1) : size * 1.4f;
     }
+    if (!from.empty()) {
+        const float cs = k.s(tok::kCaption);
+        wrapped_text(k, dl, {tx, cy + cs * 0.2f}, right - tx, cs, col::kText3, from.c_str());
+        cy += origin_h;
+    }
+    cy += k.s(tok::kS2);
 }
 
 // A duet's two players as one labelled track of two cells in `row`, at most `track` wide; a tap
@@ -273,7 +285,7 @@ void LibraryScreen::draw_details(Kit& k, UiModel& model, LibraryPort& port, cons
     const float w = std::min(k.s(lib_tok::kDetailsW), area.w() - 2.0f * margin);
     const float pad = k.s(tok::kS5);
     const float hit = k.s(tok::kHit);
-    const float title_size = k.s(tok::kTitle);
+    float title_size = k.s(tok::kTitle);
     const float gap = k.s(tok::kS2);
     const float most_h = std::min(k.s(lib_tok::kDetailsH), area.h() - 2.0f * margin);
     // The actions (Favourite, Groups, Rename, Composer, Add to Melodies) stack on the right, under
@@ -291,9 +303,28 @@ void LibraryScreen::draw_details(Kit& k, UiModel& model, LibraryPort& port, cons
     const bool side = w - 2.0f * pad - stack_w - k.s(tok::kS4) >= k.s(lib_tok::kDetailsLeastLeftW) &&
                       stack_h + preview_full <= most_h;
     const float left_w = side ? w - 2.0f * pad - stack_w - k.s(tok::kS4) : w - 2.0f * pad;
-    const TitleLines& lines =
-        side ? title_lines(k.bold, title_size, s.title, left_w, left_w)
-             : title_lines(k.bold, title_size, s.title, w - 2.0f * pad - hit, w - 2.0f * pad);
+    // Without the stack the title's first line stops before the close button. A title of more
+    // than three lines is set smaller, so the card keeps its room for the rest.
+    const float first_w = side ? left_w : w - 2.0f * pad - hit;
+    // The lines that start beside the close button's face are the narrow ones.
+    const auto title_lines_of = [&](float size) -> const std::vector<std::string>& {
+        const float beside = gap + (hit + k.s(tok::kFace)) * 0.5f - pad;
+        const float narrow = std::ceil(beside / (size * 1.25f) - 0.01f);
+        return wrapped_lines(k.bold, size, s.title, left_w, first_w,
+                             static_cast<std::size_t>(std::max(1.0f, narrow)));
+    };
+    const std::vector<std::string>* title = &title_lines_of(title_size);
+    if (title->size() > 3) {
+        title_size = k.s(tok::kBody);
+        title = &title_lines_of(title_size);
+    }
+    const std::vector<std::string>& lines = *title;
+    by_line_.assign(s.composer.empty() ? std::string_view("Composer not known")
+                                       : std::string_view(s.composer));
+    by_line_ += " \xC2\xB7 ";
+    by_line_ += s.genre.empty() ? std::string_view("Other") : std::string_view(s.genre);
+    const std::vector<std::string>& composer_lines =
+        wrapped_lines(k.regular, k.s(tok::kLabel), by_line_, left_w);
     // As tall as what it holds: the title, the composer line, the facts, the score, Play (and the
     // row of actions beside it), the preview while it plays and the best runs (as many as fit);
     // with the stack, at least that.
@@ -307,7 +338,8 @@ void LibraryScreen::draw_details(Kit& k, UiModel& model, LibraryPort& port, cons
     const float practice_h = label * 1.4f + k.s(tok::kS3);
     const float score_h = k.s(tok::kFace) + k.s(tok::kS4);
     // A song downloaded from a catalogue: where from, its licence and the credit it asks for.
-    const FitText from = origin_line(port.origin(over_song_));
+    origin_line(port.origin(over_song_), from_line_);
+    const std::string& from = from_line_;
     const float origin_h = from.empty()
                                ? 0.0f
                                : wrapped_height(k, left_w, k.s(tok::kCaption), from.c_str()) +
@@ -345,9 +377,9 @@ void LibraryScreen::draw_details(Kit& k, UiModel& model, LibraryPort& port, cons
                                          : 0.0f;
     // A duet: which player is practised, a row of its own that a short card keeps.
     const float duet_h = s.duet && s.hash != 0 ? hit + gap : 0.0f;
-    float fixed = pad * 2.0f + title_size * 1.25f * static_cast<float>(lines.count) + label * 1.4f +
-                  origin_h + gap + versions_h + piece_h + duet_h + facts_h + practice_h + score_h +
-                  hit;
+    float fixed = pad * 2.0f + title_size * 1.25f * static_cast<float>(lines.size()) +
+                  label * 1.4f + lines_height(label, composer_lines.size() - 1) + origin_h + gap +
+                  versions_h + piece_h + duet_h + facts_h + practice_h + score_h + hit;
     const float preview_want = previewing_ ? k.s(tok::kS4) + k.s(lib_tok::kPreviewH) : 0.0f;
     // A card too tall for the window (the small windows at a large scale, with the chips of
     // several versions) leaves out the facts and the score; if it is still too tall, the version
@@ -476,8 +508,8 @@ void LibraryScreen::draw_details(Kit& k, UiModel& model, LibraryPort& port, cons
             return;
         }
     }
-    // The title (two lines at most), the composer and the genre.
-    draw_details_head(k, dl, s, from, lines, title_size, tx, right, origin_h, cy);
+    // The title, the composer and the genre.
+    draw_details_head(k, dl, composer_lines, from, lines, title_size, tx, right, origin_h, cy);
     // The versions: a tap on one shows that version here (and the card of the piece opens it).
     if (versioned && !chips_hidden) {
         const float rows_h = versions_h - gap;
@@ -655,9 +687,9 @@ void LibraryScreen::draw_preview(Kit& k, UiModel& model, LibraryPort& port, ImVe
             dl->AddRectFilled(pos, {pos.x + pw, pos.y + h}, u32(col::kFill), radius);
         }
         const float ls = k.s(tok::kLabel);
-        const FitText cut = fit(k.regular, ls, line, pw - 2.0f * gap);
-        label_at(k, dl, k.regular, ls, {pos.x, pos.y, pos.x + pw, pos.y + h}, LabelAlign::Centre,
-                 paper ? ImVec4{0.25f, 0.25f, 0.28f, 1.0f} : col::kText2, cut.c_str());
+        label_lines(k, dl, k.regular, ls, {pos.x, pos.y, pos.x + pw, pos.y + h}, LabelAlign::Centre,
+                    paper ? ImVec4{0.25f, 0.25f, 0.28f, 1.0f} : col::kText2,
+                    wrapped_lines(k.regular, ls, line, pw - 2.0f * gap));
     };
     if (opening == nullptr || k.library_preview == nullptr) {
         message(!waiting.empty()        ? waiting

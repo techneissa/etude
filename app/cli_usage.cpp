@@ -93,7 +93,7 @@ void print_developer_options() {
 // The usage line of each mode, and the song options.
 void print_usage_synopsis() {
     std::printf(
-        "usage: etude [--startup-log] [--song FILE] [--mode flow|wait] [--hands "
+        "usage: etude [--startup-log] [--song FILE] [--mode flow|wait|follow] [--hands "
         "both|left|right]\n"
         "               [--song-sound mute|other-hand|both-hands] [--play] [--seek S]\n"
         "               [--midi-log | --latency-log] [--style STYLE]\n"
@@ -140,7 +140,7 @@ void print_usage_keys() {
         "  Up/Down speed +/-5%% (25..200)   [ ] loop start/end at this bar   \\ clear loop\n"
         "  B metronome on/off\n"
         "  1 right hand  2 left hand  3 both hands   M song sound (mute, other hand, both)\n"
-        "  Q Flow/Wait mode   PageDown/PageUp next/previous song in the library\n"
+        "  Q practice mode    PageDown/PageUp next/previous song in the library\n"
         "  --midi-log     print MIDI events and key changes to stdout, no window\n"
         "  --latency-log  every 5 s, print min/median/max time from note-on to the\n"
         "                 frame presented with it\n"

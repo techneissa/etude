@@ -47,8 +47,9 @@ void Ui::Impl::draw_overlays(DrawFrame& d) {
 
 namespace {
 
-// The tallest pill the toast slot must hold: the song-opened toast's two lines, a warning's
-// finger-wide icon, the Undo toast's taller pill; at the popup rule's sizes for the window.
+// The tallest pill the toast slot must hold: a message or a song's title on two lines, the
+// song-opened toast's title over its composer, a warning's finger-wide icon, the Undo toast's taller
+// pill; at the popup rule's sizes for the window.
 float tallest_toast(const Kit& k, float display_w) {
     using ui::tok::PopupText;
     const int step = ui::tok::wide_step(display_w);
@@ -56,11 +57,15 @@ float tallest_toast(const Kit& k, float display_w) {
         return ui::text_size(font, k.s(ui::tok::popup_type(pt, step, role)), "Ag").y;
     };
     const float pill_pad = 2.0f * (k.s(ui::tok::kS2) + k.s(ui::tok::kS1) * 0.5f);
-    const float line = height(k.regular, ui::tok::kLabel, PopupText::Text) + pill_pad;
+    const auto two = [&](ImFont* font, float pt) {
+        return ui::lines_ink_height(height(font, pt, PopupText::Text), 2) + pill_pad;
+    };
+    const float two_lines =
+        std::max(two(k.regular, ui::tok::kLabel), two(k.bold, ui::tok::kBody));
     const float song = height(k.bold, ui::tok::kBody, PopupText::Text) +
                        height(k.regular, ui::tok::kLabel, PopupText::Detail) +
                        k.s(ui::tok::kToastLineGap) + pill_pad;
-    return std::max({line, song, k.s(ui::tok::kHit) * ui::tok::popup_grow(step)});
+    return std::max({two_lines, song, k.s(ui::tok::kHit) * ui::tok::popup_grow(step)});
 }
 
 } // namespace

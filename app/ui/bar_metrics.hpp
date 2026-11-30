@@ -57,8 +57,8 @@ inline constexpr float chip_width(bool badge, bool dotted) {
            (badge ? kChipGap + kChipBadge : 0.0f) + tok::kHitGap;
 }
 
-// The Flow/Wait chip: its icon and the mode's name ("Flow", "Wait") on a pill (the kit's `chip`:
-// padding, a small icon, a gap, the word at `tok::kLabel`, padding), in the forms with look
+// The mode chip: its icon and the mode's name ("Flow", "Wait", "Follow") on a pill (the kit's
+// `chip`: padding, a small icon, a gap, the word at `tok::kLabel`, padding), in the forms with look
 // buttons; in the tight and minimal forms the icon alone, in a bar cell `cell` wide.
 inline constexpr float kModeChip = 80.0f; // the chip's face; its cell adds the dead gap
 inline constexpr bool mode_has_name(BarForm form) {
@@ -119,14 +119,16 @@ inline constexpr const char* name_of(Ctl c) {
 }
 
 // The caption the groups style draws under a control: it names the control, the same word in
-// every state (the face shows the state), except the Flow/Wait chip, whose caption is the mode it
-// is in (`mode_caption`; "Flow" here, the default).
-inline constexpr const char* mode_caption(bool wait) { return wait ? "Wait" : "Flow"; }
+// every state (the face shows the state), except the mode chip, whose caption is the mode it is in
+// (`mode_caption`, by PlayMode's number; "Flow" here, the default).
+inline constexpr const char* mode_caption(int mode) {
+    return mode == 1 ? "Wait" : mode == 2 ? "Follow" : "Flow";
+}
 inline constexpr const char* caption_of(Ctl c) {
     constexpr const char* kCaptions[kCtlCount] = {
         "Replay", "Back",  "Play", "Ahead", "Sound", "Backing", "Parts", "Left",
         "Right",  "Tempo", "Metronome", "Flow", "Style", "Colours", "Pin"};
-    return c == Ctl::Mode ? mode_caption(false) : kCaptions[static_cast<int>(c)];
+    return c == Ctl::Mode ? mode_caption(0) : kCaptions[static_cast<int>(c)];
 }
 
 // The controls of a bar in `form`, in order: the song's only with a song.
@@ -296,7 +298,7 @@ inline constexpr float kGroupsPad = tok::kS1;
 inline constexpr float kGroupsCardInset = tok::kS1;
 inline constexpr float kGroupsTransportFace = 32.0f;
 inline constexpr float kGroupsFace = 28.0f;
-// The Flow/Wait chip is a captioned icon as narrow as a transport button.
+// The mode chip is a captioned icon as narrow as a transport button.
 inline constexpr StyleCells kGroups{kGroupsTransport, kGroupsCell,       kGroupsTransport,
                                     kGroupsCell,      tok::kS2,          2.0f * kGroupsPad,
                                     0.0f};

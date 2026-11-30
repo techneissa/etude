@@ -73,6 +73,9 @@ class AboutPort {
     virtual void cancel() = 0;
     // The app reads this each frame: whether the page's "Check automatically" switch is on.
     virtual void set_auto_check(bool on) = 0;
+    // Read each frame too: whether "Beta versions" is on, so betas are offered. Switching it drops
+    // what the last check found.
+    virtual void set_beta_versions(bool on) = 0;
     // The app says each frame whether it is busy (a song plays, a run or a recording is on): an
     // update starts, and the app restarts for it, only while it is not.
     virtual void set_busy(bool busy) = 0;
@@ -101,6 +104,7 @@ class NullAboutPort final : public AboutPort {
     void update_now() override {}
     void cancel() override {}
     void set_auto_check(bool) override {}
+    void set_beta_versions(bool) override {}
     void set_busy(bool) override {}
     void startup_progress(bool, HistoryOpen) override {}
     bool open_link(const std::string& url) override {

@@ -88,7 +88,7 @@ std::string take_request(const Context& c, int update_fd, std::string& error) {
     if (line.compare(0, kKey.size(), kKey) != 0 ||
         format_update_request(line.substr(kKey.size())).empty() ||
         text != format_update_request(line.substr(kKey.size()))) {
-        error = "the request is not `version=X.Y.Z` and nothing else";
+        error = "the request is not `version=<release version>` and nothing else";
         return {};
     }
     return line.substr(kKey.size());

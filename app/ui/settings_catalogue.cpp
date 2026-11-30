@@ -97,6 +97,7 @@ constexpr std::array<CatalogueEntry, kSettingCount> kCatalogue{{
     {Setting::ResetAll, "reset all", page(Page::Configs)},
 
     {Setting::UpdateAutoCheck, "update_auto_check", page(Page::About)},
+    {Setting::UpdateBetaVersions, "update_beta_versions", page(Page::About)},
     {Setting::IconColour, "icon_colour", page(Page::About)},
 
     {Setting::LibrarySort, "library_sort, library_sort_reversed", library()},

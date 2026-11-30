@@ -283,6 +283,38 @@ TEST_CASE("flow: grade boundaries and the window edge, at the threshold and one 
     CHECK(rig.summary().wrong == 1); // one past the late edge; one past the early edge is early
 }
 
+TEST_CASE("flow: a clock eased part way grades a press against when its note got there") {
+    // Playing from wall 1 s; at wall 2 s (song 1 s) the tempo eases to 75%, so the note at song
+    // 2.5 s arrives at wall 4 s, not 3.5 s. The window stays 80 ms of wall time.
+    for (const auto& [press_s, grade] :
+         {std::pair{4.0, NoteGrade::Perfect}, std::pair{4.070, NoteGrade::Late},
+          std::pair{3.5, NoteGrade::Missed}}) {
+        CAPTURE(press_s);
+        FlowRig rig(song_of({{2.5, 60}}), {.window_ms = 80.0});
+        rig.play_at(1.0);
+        rig.transport.set_follow_percent(sec(2.0), 75);
+        rig.flush_ops();
+        rig.now = sec(2.0);
+        rig.send(press(press_s, 60));
+        rig.run_until(6.0);
+        CHECK(result_for(rig.summary(), 0)->grade == grade);
+        CHECK(rig.transport.speed_percent() == 100); // the set speed is not the eased one
+    }
+}
+
+TEST_CASE("flow: an open excuse ends when the song is skipped, and wrong keys count again") {
+    FlowRig rig(song_of({{8.0, 60}}));
+    rig.play_at(1.0);
+    rig.eval.excuse_presses(sec(1.0), std::numeric_limits<std::int64_t>::max());
+    rig.send(press(2.0, 50));
+    rig.run_until(2.5);
+    rig.transport.seek(rig.now, 1.0);
+    rig.flush_ops();
+    rig.send(press(3.0, 50));
+    rig.run_until(4.0);
+    CHECK(rig.summary().wrong == 1); // the one after the skip
+}
+
 TEST_CASE("flow: latency correction is subtracted from each press before grading") {
     // The player's lag of 60 ms: really on time.
     const EvaluationSummary s =
@@ -1362,8 +1394,14 @@ TEST_CASE("run columns: every field survives the round trip; an invalid enum row
     const std::optional<RunRecord> back = from_columns(to_columns(r));
     REQUIRE(back.has_value());
     CHECK(*back == r);
+    RunRecord follow = r;
+    follow.mode = RunMode::Follow;
+    CHECK(from_columns(to_columns(follow)) == follow);
+    RunRecord parsed;
+    REQUIRE(parse_run_record(serialize_run_record(follow), parsed) == RunParseStatus::Ok);
+    CHECK(parsed == follow); // the journal keeps the mode
     const std::pair<RunCol, int> bad[] = {
-        {RunCol::Mode, 2}, {RunCol::Hands, 3}, {RunCol::Hands, -1}};
+        {RunCol::Mode, 2}, {RunCol::Hands, 3}, {RunCol::Hands, -1}, {RunCol::Follow, 2}};
     for (const auto& [col, value] : bad) {
         RunColumns c = to_columns(r);
         c[col] = value;

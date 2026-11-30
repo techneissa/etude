@@ -10,13 +10,15 @@
 // - Every link is at least `tok::kHit` wide and tall, with at least `tok::kHitGap` between them,
 //   and the row stays inside the page's width.
 // - The Updates are two boxes: the status box (the status row, what is new and "Update") and the
-//   settings box ("Check automatically", then "Check now" with the time of the last check). From
-//   `kAboutWideW` wide they sit side by side, else the settings box is under the status box.
-// - The status row is `kStatusH` tall; its one action (Retry, Cancel) is at the right, `tok::kHit`
-//   tall at least, clear of the words, which take what the action and the reason's icon leave. Where
-//   two lines of that do not hold the words whole, the action goes under them. A failure's reason
-//   that does not fit the line opens from the status icon itself, which is then a touch target
-//   (`tok::kHit`) with `tok::kHitGap` before the words; else it is a plain icon.
+//   settings box ("Check automatically", "Beta versions", then "Check now" with the time of the
+//   last check). From `kAboutWideW` wide they sit side by side, else the settings box is under the
+//   status box.
+// - The status row is at least `kStatusH` tall (words past two lines make it taller); its one
+//   action (Retry, Cancel) is at the right, `tok::kHit` tall at least, clear of the words, which
+//   take what the action and the reason's icon leave. Where two lines of that do not hold the words
+//   whole, the action goes under them. A failure's reason that does not fit the line opens from the
+//   status icon itself, which is then a touch target (`tok::kHit`) with `tok::kHitGap` before the
+//   words; else it is a plain icon.
 // - A download's bar sits under the status words, inside the row's side padding.
 // - "Check now" is at the row's right end, the time of the last check at its left, in the room the
 //   button leaves; where it does not fit there, the button goes under it.
@@ -149,10 +151,12 @@ struct AboutStatus {
 };
 
 inline AboutStatus about_status(float w, float u, bool with_action, bool with_bar,
-                                bool with_detail, bool with_info = false,
-                                bool action_below = false) {
+                                int detail_lines, bool with_info = false,
+                                bool action_below = false, int text_lines = 2) {
     AboutStatus g;
-    const float h = about_tok::kStatusH * u;
+    // Words that take more than the two lines the row holds make it taller.
+    const float words_h = static_cast<float>(text_lines) * tok::kBody * phone_tok::kLineRatio * u;
+    const float h = std::max(about_tok::kStatusH * u, words_h);
     const float pad = tok::kS3 * u;
     g.row = {0.0f, 0.0f, w, h};
     const float icon_w = (with_info ? tok::kHit : tok::kIcon) * u;
@@ -174,8 +178,8 @@ inline AboutStatus about_status(float w, float u, bool with_action, bool with_ba
         y = g.bar.bottom() + tok::kS2 * u;
     }
     g.detail = {text_x, y, std::max(0.0f, w - pad - text_x), 0.0f};
-    if (with_detail) {
-        g.detail.h = tok::kLabel * phone_tok::kLineRatio * u;
+    if (detail_lines > 0) {
+        g.detail.h = static_cast<float>(detail_lines) * tok::kLabel * phone_tok::kLineRatio * u;
         y = g.detail.bottom() + tok::kS1 * u;
     }
     g.height = y;
@@ -234,9 +238,10 @@ inline AboutCheckRow about_check_row(float w, float u, bool stacked = false) {
 }
 
 // The settings box's rows, in the box's own coordinates, for a box `w` wide: "Check automatically",
-// then the check row ("Last checked" and "Check now"), each `tok::kHit` tall.
+// "Beta versions", then the check row ("Last checked" and "Check now"), each `tok::kHit` tall.
 struct AboutSettings {
     Rect switch_row;
+    Rect beta_row;
     Rect check_row;
     float height = 0.0f; // the box, padding included
 };
@@ -245,7 +250,8 @@ inline AboutSettings about_settings(float w, float u, bool check_stacked = false
     AboutSettings g;
     const float top = tok::kS1 * u; // centres the first row on a status row beside it
     g.switch_row = {0.0f, top, w, tok::kHit * u};
-    g.check_row = {0.0f, g.switch_row.bottom() + tok::kS2 * u, w,
+    g.beta_row = {0.0f, g.switch_row.bottom() + tok::kS2 * u, w, tok::kHit * u};
+    g.check_row = {0.0f, g.beta_row.bottom() + tok::kS2 * u, w,
                    about_check_row(w, u, check_stacked).row.h};
     g.height = g.check_row.bottom() + top;
     return g;
@@ -316,7 +322,8 @@ std::vector<std::string> wrap_words(const std::string& text, float max_w, int ma
     return lines;
 }
 
-// The code, the address and a line of what to do, on the link's sheet, in a body `w` by `body_h`.
+// The code, the address (on `address_lines` lines) and a line of what to do, on the link's sheet,
+// in a body `w` by `body_h`.
 struct AboutSheet {
     SubviewGeometry head;
     Rect qr;
@@ -325,12 +332,12 @@ struct AboutSheet {
     bool side_by_side = false;
 };
 
-inline AboutSheet about_sheet(float w, float body_h, float u) {
+inline AboutSheet about_sheet(float w, float body_h, float u, int address_lines = 1) {
     AboutSheet g;
     g.head = subview_geometry(w, body_h, u, false);
     const Rect body = g.head.body;
     const float gap = tok::kS3 * u;
-    const float address_h = about_tok::kSheetAddressH * u;
+    const float address_h = static_cast<float>(address_lines) * about_tok::kSheetAddressH * u;
     const float hint_h = about_tok::kSheetHintH * u;
     const float words_h = address_h + hint_h;
     const float stacked_q = std::min({about_tok::kQrMax * u, body.w, body.h - words_h - gap});

@@ -12,11 +12,6 @@ namespace {
 
 constexpr std::size_t kMaxValue = 300;
 
-bool plain_version(std::string_view v) {
-    const std::optional<SemVer> parsed = parse_semver(v);
-    return parsed && parsed->prerelease.empty() && v.find('+') == std::string_view::npos;
-}
-
 std::string_view trimmed(std::string_view s) {
     while (!s.empty() && (s.back() == '\r' || s.back() == ' ')) {
         s.remove_suffix(1);
@@ -27,7 +22,7 @@ std::string_view trimmed(std::string_view s) {
 } // namespace
 
 std::string format_update_request(std::string_view version) {
-    return plain_version(version) ? "version=" + std::string(version) + "\n" : std::string();
+    return parse_release_version(version) ? "version=" + std::string(version) + "\n" : std::string();
 }
 
 std::string format_update_ready(std::string_view version) { return format_update_request(version); }
@@ -58,9 +53,9 @@ UpdateStatus parse_update_status(std::string_view text) {
                            : value == "failed"      ? UpdateState::Failed
                                                     : UpdateState::None;
         } else if (key == "version") {
-            status.version = plain_version(value) ? std::string(value) : std::string();
+            status.version = parse_release_version(value) ? std::string(value) : std::string();
         } else if (key == "from") {
-            status.from = plain_version(value) ? std::string(value) : std::string();
+            status.from = parse_release_version(value) ? std::string(value) : std::string();
         } else if (key == "reason") {
             status.reason.clear();
             for (const char c : value) {

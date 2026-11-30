@@ -264,7 +264,6 @@ Ui::~Ui() {
     release_clef();
     release_brands();
     forget_fonts();
-    lib_shared::forget_title_lines();
     impl_->editor.reset();
     impl_->preview.reset(); // its textures belong to the renderer, still alive here
     impl_->library_preview.reset();
@@ -524,8 +523,8 @@ bool Ui::card_ordering() const { return impl_->results.ordering(); }
 
 void Ui::card_order_key(bool start) { impl_->results.order_key(start); }
 
-void Ui::show_toast(std::string_view text, bool warning, TextSpan name, SongLines song) {
-    impl_->kit.say_later(text, warning, name, song);
+void Ui::show_toast(std::string_view text, bool warning, SongLines song) {
+    impl_->kit.say_later(text, warning, song);
 }
 
 } // namespace etude::app

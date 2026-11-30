@@ -10,6 +10,7 @@
 #include "kit_internal.hpp"
 
 #include "clef_icon.hpp"
+#include "crash_layout.hpp" // wrap_report
 #include "etude/accidental_text.hpp"
 #include "etude/note_style.hpp"
 #include "exact_shot.hpp"
@@ -33,6 +34,7 @@
 #include <cstring>
 #include <map>
 #include <tuple>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -42,6 +44,11 @@ namespace {
 
 FitCache& fit_cache() {
     static FitCache cache;
+    return cache;
+}
+
+std::unordered_map<std::uint64_t, std::vector<std::string>>& wrap_cache() {
+    static std::unordered_map<std::uint64_t, std::vector<std::string>> cache;
     return cache;
 }
 
@@ -486,8 +493,111 @@ void hand_pair(const Kit& k, ImDrawList* dl, ImVec2 centre, float size, ImVec4 c
 void forget_fonts() {
     forget_font_ink();
     fit_cache().clear();
+    wrap_cache().clear();
     metrics_store().clear();
     width_store() = {};
+}
+
+std::uint64_t lines_key(ImFont* font, float size, std::string_view text, float first_w,
+                        float rest_w) {
+    std::uint64_t key = std::hash<std::string_view>{}(text);
+    const auto mix_in = [&key](std::uint64_t v) {
+        key ^= v + 0x9e3779b97f4a7c15ULL + (key << 6) + (key >> 2);
+    };
+    mix_in(reinterpret_cast<std::uintptr_t>(font));
+    mix_in(static_cast<std::uint64_t>(size * 64.0f));
+    mix_in(static_cast<std::uint64_t>(first_w * 8.0f));
+    mix_in(static_cast<std::uint64_t>(rest_w * 8.0f));
+    return key;
+}
+
+const std::vector<std::string>& wrapped_lines(ImFont* font, float size, std::string_view text,
+                                              float width, float first_w, std::size_t narrow) {
+    const std::uint64_t key = lines_key(font, size, text, first_w > 0.0f ? first_w : width, width) +
+                              (first_w > 0.0f ? narrow : 0);
+    auto& cache = wrap_cache();
+    if (const auto it = cache.find(key); it != cache.end()) {
+        return it->second;
+    }
+    return cache
+        .emplace(key, wrap_report(
+                          std::string(screen_text(text)), width,
+                          [&](const std::string& s) { return label_width(font, size, s.c_str()); },
+                          first_w, narrow))
+        .first->second;
+}
+
+namespace {
+// The width of words that need not end in a NUL.
+float view_width(ImFont* font, float size, std::string_view shown) {
+    return font->CalcTextSizeA(size, FLT_MAX, 0.0f, shown.data(), shown.data() + shown.size()).x;
+}
+} // namespace
+
+std::size_t wrapped_count(ImFont* font, float size, std::string_view text, float width,
+                          float first_w, std::size_t narrow) {
+    const std::string_view shown = screen_text(text);
+    if (shown.empty()) {
+        return 0;
+    }
+    const float first = first_w > 0.0f ? first_w : width;
+    const float at = label_size(size);
+    if (shown.find('\n') == std::string_view::npos) {
+        if (view_width(font, at, shown) <= first) {
+            return 1;
+        }
+        // Two lines, the usual long title: the break `wrapped_lines` would make, without making it.
+        std::size_t brk = std::string_view::npos;
+        for (std::size_t space = shown.find(' ');
+             space != std::string_view::npos &&
+             view_width(font, at, shown.substr(0, space)) <= first;
+             space = shown.find(' ', space + 1)) {
+            brk = space;
+        }
+        if (brk != std::string_view::npos) {
+            const std::string_view rest = shown.substr(brk + 1);
+            const float second = narrow > 1 ? first : width;
+            if (!rest.empty() && rest.front() != ' ' && view_width(font, at, rest) <= second) {
+                return 2;
+            }
+        }
+    }
+    return wrapped_lines(font, size, text, width, first_w, narrow).size();
+}
+
+float widest_line(ImFont* font, float size, const std::vector<std::string>& lines) {
+    float widest = 0.0f;
+    for (const std::string& line : lines) {
+        widest = std::max(widest, label_width(font, size, line.c_str()));
+    }
+    return widest;
+}
+
+SteppedLines stepped_lines(ImFont* font, float size, float floor, std::string_view text,
+                           float width) {
+    const std::string_view shown = screen_text(text);
+    float at = label_size(size);
+    const float least = std::min(label_size(floor), at);
+    while (at > least && view_width(font, at, shown) > width) {
+        at = std::max(least, at - 1.0f);
+    }
+    return {at, &wrapped_lines(font, at, text, width)};
+}
+
+void trim_wrapped_lines() {
+    if (wrap_cache().size() > 4000) {
+        wrap_cache().clear(); // searches, messages and window sizes come and go
+    }
+}
+
+void label_lines(const Kit& k, ImDrawList* dl, ImFont* font, float size, const Box& slot,
+                 LabelAlign align, ImVec4 colour, const std::vector<std::string>& lines) {
+    const float line_h = lines_height(size, 1);
+    float y = slot.cy() - lines_height(size, lines.size()) * 0.5f;
+    for (const std::string& line : lines) {
+        label_at(k, dl, font, size, {slot.x0, y, slot.x1, y + line_h}, align, colour, line.c_str());
+        y += line_h;
+    }
 }
 
 FitText fit_unreported(ImFont* font, float size, std::string_view text, float max_w) {

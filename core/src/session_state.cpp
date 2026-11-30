@@ -20,7 +20,7 @@ using Names = std::span<const std::string_view>;
 constexpr std::array<std::string_view, 3> kHandNames{"both", "left", "right"};
 constexpr std::array<std::string_view, 5> kPianoNames{"nothing", "other_hand", "left", "right",
                                                       "both"};
-constexpr std::array<std::string_view, 3> kModeNames{"free_play", "wait", "flow"};
+constexpr std::array<std::string_view, 4> kModeNames{"free_play", "wait", "flow", "follow"};
 constexpr std::array<std::string_view, 3> kKeyboardNames{"auto", "profile", "manual"};
 constexpr std::array<std::string_view, 3> kBarStyleNames{"strip", "groups", "dock"};
 constexpr std::array<std::string_view, kBrowseSortCount> kLibrarySortNames{
@@ -609,6 +609,7 @@ template <class V, class S> void visit_app(V& v, S& s) {
     v.boolean("device_check_done", s.device_check_done);
     v.text("device_check_seen", s.device_check_seen, kMaxDeviceCheckSeenBytes, TextKind::Name);
     v.boolean("update_auto_check", s.update_auto_check);
+    v.boolean("update_beta_versions", s.update_beta_versions);
     v.choice("icon_colour", s.icon_colour, Names(kIconColourNames));
     v.integer("active_profile", s.active_profile, 1, kMaxActiveProfile);
     v.recent("recent_colors", s.recent_colors);

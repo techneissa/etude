@@ -3,6 +3,7 @@
 
 #include "etude/song.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -83,7 +84,7 @@ struct TransportOp {
     std::int64_t end_ns = 0; // Move only
     double from_s = 0.0;
     double to_s = 0.0;
-    int speed_percent = 100; // Move only; constant inside one Move
+    int speed_percent = 100; // Move only: the rate the clock ran at; constant inside one Move
     int beat = 0;            // Click only: 1-based beat in the bar
     bool accent = false;     // Click only: beat one
     bool count_in = false;   // Click only: a count-in beat, before the song moves
@@ -127,6 +128,10 @@ class Transport {
     bool scrub(std::int64_t now_ns, double song_seconds);
     // Returns the speed applied (clamped to 25..200, a whole percent). The position is continuous.
     int set_speed_percent(std::int64_t now_ns, int percent);
+    // Follow Mode's ease: from `now_ns` the clock runs at speed x percent / 100 (up to a whole
+    // percent; it may go under 25), and the set speed stays what it was. Clamped to 1..100. The
+    // count-in keeps the set speed; play() goes back to 100.
+    void set_follow_percent(std::int64_t now_ns, int percent);
     // Settles the clock to `now_ns`. A `now_ns` that isn't later than the last call is ignored.
     void update(std::int64_t now_ns);
 
@@ -167,6 +172,9 @@ class Transport {
     double position_s() const { return position_s_; }
     double duration_s() const { return duration_s_; }
     int speed_percent() const { return speed_percent_; }
+    // The rate the clock runs at: the set speed, eased by set_follow_percent(). Rounded up, so it
+    // is never under the eased share of the set speed.
+    int rate_percent() const { return std::max(1, (speed_percent_ * follow_percent_ + 99) / 100); }
     TransportState state() const;
     bool playing() const { return playing_; }
     bool held() const { return held_; }
@@ -205,6 +213,7 @@ class Transport {
     std::int64_t last_ns_ = 0;
     double position_s_ = 0.0;
     int speed_percent_ = 100;
+    int follow_percent_ = 100;
     bool playing_ = false;
     bool held_ = false;
     bool ended_ = false;

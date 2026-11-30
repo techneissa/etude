@@ -88,6 +88,7 @@ struct SectionChips {
     struct Chip {
         std::size_t index = 0; // into SongSections::sections
         FitText text;
+        FitText second; // a long name's second line
         float x = 0.0f;
         float w = 0.0f;
         int row = 0;
@@ -204,6 +205,41 @@ class LibraryScreen {
     std::optional<std::size_t> draw_version_chips(Kit& k, LibraryPort& port, std::size_t song,
                                                   ImVec2 at, float width, bool wrap, bool live);
     void draw_row(Kit& k, LibraryPort& port, std::size_t song, ImVec2 a, ImVec2 b);
+    // The width of the version chip of song's List row (0 for a song on its own).
+    float row_version_w(const Kit& k, const LibraryCatalogue& cat, std::size_t song);
+    // A List row's title size: the strip's row is a hit tall, so a title of more than two lines
+    // is set smaller there.
+    float row_title_size(const Kit& k, std::string_view title, float width) const;
+    // The room of a card or a List row, for measuring what its words need.
+    struct RowRoom {
+        float width = 0.0f;
+        float height = 0.0f;
+        float unit = 0.0f;
+        bool list = false;
+        bool compact = false;
+        friend bool operator==(const RowRoom&, const RowRoom&) = default;
+    };
+    // What song's card or row adds to `room_` for words that need more of it, measured again only
+    // when its words or the room changed.
+    float words_extra(const Kit& k, const LibraryCatalogue& cat, std::size_t song);
+    // `rows_` for the sections of `order`, each row at the height its songs were last measured at
+    // (a card's own where they never were); `measure_rows` and `sweep_rows` put it right.
+    void lay_rows(const LibraryCatalogue& cat, std::span<const BrowseSection> sections,
+                  std::span<const std::uint32_t> order, const RowRoom& room, int columns, float gap,
+                  float head_h, bool headers);
+    // Every row is measured again, over the coming frames, when the songs' words changed.
+    void note_words(const LibraryCatalogue& cat);
+    void measure_rows(const Kit& k, const LibraryCatalogue& cat,
+                      std::span<const std::uint32_t> order, std::size_t first, std::size_t last);
+    // The rows from `top` to `bottom` of the rows' own scroll, before they are drawn.
+    void measure_view(const Kit& k, const LibraryCatalogue& cat,
+                      std::span<const std::uint32_t> order, float top, float bottom);
+    // A few more rows, inside the results' window after what it holds was drawn; the row at the
+    // top of the view stays where it is. `grid_top`: where the rows start in the scroll.
+    void sweep_rows(const Kit& k, const LibraryCatalogue& cat, std::span<const std::uint32_t> order,
+                    float grid_top);
+    // The rows above the scroll being put back are not all measured yet.
+    bool restore_waits(const Kit& k, float view_h) const;
     // "Same piece as another song": the row that replaces the filters while a song is waiting for the one
     // it is the same piece as; a tap on a card then joins them.
     void draw_join_bar(Kit& k, LibraryPort& port, const Box& box);
@@ -331,7 +367,8 @@ class LibraryScreen {
     const SectionChips& section_chips(const Kit& k, const SongSections* marked, float width);
     // The results' scroll this frame: puts it back while it is being restored, then notes it in
     // `scroll_` and, once the player has stopped, the settings.
-    float keep_scroll(const Kit& k, UiModel& model);
+    // With `wait` the scroll being put back is not asked for yet.
+    float keep_scroll(const Kit& k, UiModel& model, bool wait);
     // The view from the settings every frame, and once the scroll the last run was left at.
     void take_model(const UiModel& model, const LibraryCatalogue& cat, bool listing);
     Edit edit_ = Edit::None;
@@ -398,6 +435,28 @@ class LibraryScreen {
     std::vector<std::string> folders_; // MoveTo's list, read as it opens
     std::vector<Crumb> crumbs_;
     float list_scroll_ = 0.0f; // a long popover list's scroll
+    std::vector<float> list_tops_; // and the top of each of its rows
+    // `words_extra`'s answers, by song.
+    struct WordsExtra {
+        std::uint64_t key = 0;   // the words measured
+        std::uint32_t words = 0; // `words_gen_` when they were last looked at
+        float extra = 0.0f;
+        RowRoom room;
+    };
+    std::vector<WordsExtra> words_extra_;
+    RowRoom room_;                              // the room of `rows_`'s cards
+    std::uint32_t words_gen_ = 1;               // bumped when the songs' words changed
+    std::array<std::uint64_t, 3> words_seen_{}; // the catalogue's counters it was bumped for
+    std::vector<std::uint32_t> row_gen_;        // `words_gen_` each row was measured at (0: never)
+    std::size_t sweep_ = 0;                     // the next row `sweep_rows` takes
+    std::size_t sweep_left_ = 0;                // rows it has yet to take
+    bool first_pass_ = false;                   // it has not been through the new rows once
+    std::vector<float> fit_extra_;              // scratch: the extras of rows being measured
+    std::vector<float> card_extra_;             // scratch: the last known extras, for `rows_`
+    std::vector<BrowseSection> shelf_sections_; // the Shelves view's rows as sections
+    float rows_head_h_ = 0.0f;
+    std::size_t rows_cards_ = 0; // how many cards and sections `rows_` was built for
+    std::size_t rows_sections_ = 0;
 
     // The places row and the shelves scroll sideways, each on its own.
     struct Sideways {
@@ -455,6 +514,11 @@ class LibraryScreen {
     ChipWidthCache get_chip_widths_;
     int get_rows_ = 0;  // catalogue rows drawn last frame
     std::string get_sub_; // a row's second line as it is put together, kept so none is allocated
+    // The same for the cards' lines of a composer, a source and a credit, and the join bar's.
+    std::string by_line_;
+    std::string from_line_;
+    std::string credit_line_;
+    std::string join_line_;
 };
 
 } // namespace etude::app::ui

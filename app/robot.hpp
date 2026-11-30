@@ -44,7 +44,7 @@ class Robot {
             auto it =
                 std::lower_bound(notes.begin(), notes.end(), last_pos_,
                                  [](const etude::Note& n, double s) { return n.start_s <= s; });
-            const double rate = songs.speed_percent() / 100.0;
+            const double rate = songs.rate_percent() / 100.0;
             for (; it != notes.end() && it->start_s <= pos; ++it) {
                 const auto i = static_cast<std::size_t>(it - notes.begin());
                 const etude::HandFilter h = songs.applied_hands();

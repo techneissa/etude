@@ -67,7 +67,11 @@ RunsChart chart_of(const ProfileRuns& me, std::uint64_t song_hash, std::int32_t 
         counting.push_back({run->score, run->local_day, false});
         current = static_cast<int>(counting.size()) - 1;
     }
-    return build_runs_chart(counting, current);
+    RunsChart chart = build_runs_chart(counting, current);
+    if (run != nullptr && run->mode == RunMode::Follow) {
+        chart.place = RunPlace::Unranked;
+    }
+    return chart;
 }
 
 // The active profile's chart and the comparison of the run (its latest, or the one given) with

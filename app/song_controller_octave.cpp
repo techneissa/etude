@@ -18,6 +18,9 @@ namespace etude::app {
 void SongController::input_unsure(std::int64_t onset_ns) {
     if (loaded_) {
         flow_.apply_unsure(onset_ns);
+        if (mode_ == PracticeMode::Follow) {
+            follow_tempo_.apply_unsure(onset_ns);
+        }
     }
 }
 

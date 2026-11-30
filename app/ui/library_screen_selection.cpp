@@ -77,12 +77,15 @@ void LibraryScreen::draw_join_bar(Kit& k, LibraryPort& port, const Box& box) {
     if (join_cancel(k, {box.x0 + hit * 0.5f, box.cy()})) {
         return;
     }
-    FitText line;
-    line.format("Same piece as \xE2\x80\x9C%s\xE2\x80\x9D: tap the song", cat.song(*joining_).title.c_str());
+    join_line_.assign("Same piece as \xE2\x80\x9C");
+    join_line_ += cat.song(*joining_).title;
+    join_line_ += "\xE2\x80\x9D: tap the song";
     const float cx0 = box.x0 + hit + k.s(tok::kS2);
-    const FitText cut = fit(k.bold, k.s(tok::kLabel), line.view(), std::max(0.0f, box.x1 - cx0));
-    label_at(k, ImGui::GetWindowDrawList(), k.bold, k.s(tok::kLabel),
-             {cx0, box.y0, box.x1, box.y1}, LabelAlign::Left, col::kText, cut.c_str());
+    // The row is a hit tall: a long title is stepped down, then wraps inside it.
+    const SteppedLines words = stepped_lines(k.bold, k.s(tok::kLabel), k.s(tok::kMark), join_line_,
+                                             std::max(1.0f, box.x1 - cx0));
+    label_lines(k, ImGui::GetWindowDrawList(), k.bold, words.size, {cx0, box.y0, box.x1, box.y1},
+                LabelAlign::Left, col::kText, *words.lines);
 }
 
 void LibraryScreen::draw_selection_bar(Kit& k, LibraryPort& port, const Box& box) {
@@ -140,9 +143,10 @@ void LibraryScreen::draw_selection_bar(Kit& k, LibraryPort& port, const Box& box
     }
     {
         const float cx0 = box.x0 + hit + gap;
-        const FitText cut = fit(k.bold, k.s(tok::kLabel), count.view(), std::max(0.0f, x - cx0));
-        label_at(k, dl, k.bold, k.s(tok::kLabel), {cx0, box.y0, x, box.y1}, LabelAlign::Left,
-                 col::kText, cut.c_str());
+        const SteppedLines said = stepped_lines(k.bold, k.s(tok::kLabel), k.s(tok::kMark),
+                                                count.view(), std::max(1.0f, x - cx0));
+        label_lines(k, dl, k.bold, said.size, {cx0, box.y0, x, box.y1}, LabelAlign::Left,
+                    col::kText, *said.lines);
     }
     for (std::size_t n = 0; n < kActions; ++n) {
         const Action& a = actions[n];

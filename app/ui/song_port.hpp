@@ -18,7 +18,7 @@ enum class SongSound : std::uint8_t { Mute, OtherHand, BothHands };
 
 // How the song is practised: Flow plays on and grades each note; Wait holds at each chord until it
 // is played.
-enum class PlayMode : std::uint8_t { Flow, Wait };
+enum class PlayMode : std::uint8_t { Flow, Wait, Follow };
 
 // Whether the song's accompaniment parts sound: all of them, some, none.
 enum class AccompState : std::uint8_t { On, Partial, Off };
@@ -140,7 +140,7 @@ class SongPort {
     // them all). Each part is muted on its own too; neither touches the song sound.
     virtual void tap_accompaniment(std::int64_t now_ns) = 0;
     virtual void toggle_accompaniment_part(std::size_t index, std::int64_t now_ns) = 0;
-    // Flow or Wait. A change ends the run in progress and starts again from the playhead.
+    // Flow, Wait or Follow. A change ends the run in progress and starts again from the playhead.
     virtual void set_mode(PlayMode mode, std::int64_t now_ns) = 0;
     // The speed in percent (25..200, in steps of 5), and the speed that plays a typed tempo at the
     // song's main tempo. A change while playing is smooth.

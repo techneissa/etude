@@ -6,11 +6,13 @@
 namespace etude {
 
 bool ghost_mode_allowed(RunMode mode) {
-    // No default: a new mode (Follow) must be listed here before the build passes.
+    // No default: a new mode must be listed here before the build passes.
     switch (mode) {
     case RunMode::Flow:
     case RunMode::Wait:
         return true;
+    case RunMode::Follow:
+        return false;
     }
     return false;
 }

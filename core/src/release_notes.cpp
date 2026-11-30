@@ -57,51 +57,10 @@ void drop_pull_request_tail(std::string& line) {
     }
 }
 
-std::size_t code_points(std::string_view s) {
-    std::size_t n = 0;
-    for (const char c : s) {
-        n += (static_cast<unsigned char>(c) & 0xC0) != 0x80 ? 1 : 0;
-    }
-    return n;
-}
-
-// `line` cut to `max_chars` characters at a word, with an ellipsis.
-std::string cut(const std::string& line, std::size_t max_chars) {
-    if (code_points(line) <= max_chars) {
-        return line;
-    }
-    std::size_t end = 0;
-    std::size_t seen = 0;
-    std::size_t last_space = std::string::npos;
-    while (end < line.size() && seen < max_chars - 1) {
-        ++end;
-        while (end < line.size() && (static_cast<unsigned char>(line[end]) & 0xC0) == 0x80) {
-            ++end;
-        }
-        ++seen;
-        if (line[end - 1] == ' ') {
-            last_space = end - 1;
-        }
-    }
-    const bool at_word_end = end < line.size() && line[end] == ' ';
-    if (!at_word_end && last_space != std::string::npos && last_space > end / 2) {
-        end = last_space;
-    }
-    std::string out = line.substr(0, end);
-    while (!out.empty() && (out.back() == ' ' || out.back() == ',' || out.back() == '.')) {
-        out.pop_back();
-    }
-    return out + "…";
-}
-
 } // namespace
 
-std::vector<std::string> release_notes_lines(std::string_view notes, std::size_t max_lines,
-                                             std::size_t max_chars) {
+std::vector<std::string> release_notes_lines(std::string_view notes, std::size_t max_lines) {
     std::vector<std::string> lines;
-    if (max_chars < 2) {
-        return lines;
-    }
     bool in_code = false;
     std::size_t at = 0;
     while (at <= notes.size() && lines.size() < max_lines) {
@@ -131,7 +90,7 @@ std::vector<std::string> release_notes_lines(std::string_view notes, std::size_t
         if (text.empty() || generated_filler(text)) {
             continue;
         }
-        lines.push_back(cut(std::string(text), max_chars));
+        lines.emplace_back(text);
     }
     return lines;
 }

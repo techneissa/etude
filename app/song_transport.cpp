@@ -96,7 +96,9 @@ void SongTransport::update(std::int64_t now_ns) {
                                                                       : ui::AccompState::Partial);
         view_.accompaniment_parts = accompaniment_;
     }
-    view_.mode = songs_.mode() == PracticeMode::Wait ? ui::PlayMode::Wait : ui::PlayMode::Flow;
+    view_.mode = songs_.mode() == PracticeMode::Wait     ? ui::PlayMode::Wait
+                 : songs_.mode() == PracticeMode::Follow ? ui::PlayMode::Follow
+                                                         : ui::PlayMode::Flow;
     view_.transpose = songs_.transpose();
     view_.shift_fits = songs_.shift_fits();
     const std::optional<ShiftOffer>& offer = songs_.shift_offer();
@@ -261,7 +263,10 @@ void SongTransport::never_offer_shift(std::int64_t now_ns) {
 }
 
 void SongTransport::set_mode(ui::PlayMode mode, std::int64_t now_ns) {
-    songs_.set_mode(mode == ui::PlayMode::Wait ? PracticeMode::Wait : PracticeMode::Flow, now_ns);
+    songs_.set_mode(mode == ui::PlayMode::Wait     ? PracticeMode::Wait
+                    : mode == ui::PlayMode::Follow ? PracticeMode::Follow
+                                                   : PracticeMode::Flow,
+                    now_ns);
     update(now_ns);
 }
 

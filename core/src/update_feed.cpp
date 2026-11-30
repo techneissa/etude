@@ -306,11 +306,7 @@ bool asset_url_ok(std::string_view url, std::string_view tag, std::string_view n
 }
 
 bool tag_version(std::string_view tag, std::string& version) {
-    if (tag.size() < 6 || tag.front() != 'v') {
-        return false;
-    }
-    const std::optional<SemVer> parsed = parse_semver(tag.substr(1));
-    if (!parsed || !parsed->prerelease.empty() || tag.find('+') != std::string_view::npos) {
+    if (tag.empty() || tag.front() != 'v' || !parse_release_version(tag.substr(1))) {
         return false;
     }
     version.assign(tag.substr(1));
@@ -364,15 +360,11 @@ std::span<const std::string_view> update_fetch_hosts() {
     return kHosts;
 }
 
-LatestReleaseResult parse_latest_release(std::string_view json) {
-    if (json.size() > kMaxFeedBytes) {
-        return fail(FeedError::TooLarge);
-    }
-    Json root;
-    if (!Reader(json).document(root) || root.kind != Json::Kind::Object) {
-        return fail(FeedError::NotJson);
-    }
-    if (root.true_of("draft") || root.true_of("prerelease")) {
+namespace {
+
+// One release of GitHub's answer.
+LatestReleaseResult read_release(const Json& root) {
+    if (root.true_of("draft")) {
         return fail(FeedError::Withdrawn);
     }
     const std::string* tag = root.string_of("tag_name");
@@ -381,7 +373,12 @@ LatestReleaseResult parse_latest_release(std::string_view json) {
     }
     LatestReleaseResult result;
     LatestRelease& out = result.release;
-    if (!tag_version(*tag, out.version)) {
+    const bool readable = tag_version(*tag, out.version);
+    // A stable version marked pre-release has been taken back; a beta is marked so.
+    if (root.true_of("prerelease") && (!readable || out.version.find('-') == std::string::npos)) {
+        return fail(FeedError::Withdrawn);
+    }
+    if (!readable) {
         return fail(FeedError::BadField, "tag_name");
     }
     out.tag = *tag;
@@ -393,6 +390,52 @@ LatestReleaseResult parse_latest_release(std::string_view json) {
     out.page_url = std::string(kRepositoryUrl) + "/releases/tag/" + out.tag;
     read_assets(root, out);
     return result;
+}
+
+} // namespace
+
+LatestReleaseResult parse_latest_release(std::string_view json) {
+    if (json.size() > kMaxFeedBytes) {
+        return fail(FeedError::TooLarge);
+    }
+    Json root;
+    if (!Reader(json).document(root) || root.kind != Json::Kind::Object) {
+        return fail(FeedError::NotJson);
+    }
+    return read_release(root);
+}
+
+ReleaseListResult parse_release_list(std::string_view json) {
+    ReleaseListResult result;
+    Json root;
+    if (json.size() > kMaxFeedListBytes) {
+        result.error = FeedError::TooLarge;
+    } else if (!Reader(json).document(root) || root.kind != Json::Kind::Array) {
+        result.error = FeedError::NotJson;
+    } else {
+        for (const Json& item : root.items) {
+            if (LatestReleaseResult one = read_release(item); one.ok()) {
+                result.releases.push_back(std::move(one.release));
+            }
+        }
+    }
+    return result;
+}
+
+const LatestRelease* release_to_offer(std::span<const LatestRelease> releases,
+                                      std::string_view installed, bool betas) {
+    const LatestRelease* best = nullptr;
+    for (const LatestRelease& release : releases) {
+        const std::optional<SemVer> version = parse_release_version(release.version);
+        if (!version || (!betas && !version->prerelease.empty())) {
+            continue;
+        }
+        const std::string_view floor = best != nullptr ? std::string_view(best->version) : installed;
+        if (compare_versions(release.version, floor) == VersionOrder::Newer) {
+            best = &release;
+        }
+    }
+    return best;
 }
 
 std::string_view release_info_asset_for(const MachineOs& machine) {

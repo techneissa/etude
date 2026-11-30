@@ -64,6 +64,7 @@ void SongController::pump(std::int64_t now_ns) {
     for (const TransportOp& op : ops_) {
         flow_.apply(op);
         wait_.apply(op);
+        follow_tempo_.apply(op, flow_);
         if (op.kind == TransportOp::Kind::Play) {
             start_run_if_needed(op.at_ns);
         }
@@ -166,7 +167,7 @@ void SongController::schedule_sound(std::int64_t now_ns) {
     }
     LookAheadInput in;
     in.position_s = position;
-    in.speed_percent = transport_.speed_percent();
+    in.speed_percent = transport_.rate_percent();
     // The notes are handed over ahead of the count-in too, due when it ends; held at the first
     // chord (Wait Mode) nothing moves.
     in.moving = state == TransportState::Playing ||
@@ -210,7 +211,7 @@ void SongController::catch_up(std::int64_t at_ns, double position_s) {
     }
     LookAheadInput in;
     in.position_s = position_s;
-    in.speed_percent = transport_.speed_percent();
+    in.speed_percent = transport_.rate_percent();
     in.moving = false;
     in.duration_s = transport_.duration_s();
     plan_ops_.clear();

@@ -274,6 +274,9 @@ void SummaryChart::draw_line(Kit& k, ImDrawList* dl, const RunsChart& chart, con
 
 // This run's points and place, under the runs.
 void SummaryChart::draw_foot(Kit& k, ImDrawList* dl, const RunsChart& chart, const ChartParts& parts) {
+    if (chart.place == RunPlace::Unranked) {
+        return;
+    }
     const RectF& r = parts.line;
     float x = r.x;
     ImVec4 ink = col::kText2;

@@ -54,7 +54,8 @@ HandProgress read_hand(std::span<const RunRecord> runs, std::uint64_t song_hash,
     int taken = 0;
     for (std::size_t i = runs.size(); i-- > 0 && taken < options.recent_runs;) {
         const RunRecord& run = runs[i];
-        if (run.song_hash != song_hash || run.hands != hands) {
+        // A Follow run's speed is not the one it was played at (the tempo eased).
+        if (run.song_hash != song_hash || run.hands != hands || run.mode == RunMode::Follow) {
             continue;
         }
         Reading r = read_run(run, scope, options.min_graded);

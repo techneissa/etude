@@ -240,6 +240,7 @@ void FlowEvaluator::retire_targets() {
 }
 
 void FlowEvaluator::start_song() {
+    ++drops_;
     // What was undecided belongs to the old song. The clock stays as the Transport last said.
     pending_.clear();
     presses_.clear();
@@ -344,6 +345,7 @@ void FlowEvaluator::set_transposition(const Transposition& transposition, std::i
 }
 
 void FlowEvaluator::drop_undecided(std::int64_t at_ns) {
+    ++drops_;
     forget_presses();
     resolve(std::min(at_ns - settle_ns_, clock_ns_));
     for (Outcome& o : outcomes_) {

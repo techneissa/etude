@@ -19,6 +19,7 @@ void SongController::rebuild_evaluators(std::int64_t /*now_ns*/, bool same_song)
     FlowOptions f;
     f.window_ms = options_.hit_window_ms;
     f.latency_ms = options_.latency_ms;
+    follow_tempo_.set_latency_ms(options_.latency_ms);
     // Only the options changed: the evaluators keep the hands they grade for (a change of hands may
     // be waiting for its tables), so nothing is built here for a long song.
     applied_hands_ = same_song && loaded_ ? applied_hands_ : practice_hands();
@@ -109,7 +110,7 @@ void SongController::collect_grades(std::int64_t now_ns) {
         grades_.push_back({r.note_index, r.grade, r.expected_pitch, r.hand, now_ns});
         // Only Flow Mode's graded presses are timing samples: a Miss has no press, and Wait's
         // error_ns is how long the song waited.
-        if (mode_ == PracticeMode::Flow && r.grade != NoteGrade::Missed) {
+        if (mode_ != PracticeMode::Wait && r.grade != NoteGrade::Missed) {
             feel_.add_press(r.error_ns);
         }
         events_.add(r);
@@ -144,17 +145,17 @@ void SongController::collect_wrongs(std::int64_t now_ns) {
     std::erase_if(wrongs_,
                   [now_ns](const WrongMark& m) { return now_ns - m.at_ns > kWrongFlashNs; });
     // Both evaluators hear every press; only the mode's wrong presses are shown.
-    for (const PracticeMode m : {PracticeMode::Flow, PracticeMode::Wait}) {
+    for (const bool wait_mode : {false, true}) {
         wrong_scratch_.clear();
         int dropped = 0;
-        if (m == PracticeMode::Flow) {
+        if (!wait_mode) {
             flow_.take_wrong_presses(wrong_scratch_);
             dropped = flow_.take_dropped_wrong_presses();
         } else {
             wait_.take_wrong_presses(wrong_scratch_);
             dropped = wait_.take_dropped_wrong_presses();
         }
-        if (m != mode_) {
+        if (wait_mode != (mode_ == PracticeMode::Wait)) {
             continue;
         }
         events_.add_dropped(dropped);
@@ -202,7 +203,7 @@ void SongController::finish_run(std::int64_t now_ns) {
     }
     watch_run_setup();
     run_active_ = false;
-    if (mode_ == PracticeMode::Flow) {
+    if (mode_ != PracticeMode::Wait) {
         flow_.finish();
     } else {
         wait_.settle(now_ns); // the presses made before the end belong to this run
@@ -222,7 +223,7 @@ void SongController::finish_run(std::int64_t now_ns) {
         RunContext ctx;
         ctx.song_hash = song_.hash;
         ctx.song_title = song_.title;
-        ctx.mode = mode_ == PracticeMode::Wait ? RunMode::Wait : RunMode::Flow;
+        ctx.mode = run_mode();
         ctx.hands = applied_hands_;
         ctx.speed_percent = transport_.speed_percent();
         ctx.transpose_semitones = semitones_;

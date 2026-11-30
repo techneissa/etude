@@ -1,8 +1,10 @@
 name: Release
 
-# A tag named v<major>.<minor>.<patch> builds the Raspberry Pi package and the Mac app, signs both
-# with minisign and publishes them as a GitHub release, which is what the app's updater reads. The
-# version is the project version in CMakeLists.txt; both builds stop when the tag differs from it.
+# A tag named v<major>.<minor>.<patch> (stable) or v<major>.<minor>.<patch>-beta.<n> (beta) builds the
+# Raspberry Pi package and the Mac app, signs both with minisign and publishes them as a GitHub release,
+# which is what the app's updater reads. A beta is published as a pre-release, so "latest" stays the
+# stable one. The version is the project version and beta suffix in CMakeLists.txt; both builds stop
+# when the tag differs from it.
 #
 # This runs on the public repository only: the guard on each job keeps it from running anywhere else.
 #
@@ -55,7 +57,7 @@ jobs:
         env:
           TAG: ${{ github.ref_name }}
         run: |
-          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::the tag $TAG is not v<major>.<minor>.<patch>"; exit 1; }
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-beta\.[1-9][0-9]*)?$ ]] || { echo "::error::the tag $TAG is not v<major>.<minor>.<patch> or v<major>.<minor>.<patch>-beta.<n>"; exit 1; }
 
       - name: Check that CI passed on this commit
         # A tag on a commit that never passed CI is not built. The run may be the one on staging.
@@ -115,7 +117,7 @@ jobs:
         env:
           TAG: ${{ github.ref_name }}
         run: |
-          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::the tag $TAG is not v<major>.<minor>.<patch>"; exit 1; }
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-beta\.[1-9][0-9]*)?$ ]] || { echo "::error::the tag $TAG is not v<major>.<minor>.<patch> or v<major>.<minor>.<patch>-beta.<n>"; exit 1; }
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -222,4 +224,10 @@ jobs:
             gh api "repos/$GITHUB_REPOSITORY/git/tags/$sha" --jq .message > "$RUNNER_TEMP/notes.md"
             notes=(--notes-file "$RUNNER_TEMP/notes.md")
           fi
-          gh release create "$TAG" release/* --repo "$GITHUB_REPOSITORY" --title "etude ${TAG#v}" "${notes[@]}"
+          title="etude ${TAG#v}"
+          channel=()
+          if [[ "$TAG" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)-beta\.([1-9][0-9]*)$ ]]; then
+            title="Etude ${BASH_REMATCH[1]} beta ${BASH_REMATCH[2]}"
+            channel=(--prerelease)
+          fi
+          gh release create "$TAG" release/* --repo "$GITHUB_REPOSITORY" --title "$title" "${channel[@]}" "${notes[@]}"

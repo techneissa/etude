@@ -61,7 +61,9 @@ SongController::BeatPulse SongController::beat_pulse() const {
     if (!loaded_) {
         return pulse;
     }
-    const double rate = transport_.speed_percent() / 100.0;
+    // The count-in keeps the set speed; Follow Mode may ease the song under it.
+    const double rate =
+        (transport_.counting_in() ? transport_.speed_percent() : transport_.rate_percent()) / 100.0;
     if (transport_.counting_in()) {
         const CountInInput in = count_in_input();
         const double beats = in.total_beats - in.beats_left;
@@ -95,7 +97,7 @@ const std::string& SongController::status_line() const {
         key.loop_a_set = loop_a_.has_value();
         key.sound = song_sound();
         key.semitones = semitones_;
-        key.combo = mode_ == PracticeMode::Flow ? combo() : 0;
+        key.combo = mode_ != PracticeMode::Wait ? combo() : 0;
         key.state = transport_.state();
         key.counting_down = counting_down();
     }
@@ -143,7 +145,7 @@ const std::string& SongController::status_line() const {
     if (semitones_ != 0) {
         add((semitones_ > 0 ? "+" : "") + std::to_string(semitones_) + " st", StatusRank::Transpose);
     }
-    if (mode_ == PracticeMode::Flow) {
+    if (mode_ != PracticeMode::Wait) {
         add("Combo " + std::to_string(combo()), StatusRank::Combo);
     }
     switch (transport_.state()) {

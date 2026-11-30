@@ -7,7 +7,6 @@
 #include "pages.hpp"
 
 #include "brand_marks.hpp"
-#include "fitted_text.hpp"
 #include "icon_audit.hpp"
 #include "icon_picker_facts.hpp"
 #include "icon_picker_layout.hpp"
@@ -95,17 +94,18 @@ const PickerWords& picker_words(const Kit& k, int points) {
     return w;
 }
 
-// `texts` said in `room` as one line or two (icon_picker_lines), each cut only where it is still
-// wider, which a window this narrow could not avoid.
-std::vector<std::string> fitted_lines(ImFont* font, float size, const std::vector<std::string>& texts,
-                                      float room) {
-    std::vector<std::string> lines = icon_picker_lines(texts, room, [&](const std::string& text) {
-        return label_width(font, size, text.c_str());
-    });
-    for (std::string& line : lines) {
-        line = fit(font, size, line, room);
+// `texts` said in `room` as one line or two (icon_picker_lines); a line still wider, which a window
+// this narrow could not avoid, breaks again.
+std::vector<std::string> room_lines(ImFont* font, float size, const std::vector<std::string>& texts,
+                                    float room) {
+    std::vector<std::string> out;
+    for (const std::string& line : icon_picker_lines(texts, room, [&](const std::string& text) {
+             return label_width(font, size, text.c_str());
+         })) {
+        const std::vector<std::string>& parts = wrapped_lines(font, size, line, room);
+        out.insert(out.end(), parts.begin(), parts.end());
     }
-    return lines;
+    return out;
 }
 
 // The stats as lines of `room` (the line above the cells): one, or two on a narrow window.
@@ -120,7 +120,7 @@ const std::vector<std::string>& stats_lines(const Kit& k, const PickerWords& w, 
         for_room = room;
         font = k.regular;
         size = w.caption;
-        out = fitted_lines(font, size, {w.facts.line.begin(), w.facts.line.end()}, room);
+        out = room_lines(font, size, {w.facts.line.begin(), w.facts.line.end()}, room);
     }
     return out;
 }
@@ -139,7 +139,7 @@ const std::vector<std::string>& hint_lines(const Kit& k, const PickerWords& w,
         for_room = room;
         font = k.regular;
         size = w.label;
-        out = fitted_lines(font, size, {icon_unlock_hint(about)}, room);
+        out = room_lines(font, size, {icon_unlock_hint(about)}, room);
     }
     return out;
 }

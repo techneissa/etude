@@ -1,5 +1,11 @@
 cmake_minimum_required(VERSION 3.25)
 project(etude VERSION 0.1.0 LANGUAGES C CXX)
+# "" for a stable release, "-beta.N" (N from 1) for a beta. The app's version, and the release tag
+# after its "v", is the project version followed by this.
+set(ETUDE_VERSION_SUFFIX "")
+if(NOT ETUDE_VERSION_SUFFIX MATCHES "^(-beta\\.[1-9][0-9]*)?$")
+  message(FATAL_ERROR "ETUDE_VERSION_SUFFIX is \"${ETUDE_VERSION_SUFFIX}\": it must be empty or -beta.N")
+endif()
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

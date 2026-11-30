@@ -36,9 +36,8 @@
 
 #include "etude/accompaniment.hpp"
 #include "etude/difficulty.hpp"
-#include "etude/profile.hpp"
-#include "etude/run_score.hpp"
 #include "etude/evaluator.hpp"
+#include "etude/follow_tempo.hpp"
 #include "etude/game_feel.hpp"
 #include "etude/hand_split.hpp"
 #include "etude/hands_present.hpp"
@@ -51,9 +50,11 @@
 #include "etude/octave_shift.hpp"
 #include "etude/playback.hpp"
 #include "etude/practice_plan.hpp"
+#include "etude/profile.hpp"
 #include "etude/progress.hpp"
 #include "etude/run_events.hpp"
 #include "etude/run_record.hpp"
+#include "etude/run_score.hpp"
 #include "etude/session_state.hpp"
 #include "etude/shift_fit.hpp"
 #include "etude/shift_offer.hpp"
@@ -262,10 +263,16 @@ class SongController {
     SongSound song_sound() const {
         return sound_ == SongSound::OtherHand && !present_.both() ? SongSound::Mute : sound_;
     }
-    // Flow or Wait (FreePlay with a song is watching it: nothing graded).
+    // Flow, Wait or Follow (FreePlay with a song is watching it: nothing graded).
     void set_mode(PracticeMode mode, std::int64_t now_ns);
-    void toggle_mode(std::int64_t now_ns); // Flow <-> Wait
+    void toggle_mode(std::int64_t now_ns); // Flow, Wait, Follow, Flow
     PracticeMode mode() const { return mode_; }
+    // The same, as a run records it.
+    RunMode run_mode() const {
+        return mode_ == PracticeMode::Wait     ? RunMode::Wait
+               : mode_ == PracticeMode::Follow ? RunMode::Follow
+                                               : RunMode::Flow;
+    }
     void set_transpose(int semitones, std::int64_t now_ns);
     int transpose() const { return semitones_; }
     // The same, chosen by the player: it also ends the octave-shift offer (they took charge).
@@ -355,6 +362,7 @@ class SongController {
     double position_s() const { return transport_.position_s(); }
     double duration_s() const { return transport_.duration_s(); }
     int speed_percent() const { return transport_.speed_percent(); }
+    int rate_percent() const { return transport_.rate_percent(); } // eased in Follow Mode
     TransportState state() const { return transport_.state(); }
     bool playing() const { return transport_.playing(); }
     bool loop_enabled() const { return transport_.loop_enabled(); }
@@ -549,6 +557,7 @@ class SongController {
     void restart_here(std::int64_t now_ns); // seek in place: evaluators start fresh
     // Wait Mode: hold, release or arm the clock as the evaluator says.
     void follow_wait(std::int64_t now_ns);
+    void ease_tempo(std::int64_t now_ns); // Follow Mode's part of follow_wait
     void collect_grades(std::int64_t now_ns);
     // Clears the combo events, keeping the combo in force. `whole_run` (a
     // song load or the run's end) also clears the run's press count, mean and calibration
@@ -612,6 +621,7 @@ class SongController {
     bool ungraded_run_ = false;
     FlowEvaluator flow_;
     WaitEvaluator wait_;
+    FollowTempo follow_tempo_; // hears every op; the presses and its say only in Follow Mode
     TranspositionSource source_;
     KeyRange keyboard_{0, 127};
     int semitones_ = 0;

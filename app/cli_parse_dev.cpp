@@ -28,6 +28,8 @@ int take_song_option(int& i, int argc, char* argv[], CommandLine& cl) {
             opt.mode = etude::PracticeMode::Flow;
         } else if (std::strcmp(m, "wait") == 0) {
             opt.mode = etude::PracticeMode::Wait;
+        } else if (std::strcmp(m, "follow") == 0) {
+            opt.mode = etude::PracticeMode::Follow;
         } else {
             std::fprintf(stderr, "unknown mode: %s\n", m);
             print_usage();

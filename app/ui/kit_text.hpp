@@ -8,7 +8,11 @@
 
 #include <imgui.h>
 
+#include <cstddef>
+#include <cstdint>
+#include <string>
 #include <string_view>
+#include <vector>
 
 namespace etude::app::ui {
 
@@ -49,9 +53,53 @@ LabelMetrics label_metrics(ImFont* font, float size, const char* text);
 float label_width(ImFont* font, float size, const char* text);
 void label_at(const Kit& k, ImDrawList* dl, ImFont* font, float size, const Box& slot,
               LabelAlign align, ImVec4 colour, const char* text);
+// A wrapped line's height over its type size.
+inline constexpr float kWrapLead = 1.2f;
+// The height of `lines` wrapped lines of `size`, one under the other.
+inline float lines_height(float size, std::size_t lines) {
+    return static_cast<float>(lines) * size * kWrapLead;
+}
+// The same from the top of the first line's type to the foot of the last's: what a pill or a card
+// pads round (0 for no lines).
+inline float lines_ink_height(float size, std::size_t lines) {
+    return lines == 0 ? 0.0f : lines_height(size, lines) - (kWrapLead - 1.0f) * size;
+}
+// One cache key for lines of `text` at (font, size) in a first line `first_w` and later lines
+// `rest_w` wide; widths to an eighth of a pixel.
+std::uint64_t lines_key(ImFont* font, float size, std::string_view text, float first_w,
+                        float rest_w);
+// `text` whole, on as many lines as it takes at `width` as `label_at` draws it, broken between
+// words (inside one only where a word is wider than a line): for text that is never cut. `first_w`
+// is the room of the first `narrow` lines, where they are narrower (a corner holds a button).
+// Cached by (font, size, widths, text); the reference stays good until the next
+// `trim_wrapped_lines` or `forget_fonts`.
+const std::vector<std::string>& wrapped_lines(ImFont* font, float size, std::string_view text,
+                                              float width, float first_w = 0.0f,
+                                              std::size_t narrow = 1);
+// How many lines `wrapped_lines` would answer, without wrapping (or allocating) words that take one
+// line or two: for sizing many rows at once.
+std::size_t wrapped_count(ImFont* font, float size, std::string_view text, float width,
+                          float first_w = 0.0f, std::size_t narrow = 1);
+// The widest of `lines` as `label_at` draws them.
+float widest_line(ImFont* font, float size, const std::vector<std::string>& lines);
+// Words for a box that cannot grow: one line at the largest whole size from `size` down to `floor`
+// that holds them in `width`, else wrapped at `floor`. The caller says how many lines it has room
+// for. Both sizes are in ImGui points, as is the answer's.
+struct SteppedLines {
+    float size = 0.0f;
+    const std::vector<std::string>* lines = nullptr;
+};
+SteppedLines stepped_lines(ImFont* font, float size, float floor, std::string_view text,
+                           float width);
+// Empties that cache once it has grown large. Call it only while no reference from it is held.
+void trim_wrapped_lines();
+// `lines` as one block centred vertically in `slot`, each placed by `label_at`.
+void label_lines(const Kit& k, ImDrawList* dl, ImFont* font, float size, const Box& slot,
+                 LabelAlign align, ImVec4 colour, const std::vector<std::string>& lines);
 // The pen position `label_at` would draw at, for text drawn another way (a gradient's).
 ImVec2 label_pen(ImFont* font, float size, const Box& slot, LabelAlign align, const char* text);
-// Empties the caches keyed by a font's address (ink, capital band, fitted lines, label metrics): a
+// Empties the caches keyed by a font's address (ink, capital band, fitted and wrapped lines,
+// label metrics): a
 // new UI's fonts may land at an address an old one had, and its text must be measured, and its
 // glyphs baked, as a first run does. Called as the fonts are built (`add_ui_fonts`) and when the UI
 // goes.

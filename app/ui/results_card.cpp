@@ -38,8 +38,6 @@ namespace {
 constexpr const char* kDot = "\xC2\xB7";
 constexpr const char* kDash = "\xE2\x80\x93";
 
-const char* mode_name(RunMode mode) { return mode == RunMode::Wait ? "Wait" : "Flow"; }
-
 const char* hands_name(HandFilter hands) {
     switch (hands) {
     case HandFilter::Left:
@@ -95,7 +93,7 @@ void headline(Kit& k, ImDrawList* dl, const ResultsCard& c, const CardLayout& l)
     }
 
     FitText mode;
-    mode.format("%s %s %s%s", mode_name(c.mode), kDot, hands_name(c.hands),
+    mode.format("%s %s %s%s", run_mode_name(c.mode), kDot, hands_name(c.hands),
                 c.in_plan ? " \xC2\xB7 Practice list" : "");
     FitText first;
     FitText second;

@@ -19,7 +19,7 @@ constexpr auto kDeviceAppKeys = std::to_array<std::string_view>({
     "mic_device",            "mic_learn_tuning", "mic_a4_tenths",       "mic_noise_floor_ppm",
     "renderer",              "run_events_kept",  "get_songs_online", "device_check_done",
     "device_check_seen",      "screen_width_mm",     "active_profile",
-    "update_auto_check",      "icon_colour",
+    "update_auto_check",      "update_beta_versions", "icon_colour",
 });
 
 constexpr auto kProfileAppKeys = std::to_array<std::string_view>({

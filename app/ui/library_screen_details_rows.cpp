@@ -106,12 +106,28 @@ void draw_details_score(Kit& k, ImDrawList* dl, const LibraryPort& port, const C
         }
     }
     const float bs = k.s(tok::kLabel);
-    const FitText runs_cut = fit(k.bold, bs, runs.view(), right - lx);
-    const StackLine runs_line{k.bold, bs, col::kText, runs_cut.c_str()};
-    const StackLine when_line{k.regular, k.s(tok::kCaption), col::kText2, when.c_str()};
-    label_stack(k, dl, {lx, rc.y - r, right, rc.y + r}, runs_line,
-                when.empty() ? nullptr : &when_line);
-    cy += 2.0f * r + k.s(tok::kS4);
+    const float ws = k.s(tok::kCaption);
+    const std::vector<std::string>& lines = wrapped_lines(k.bold, bs, runs.view(), right - lx);
+    const std::vector<std::string>& more = wrapped_lines(k.regular, ws, when.view(), right - lx);
+    float height = 2.0f * r;
+    if (lines.size() <= 1 && more.size() <= 1) {
+        const StackLine runs_line{k.bold, bs, col::kText, runs.c_str()};
+        const StackLine when_line{k.regular, ws, col::kText2, when.c_str()};
+        label_stack(k, dl, {lx, cy, right, cy + height}, runs_line,
+                    when.empty() ? nullptr : &when_line);
+    } else {
+        // Both wrapped, one block under the other, the row as tall as they are.
+        const float runs_h = lines_height(bs, lines.size());
+        const float when_h = lines_height(ws, more.size());
+        const float words = runs_h + when_h;
+        height = std::max(height, words);
+        const float y = cy + (height - words) * 0.5f;
+        label_lines(k, dl, k.bold, bs, {lx, y, right, y + runs_h}, LabelAlign::Left, col::kText,
+                    lines);
+        label_lines(k, dl, k.regular, ws, {lx, y + runs_h, right, y + words}, LabelAlign::Left,
+                    col::kText2, more);
+    }
+    cy += height + k.s(tok::kS4);
 }
 
 } // namespace etude::app::ui::lib_shared

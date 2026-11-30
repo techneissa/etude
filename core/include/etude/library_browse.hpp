@@ -187,18 +187,31 @@ GridColumns grid_columns(float width, float min_card_w, float gap, float pad);
 
 // Where the cards and the section headers are, top to bottom, in the scroll's own units: every
 // section a header `header_h` tall (none when `headers` is false) then rows of `card_h`, `gap`
-// between rows and before each header after the first. It keeps one number per section, so the
-// questions below never walk the cards.
+// between rows and before each header after the first. A card whose words need more room grows its
+// row: `extra`, by the card's index in the order (empty: none does), and every card of a row is as
+// tall as the tallest. A row's extra can be given again later (`set_extra`), so a long list is
+// measured a part at a time. It keeps one record per section and row, so the questions below never
+// walk the cards.
 class GridRows {
   public:
     void build(std::span<const BrowseSection> sections, int columns, float card_h, float gap,
-               float header_h, bool headers);
+               float header_h, bool headers, std::span<const float> extra = {});
+
+    // Gives the rows from `first` on, one for each of `extra`, that much more than a card's
+    // height; the rows after them move to follow.
+    void set_extra(std::size_t first, std::span<const float> extra);
 
     float content_height() const { return height_; }
-    // The top of card `k` (its index in the order) and its column.
+    std::size_t row_count() const { return rows_.size(); }
+    // The first row that ends below `y`; `row_count()` when none does.
+    std::size_t row_at(float y) const;
+    float row_top(std::size_t r) const { return rows_[r].top; }
+    float row_extra(std::size_t r) const { return rows_[r].height - card_h_; }
+    // The top of card `k` (its index in the order), its column and its row's height.
     struct Place {
         float y = 0.0f;
         int column = 0;
+        float height = 0.0f;
     };
     Place place(std::uint32_t k) const;
     // The top of section `s`'s header (its first row when there are no headers).
@@ -209,6 +222,8 @@ class GridRows {
         std::uint32_t last = 0;
     };
     Range visible(float top, float bottom) const;
+    // The cards of row `r`.
+    Range cards_of(std::size_t r) const { return {rows_[r].begin, rows_[r].end}; }
     // The header that sticks to the top of a list scrolled by `scroll`: the section whose header
     // went past the top, drawn at `y` (scroll, or less where the next header pushes it up).
     // `section` is -1 when no header has gone past the top, or there are no headers.
@@ -220,16 +235,21 @@ class GridRows {
 
   private:
     struct Section {
-        float top = 0.0f;       // the header's top
-        float cards_top = 0.0f; // the first row's top
+        std::uint32_t begin = 0;
+        std::uint32_t end = 0;
+        std::size_t first_row = 0; // its first row in `rows_`
+    };
+    struct Row {
+        float top = 0.0f;
+        float height = 0.0f;
         std::uint32_t begin = 0;
         std::uint32_t end = 0;
     };
     std::size_t section_of(std::uint32_t k) const;
     std::vector<Section> sections_;
+    std::vector<Row> rows_; // top to bottom
     int columns_ = 1;
     float card_h_ = 0.0f;
-    float gap_ = 0.0f;
     float header_h_ = 0.0f;
     float height_ = 0.0f;
 };

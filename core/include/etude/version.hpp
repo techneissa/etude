@@ -8,7 +8,7 @@
 
 namespace etude {
 
-// "1.2.3": a plain semantic version (semver.hpp reads it).
+// "1.2.3", or "1.2.3-beta.1" for a beta (parse_release_version reads it).
 std::string_view app_version();
 
 // What `etude --version` prints: "etude 1.2.3".

@@ -27,6 +27,7 @@
 #include "tempo_card.hpp"
 #include "tempo_entry.hpp"
 #include "tokens.hpp"
+#include "transport.hpp" // kModeFaces
 #include "transpose_text.hpp"
 
 #include "etude/tempo_control.hpp"
@@ -111,7 +112,7 @@ bool step_button(Kit& k, const char* id, const char* glyph_text, ImVec2 pos, flo
 }
 
 // The rows under the speed controls that a narrow bar leaves to the popover: the metronome and the
-// Flow/Wait choice, then the count-in.
+// mode choice, then the count-in.
 void tempo_extras(Kit& k, UiModel& model, SongPort& song, bool metronome_row, bool mode_row) {
     const SongView& v = song.view();
     if (metronome_row) {
@@ -121,12 +122,12 @@ void tempo_extras(Kit& k, UiModel& model, SongPort& song, bool metronome_row, bo
         }
     }
     if (mode_row) {
-        constexpr Seg kModes[] = {{nullptr, "Flow"}, {nullptr, "Wait"}};
-        int mode = v.mode == PlayMode::Wait ? 1 : 0;
-        if (segmented(k, "mode", mode == 1 ? icon::kSeconds : icon::kTrail, "Mode", kModes, &mode)) {
-            song.set_mode(mode == 1 ? PlayMode::Wait : PlayMode::Flow, k.now_ns);
-            k.say(mode == 1 ? "Wait: the song waits for each chord"
-                            : "Flow: the song plays on and grades each note");
+        constexpr Seg kModes[] = {{nullptr, "Flow"}, {nullptr, "Wait"}, {nullptr, "Follow"}};
+        int mode = static_cast<int>(v.mode);
+        if (segmented(k, "mode", kModeFaces[static_cast<std::size_t>(mode)].icon, "Mode", kModes,
+                      &mode)) {
+            song.set_mode(static_cast<PlayMode>(mode), k.now_ns);
+            k.say(kModeFaces[static_cast<std::size_t>(mode)].said);
         }
     }
     constexpr Seg kBars[] = {{nullptr, "Off"}, {nullptr, "1 bar"}, {nullptr, "2 bars"}};
@@ -231,7 +232,7 @@ bool TempoControls::wants_open(Page* page) {
 void TempoControls::popover(Kit& k, UiModel& model, SongPort& song, const Frame& f, float below_y,
                             bool metronome_row) {
     const SongView& v = song.view();
-    // The Flow/Wait chip is not on the narrowest bar: its choice is a row here, in step with it.
+    // The mode chip is not on the narrowest bar: its choice is a row here, in step with it.
     const bool mode_row = !bar_has_mode(f.form);
     if (!v.has_song) {
         open_ = false;

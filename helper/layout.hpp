@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// <prefix>'s own layout: versions/<X.Y.Z>/ and the relative links `current` and `previous` that
+// <prefix>'s own layout: versions/<release version>/ and the relative links `current` and `previous` that
 // point into it, all root's. Part of the root update helper (helper/main.cpp).
 #pragma once
 

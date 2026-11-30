@@ -22,7 +22,7 @@ inline constexpr float kTempoCardW = 360.0f;
 inline constexpr float kTempoColW = 240.0f;
 inline constexpr float kTempoColMin = 208.0f;
 
-// The rows of the card's second column: the metronome (where the bar has no toggle), the Flow/Wait
+// The rows of the card's second column: the metronome (where the bar has no toggle), the mode
 // choice (where the bar has no chip) and the count-in, which is always there.
 inline constexpr int tempo_right_rows(bool metronome_row, bool mode_row) {
     return (metronome_row ? 1 : 0) + (mode_row ? 1 : 0) + 1;

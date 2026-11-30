@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 
 namespace etude {
 
@@ -340,12 +341,13 @@ GridColumns grid_columns(float width, float min_card_w, float gap, float pad) {
 }
 
 void GridRows::build(std::span<const BrowseSection> sections, int columns, float card_h, float gap,
-                     float header_h, bool headers) {
+                     float header_h, bool headers, std::span<const float> extra) {
     sections_.clear();
+    rows_.clear();
     columns_ = std::max(1, columns);
     card_h_ = card_h;
-    gap_ = gap;
     header_h_ = headers ? header_h : 0.0f;
+    const auto cols = static_cast<std::uint32_t>(columns_);
     float y = 0.0f;
     for (std::size_t i = 0; i < sections.size(); ++i) {
         const BrowseSection& s = sections[i];
@@ -353,17 +355,45 @@ void GridRows::build(std::span<const BrowseSection> sections, int columns, float
         if (i > 0) {
             y += gap;
         }
-        out.top = y;
-        out.cards_top = y + header_h_;
         out.begin = s.begin;
         out.end = s.end;
-        const auto rows = (s.end - s.begin + static_cast<std::uint32_t>(columns_) - 1) /
-                          static_cast<std::uint32_t>(columns_);
-        y = out.cards_top + static_cast<float>(rows) * card_h +
-            static_cast<float>(rows > 0 ? rows - 1 : 0) * gap;
+        out.first_row = rows_.size();
+        y += header_h_;
+        for (std::uint32_t k = s.begin; k < s.end; k += cols) {
+            Row row{k > s.begin ? y + gap : y, card_h, k, std::min(s.end, k + cols)};
+            float most = 0.0f;
+            for (std::uint32_t c = row.begin; c < row.end && c < extra.size(); ++c) {
+                most = std::max(most, extra[c]);
+            }
+            row.height += most;
+            y = row.top + row.height;
+            rows_.push_back(row);
+        }
         sections_.push_back(out);
     }
     height_ = y;
+}
+
+void GridRows::set_extra(std::size_t first, std::span<const float> extra) {
+    float shift = 0.0f;
+    for (std::size_t r = first; r < rows_.size(); ++r) {
+        rows_[r].top += shift;
+        if (r - first < extra.size()) {
+            const float height = card_h_ + extra[r - first];
+            shift += height - rows_[r].height;
+            rows_[r].height = height;
+        } else if (shift == 0.0f) {
+            return;
+        }
+    }
+    height_ += shift;
+}
+
+std::size_t GridRows::row_at(float y) const {
+    return static_cast<std::size_t>(
+        std::partition_point(rows_.begin(), rows_.end(),
+                             [&](const Row& r) { return r.top + r.height <= y; }) -
+        rows_.begin());
 }
 
 std::size_t GridRows::section_of(std::uint32_t k) const {
@@ -379,77 +409,51 @@ GridRows::Place GridRows::place(std::uint32_t k) const {
     const Section& s = sections_[section_of(k)];
     const std::uint32_t i = k - std::min(k, s.begin);
     const auto cols = static_cast<std::uint32_t>(columns_);
-    return {s.cards_top + static_cast<float>(i / cols) * (card_h_ + gap_),
-            static_cast<int>(i % cols)};
+    const std::size_t row = s.first_row + i / cols;
+    if (row >= rows_.size()) {
+        return {};
+    }
+    return {rows_[row].top, static_cast<int>(i % cols), rows_[row].height};
 }
 
 float GridRows::section_top(std::size_t s) const {
-    return s < sections_.size() ? sections_[s].top : height_;
+    // Its header stands right over its first row.
+    return s < sections_.size() && sections_[s].first_row < rows_.size()
+               ? rows_[sections_[s].first_row].top - header_h_
+               : height_;
 }
 
 GridRows::Range GridRows::visible(float top, float bottom) const {
-    Range r;
-    if (sections_.empty() || bottom <= top) {
-        return r;
+    if (bottom <= top) {
+        return {};
     }
-    const float pitch = card_h_ + gap_;
-    const auto cols = static_cast<std::uint32_t>(columns_);
-    bool found = false;
-    for (const Section& s : sections_) {
-        if (s.end <= s.begin) {
-            continue;
-        }
-        const std::uint32_t rows = (s.end - s.begin + cols - 1) / cols;
-        const float last_bottom = s.cards_top + static_cast<float>(rows - 1) * pitch + card_h_;
-        if (last_bottom <= top) {
-            continue; // wholly above
-        }
-        if (s.cards_top >= bottom) {
-            break; // this and every later one below
-        }
-        // The rows of this section that reach into [top, bottom).
-        const float from = std::max(0.0f, top - s.cards_top);
-        auto first_row = static_cast<std::uint32_t>(from / pitch);
-        // The gap after a row is not part of it.
-        if (from - static_cast<float>(first_row) * pitch >= card_h_) {
-            ++first_row;
-        }
-        const float to = bottom - s.cards_top;
-        const auto last_row = std::min<std::uint32_t>(
-            rows, static_cast<std::uint32_t>(std::max(0.0f, std::ceil(to / pitch))));
-        if (first_row >= last_row) {
-            continue;
-        }
-        const std::uint32_t a = s.begin + first_row * cols;
-        const std::uint32_t b = std::min(s.end, s.begin + last_row * cols);
-        if (!found) {
-            r.first = a;
-            found = true;
-        }
-        r.last = b;
+    // The first row that ends below `top`, and the first that starts at `bottom` or later.
+    const auto first = std::partition_point(rows_.begin(), rows_.end(),
+                                            [&](const Row& r) { return r.top + r.height <= top; });
+    const auto last =
+        std::partition_point(first, rows_.end(), [&](const Row& r) { return r.top < bottom; });
+    if (first == last) {
+        return {};
     }
-    if (!found) {
-        r = {};
-    }
-    return r;
+    return {first->begin, std::prev(last)->end};
 }
 
 GridRows::Sticky GridRows::sticky(float scroll) const {
     Sticky out;
-    if (header_h_ <= 0.0f || sections_.empty() || scroll <= sections_.front().top) {
+    if (header_h_ <= 0.0f || sections_.empty() || scroll <= section_top(0)) {
         return out;
     }
     std::size_t s = 0;
-    while (s + 1 < sections_.size() && sections_[s + 1].top <= scroll) {
+    while (s + 1 < sections_.size() && section_top(s + 1) <= scroll) {
         ++s;
     }
-    if (sections_[s].top >= scroll) {
+    if (section_top(s) >= scroll) {
         return out; // its header is in its own place
     }
     out.section = static_cast<int>(s);
     out.y = scroll;
     if (s + 1 < sections_.size()) {
-        out.y = std::min(out.y, sections_[s + 1].top - header_h_);
+        out.y = std::min(out.y, section_top(s + 1) - header_h_);
     }
     return out;
 }

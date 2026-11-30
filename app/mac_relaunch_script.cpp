@@ -17,7 +17,7 @@ constexpr std::string_view kScript = R"SH(#!/bin/sh
 #   BUNDLE        the .app the app runs from; afterwards it holds the new version
 #   NEW_BUNDLE    the unpacked, checked new version, in a folder beside BUNDLE
 #   PREVIOUS      where the old bundle is kept
-#   READY         the file the new version writes (version=X.Y.Z) once its first frame is on screen
+#   READY         the file the new version writes (version=, a release version) once its first frame is on screen
 #   STATUS        the file this script writes the verdict to (state, version, from, reason, time)
 #   VERSION FROM  the new version and the one it replaces
 #   WAIT_SECONDS  how long the new version has to write READY

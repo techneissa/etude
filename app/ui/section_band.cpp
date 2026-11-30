@@ -9,7 +9,6 @@
 #include "kit_colour.hpp"
 #include "kit_core.hpp"
 #include "kit_face.hpp"
-#include "kit_fit.hpp"
 #include "kit_icon_toggle.hpp"
 #include "kit_motion.hpp"
 #include "kit_state.hpp"
@@ -72,6 +71,17 @@ void difficulty_strip(const Kit& k, ImDrawList* dl, const SongView& v, const Ove
         run_stars = stars;
     }
     flush();
+}
+
+// A name on the track, whose height is fixed: one line at the caption size or stepped down to the
+// smallest, else two lines at that. One that two lines cannot hold is left off, never cut.
+void band_name(const Kit& k, ImDrawList* dl, ImFont* font, std::string_view name, const Box& slot,
+               float width, ImVec4 ink) {
+    const SteppedLines words =
+        stepped_lines(font, k.s(tok::kCaption), k.s(kBandNameLeastPt), name, width);
+    if (words.lines->size() <= 2) {
+        label_lines(k, dl, font, words.size, slot, LabelAlign::Left, ink, *words.lines);
+    }
 }
 
 ImVec2 min_of(const RectF& r) { return {r.x, r.y}; }
@@ -238,10 +248,8 @@ void SectionBand::track(Kit& k, SongPort& song, SectionsPort* sp, const BandLayo
         st.pressed = pending ? 1.0f : 0.0f;
         draw_state(k, dl, "##track-song", face, {t.x, t.y, t.right(), t.bottom()}, st, Idle::None,
                    k.s(tok::kRadiusInner));
-        const FitText title = fit(k.regular, k.s(tok::kCaption), v.title, t.w - k.s(tok::kS4));
-        label_at(k, dl, k.regular, k.s(tok::kCaption),
-                 {t.x + k.s(tok::kS2), face.y0, t.right(), face.y1}, LabelAlign::Left, col::kText3,
-                 title.c_str());
+        band_name(k, dl, k.regular, v.title, {t.x + k.s(tok::kS2), face.y0, t.right(), face.y1},
+                  t.w - k.s(tok::kS4), col::kText3);
     } else {
         for (std::size_t i = 0; i < sv->sections.size(); ++i) {
             const SectionRow& r = sv->sections[i];
@@ -265,12 +273,10 @@ void SectionBand::track(Kit& k, SongPort& song, SectionsPort* sp, const BandLayo
             st.hover = hovered && mouse.x >= a && mouse.x < e && !active;
             draw_state(k, dl, "##track-section", face, {t.x, t.y, t.right(), t.bottom()}, st,
                        Idle::None, k.s(tok::kRadiusInner));
-            const float size = k.s(tok::kCaption);
-            const FitText label = fit(k.bold, size, r.label, e - a - k.s(tok::kS3));
-            if (!label.empty() && e - a > k.s(tok::kS6)) {
-                label_at(
-                    k, dl, k.bold, size, {a + k.s(tok::kS2), face.y0, e, face.y1}, LabelAlign::Left,
-                    state_ink(st, with_alpha(col::kText, looping ? 1.0f : 0.9f)), label.c_str());
+            if (e - a > k.s(tok::kS6)) {
+                band_name(k, dl, k.bold, r.label, {a + k.s(tok::kS2), face.y0, e, face.y1},
+                          e - a - k.s(tok::kS3),
+                          state_ink(st, with_alpha(col::kText, looping ? 1.0f : 0.9f)));
             }
         }
     }

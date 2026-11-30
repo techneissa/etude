@@ -487,6 +487,9 @@ TEST_CASE(
             store.add_run(written.back(), "Songs/x.mid");
         }
         store.add_run(written[3]); // the same song, second, mode, hands, speed and transposition
+        written.push_back(written[0]); // the same again in Follow Mode: a run of its own
+        written.back().mode = RunMode::Follow;
+        store.add_run(written.back(), "Songs/x.mid");
         // No flush: queued runs are saved when the store is destroyed.
     }
     Opened again(dir.path);
@@ -494,7 +497,7 @@ TEST_CASE(
     for (std::size_t i = 0; i < written.size(); ++i) {
         CHECK(again.runs()[i] == written[i]);
     }
-    CHECK(runs_in(again.path()) == 7);
+    CHECK(runs_in(again.path()) == 8);
 }
 
 TEST_CASE("runs: a renamed song file keeps its history under one song row, keyed by its hash") {

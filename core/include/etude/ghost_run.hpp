@@ -21,8 +21,8 @@ namespace etude {
 //   not the same exercise;
 // - its speed is within kGhostSpeedTolerancePercent of the speed now, measured against the speed
 //   now: 100% accepts 90..110, 80% accepts 72..88, 50% accepts 45..55. Both ends are in.
-// A Follow-mode run (the player follows the song's own playing instead of being graded on timing)
-// never provides a ghost whatever else matches: ghost_mode_allowed() is the one place that says so,
+// A Follow-mode run (the tempo eased with the player, so it has no single speed) never provides a
+// ghost whatever else matches: ghost_mode_allowed() is the one place that says so,
 // and a mode added to RunMode without being listed there does not compile.
 
 inline constexpr int kGhostSpeedTolerancePercent = 10;

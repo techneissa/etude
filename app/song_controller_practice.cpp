@@ -224,7 +224,7 @@ void SongController::cycle_song_sound(std::int64_t now_ns) {
 
 void SongController::set_mode(PracticeMode mode, std::int64_t now_ns) {
     if (mode == PracticeMode::FreePlay) {
-        mode = PracticeMode::Flow; // with a song, the choice is Flow or Wait
+        mode = PracticeMode::Flow; // with a song, the choice is Flow, Wait or Follow
     }
     if (mode == mode_) {
         return;
@@ -234,11 +234,15 @@ void SongController::set_mode(PracticeMode mode, std::int64_t now_ns) {
     mode_ = mode;
     grades_.clear();
     wrongs_.clear();
+    transport_.set_follow_percent(now_ns, 100);
     restart_here(now_ns); // Wait Mode finds the chord to wait for; Flow lets go of a hold
 }
 
 void SongController::toggle_mode(std::int64_t now_ns) {
-    set_mode(mode_ == PracticeMode::Wait ? PracticeMode::Flow : PracticeMode::Wait, now_ns);
+    set_mode(mode_ == PracticeMode::Wait     ? PracticeMode::Follow
+             : mode_ == PracticeMode::Follow ? PracticeMode::Flow
+                                             : PracticeMode::Wait,
+             now_ns);
 }
 
 void SongController::set_transpose(int semitones, std::int64_t now_ns) {

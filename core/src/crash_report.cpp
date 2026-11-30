@@ -316,7 +316,7 @@ struct UrlParts {
     std::size_t screen;
 };
 
-UrlParts parts_for(bool roomy) { return roomy ? UrlParts{48, 100, 200, 100} : UrlParts{12, 32, 40, 0}; }
+UrlParts parts_for(bool roomy) { return roomy ? UrlParts{48, 100, 200, 100} : UrlParts{16, 32, 40, 0}; }
 
 // The roomy body (a browser) is a page of facts and the top frames; the short one (a QR code) keeps
 // to a line of what and where and as many frames as the bound leaves room for.

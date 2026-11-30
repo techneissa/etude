@@ -4,7 +4,7 @@
 #
 #   scripts/release-pack.sh [--build-dir DIR] [--out DIR] [--no-build] [--jobs N]
 #                           [--os NAME] [--min-os VERSION] [--arch ARCH]
-#                           [--expect-version X.Y.Z] [--cmake-arg ARG]...
+#                           [--expect-version VERSION] [--cmake-arg ARG]...
 #
 # It builds etude, display-spike and midi-ports in Release (unless --no-build), installs them into
 # a staging folder laid out like /opt/etude (the same install step as deploy/pi/setup.sh: bin/,
@@ -15,14 +15,14 @@
 #   etude-<version>-<os>-<arch>.tar.gz.sha256   the usual "<hash>  <file>" line
 #   release.json                            version, os, arch, min_os, file, sha256, size
 #
-# The version is the one the built app reports (`etude --version`, the project version in
-# CMakeLists.txt); --expect-version X.Y.Z (a release tag without its "v") stops the run when they
-# differ. --os and --min-os default to the build machine's /etc/os-release (VERSION_CODENAME and
+# The version is the one the built app reports (`etude --version`: the project version and beta
+# suffix in CMakeLists.txt); --expect-version (a release tag without its "v") stops the run when
+# they differ. --os and --min-os default to the build machine's /etc/os-release (VERSION_CODENAME and
 # VERSION_ID), --arch to its dpkg architecture: a release built on Pi OS trixie says "trixie"
 # and "13", and runs on that system and newer ones.
 #
 # It does not sign: scripts/release-sign.sh does that, in a job of its own that runs none of the
-# built code. A version is plain X.Y.Z (the project version carries no prerelease part).
+# built code. A version is X.Y.Z, or X.Y.Z-beta.N for a beta.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -107,8 +107,11 @@ fi
 
 VERSION_LINE="$("$BUILD_DIR/app/etude" --version)"
 VERSION="${VERSION_LINE#etude }"
-[[ "$VERSION_LINE" == "etude $VERSION" && "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] ||
-    die "'etude --version' printed '$VERSION_LINE', not 'etude X.Y.Z'"
+# No leading zeros, N from 1, at most 32 characters, as the app reads it (which also refuses a number
+# past 32 bits).
+release_pattern='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-beta\.[1-9][0-9]*)?$'
+[[ "$VERSION_LINE" == "etude $VERSION" && "$VERSION" =~ $release_pattern && ${#VERSION} -le 32 ]] ||
+    die "'etude --version' printed '$VERSION_LINE', not 'etude X.Y.Z' or 'etude X.Y.Z-beta.N'"
 if [[ -n "$EXPECT_VERSION" && "$EXPECT_VERSION" != "$VERSION" ]]; then
     die "this build is version $VERSION but $EXPECT_VERSION was expected: change the project version in CMakeLists.txt, or tag the right commit"
 fi

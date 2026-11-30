@@ -55,6 +55,9 @@ struct Popover {
     float w = 0.0f;
 };
 
+// The width of a row inside a popover `w` wide.
+float popover_row_w(const Kit& k, float w) { return w - 2.0f * k.s(tok::kS1); }
+
 Popover begin_popover(Kit& k, const char* id, ImVec2 anchor, bool right_aligned, float w,
                       float content_h, const Box& area) {
     const float pad = k.s(tok::kS1);
@@ -70,7 +73,7 @@ Popover begin_popover(Kit& k, const char* id, ImVec2 anchor, bool right_aligned,
     ImGui::BeginChild(id, {w - 2.0f * pad, h - 2.0f * pad}, ImGuiChildFlags_None,
                       ImGuiWindowFlags_NoBackground);
     const ImVec2 at = ImGui::GetCursorScreenPos();
-    return {at.x, at.y, w - 2.0f * pad};
+    return {at.x, at.y, popover_row_w(k, w)};
 }
 
 // `lock_axis`: a row inside scrolls sideways.
@@ -585,38 +588,71 @@ void LibraryScreen::draw_list_popover(Kit& k, LibraryPort& port, const Box& area
     const bool groups = over_ == Over::AddToGroup;
     const LibraryGroups& all = port.groups();
     const std::size_t count = groups ? all.groups().size() : folders_.size();
-    const float content_h = static_cast<float>(count + 1) * row - k.s(tok::kHitGap);
+    // A long name wraps and its row grows; a group's row keeps room for its mark.
+    const float mark_w = groups ? k.s(tok::kIconSm) + k.s(tok::kS2) : 0.0f;
+    const auto name_of = [&](std::size_t r) {
+        return groups                ? all.groups()[r].name.c_str()
+               : folders_[r].empty() ? "Songs (the top)"
+                                     : folders_[r].c_str();
+    };
+    const LibraryCatalogue& cat = port.catalogue();
+    // How many of the cards asked about are in group `r`: a card is in when any of its versions
+    // is.
+    const auto cards_in = [&](std::size_t r) {
+        std::size_t in = 0;
+        std::vector<std::size_t> own;
+        for (const std::size_t i : songs) {
+            cat.piece_songs(i, own);
+            bool any = false;
+            for (const std::size_t v : own) {
+                any = any || all.contains(all.groups()[r].id, cat.song(v).hash);
+            }
+            in += any ? 1 : 0;
+        }
+        return in;
+    };
+    // Each row's height as it will be drawn. A group every card is in is drawn bold, which is
+    // asked only where bold would take more room.
+    const float row_w = popover_row_w(k, w);
+    const auto height_of = [&](std::size_t r) {
+        const char* name = name_of(r);
+        const float plain =
+            menu_row_height(k, lib_icon::kFolder, name, nullptr, row_w, false, mark_w);
+        if (!groups) {
+            return plain;
+        }
+        const float bold =
+            menu_row_height(k, lib_icon::kFolder, name, nullptr, row_w, true, mark_w);
+        return bold != plain && cards_in(r) == songs.size() ? bold : plain;
+    };
+    list_tops_.resize(count + 1);
+    float tops = 0.0f;
+    for (std::size_t r = 0; r < count; ++r) {
+        list_tops_[r] = tops;
+        tops += height_of(r) + k.s(tok::kHitGap);
+    }
+    list_tops_[count] = tops;
+    const float content_h = tops + row - k.s(tok::kHitGap);
     const Popover pop = begin_popover(k, "##library-list", anchor_, true, w, content_h, area);
     // Only the rows in view are drawn.
     const float scroll = ImGui::GetScrollY();
     const float view_h = ImGui::GetWindowHeight();
-    const auto first = static_cast<std::size_t>(std::max(0.0f, scroll / row));
-    const std::size_t last =
-        std::min(count, static_cast<std::size_t>((scroll + view_h) / row) + 1);
-    const LibraryCatalogue& cat = port.catalogue();
+    const auto first = static_cast<std::size_t>(
+        std::max<std::ptrdiff_t>(0, std::upper_bound(list_tops_.begin(), list_tops_.end(), scroll) -
+                                        list_tops_.begin() - 1));
     // Add to group is about the piece: every version of each card goes in or out together (#215).
     const std::vector<std::size_t>& versions = groups ? piece_of(port, songs) : songs;
-    for (std::size_t r = first; r < last; ++r) {
+    for (std::size_t r = first; r < count && list_tops_[r] < scroll + view_h; ++r) {
         ImGui::PushID(static_cast<int>(r));
-        const ImVec2 at{pop.x, pop.y + static_cast<float>(r) * row};
+        const ImVec2 at{pop.x, pop.y + list_tops_[r]};
         if (groups) {
             const SongGroup& g = all.groups()[r];
-            // In it: every card asked about (a check), some of them (a dash), or none. A card is in
-            // when any of its versions is.
-            std::size_t in = 0;
-            std::vector<std::size_t> own;
-            for (const std::size_t i : songs) {
-                cat.piece_songs(i, own);
-                bool any = false;
-                for (const std::size_t v : own) {
-                    any = any || all.contains(g.id, cat.song(v).hash);
-                }
-                in += any ? 1 : 0;
-            }
+            // In it: every card asked about (a check), some of them (a dash), or none.
+            const std::size_t in = cards_in(r);
             const bool every = in == songs.size();
             const char* mark = every ? icon::kCheck : (in > 0 ? lib_icon::kSome : nullptr);
             if (menu_row(k, "##group-row", lib_icon::kGroup, g.name.c_str(), nullptr, at, pop.w,
-                         every)) {
+                         every, true, mark_w)) {
                 port.set_in_group(g.id, versions, !every);
                 FitText line;
                 songs_text(line, songs.size());
@@ -632,8 +668,8 @@ void LibraryScreen::draw_list_popover(Kit& k, LibraryPort& port, const Box& area
             }
         } else {
             const std::string& f = folders_[r];
-            if (menu_row(k, "##folder-row", r == 0 ? icon::kHome : lib_icon::kFolder,
-                         f.empty() ? "Songs (the top)" : f.c_str(), nullptr, at, pop.w, false)) {
+            if (menu_row(k, "##folder-row", r == 0 ? icon::kHome : lib_icon::kFolder, name_of(r),
+                         nullptr, at, pop.w, false)) {
                 port.move_songs(songs, f);
                 if (many_) {
                     stop_selecting();
@@ -644,7 +680,7 @@ void LibraryScreen::draw_list_popover(Kit& k, LibraryPort& port, const Box& area
         ImGui::PopID();
     }
     // A new group or folder, by name.
-    const ImVec2 at{pop.x, pop.y + static_cast<float>(count) * row};
+    const ImVec2 at{pop.x, pop.y + list_tops_[count]};
     if (groups) {
         if (menu_row(k, "##group-new", icon::kPlus, "New group", nullptr, at, pop.w, false)) {
             start_text(Edit::NewGroup, "", many_ ? Over::None : Over::Details);

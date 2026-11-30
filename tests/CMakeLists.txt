@@ -1,5 +1,4 @@
 add_executable(etude_tests
-  main.cpp
   ${PROJECT_SOURCE_DIR}/helper/layout.cpp
   ${PROJECT_SOURCE_DIR}/helper/state_store.cpp
   abc_test.cpp
@@ -10,6 +9,7 @@ add_executable(etude_tests
   history_store_test.cpp
   key_signature_test.cpp
   library_test.cpp
+  main.cpp
   mic_test.cpp
   midi_test.cpp
   musicxml_test.cpp

@@ -2,6 +2,7 @@
 // The song clock: the position follows the caller's clock and the speed, pause and play never catch
 // up, the end stops once, the A-B loop wraps B to A, a count-in waits its beats, a hold stops the
 // clock where a chord waits, and bar ranges turn into times across tempo and meter changes.
+#include "etude/follow_tempo.hpp"
 #include "etude/look_ahead.hpp"
 #include "etude/midi_file.hpp"
 #include "etude/playback.hpp"
@@ -71,6 +72,51 @@ Transport ready(const Song& song) {
     t.set_song(song);
     return t;
 }
+
+// A Follow run of middle Cs at `starts`, playing from wall 0 and driven a frame at a time.
+struct FollowRig {
+    Song song = plain_song(20);
+    FlowEvaluator targets;
+    FollowTempo follow;
+    Transport t;
+
+    explicit FollowRig(std::initializer_list<double> starts) {
+        for (const double at : starts) {
+            Note n;
+            n.start_s = at;
+            n.duration_s = 0.5;
+            n.pitch = 60;
+            song.notes.push_back(n);
+        }
+        targets.set_song(song, {});
+        t.set_song(song);
+        t.play(0);
+    }
+    FollowDirective frame(double s) {
+        t.update(sec(s));
+        for (const TransportOp& op : drain(t)) {
+            targets.apply(op);
+            follow.apply(op, targets);
+        }
+        const FollowDirective d = follow.update(sec(s), targets);
+        t.set_follow_percent(sec(s), d.percent);
+        return d;
+    }
+    // Frames of an eighth of a second from `from` to `to`; the last frame's percent.
+    int run(double from, double to) {
+        int percent = 100;
+        for (double s = from; s <= to; s += 0.125) {
+            percent = frame(s).percent;
+        }
+        return percent;
+    }
+    void key(double s, int pitch = 60) {
+        follow.apply(MidiEvent{.time_ns = sec(s),
+                               .type = MidiEventType::NoteOn,
+                               .data1 = static_cast<std::uint8_t>(pitch),
+                               .data2 = 90});
+    }
+};
 
 } // namespace
 
@@ -485,6 +531,80 @@ TEST_CASE("transport hold: the clock stops where a chord waits and resumes witho
     CHECK(slow.position_s() == 2.0);
     CHECK(only(drain(slow), Kind::Hold)[0].at_ns ==
           sec(3)); // 1 s at 100%, then 1 song second at 50%
+}
+
+TEST_CASE("follow tempo: the later the player, the slower it aims, never under the floor") {
+    // How late the player is, and the percent of the set speed the song moves toward.
+    const std::pair<double, double> rows[] = {
+        {-0.2, 100.0}, {0.0, 100.0}, {kFollowGraceS, 100.0},   {0.2, 93.75},
+        {0.3, 87.5},   {0.4, 81.25}, {kFollowFullLateS, 75.0}, {10.0, 75.0}};
+    for (const auto& [late, percent] : rows) {
+        CAPTURE(late);
+        CHECK(follow_target_percent(late) == doctest::Approx(percent));
+    }
+    // One step: down at 50 a second, back at 10 a second, never past the target.
+    CHECK(follow_step_percent(100.0, 1.0, 0.1) == doctest::Approx(95.0));
+    CHECK(follow_step_percent(76.0, 1.0, 0.1) == doctest::Approx(75.0));
+    CHECK(follow_step_percent(75.0, 0.0, 0.1) == doctest::Approx(76.0));
+    CHECK(follow_step_percent(99.5, 0.0, 0.1) == doctest::Approx(100.0));
+    // The floor holds in the clock's whole percents: 75% of 83 is 62.25, so 63.
+    Transport t = ready(plain_song(10));
+    t.set_speed_percent(0, 83);
+    t.set_follow_percent(0, kFollowMinPercent);
+    CHECK(t.rate_percent() == 63);
+    CHECK(t.speed_percent() == 83);
+}
+
+TEST_CASE("follow tempo: two seconds of silence with a note due waits, and any key starts again") {
+    // The first note is played; the rest before the second is not silence.
+    FollowRig rig({1.0, 8.0});
+    rig.frame(1.0);
+    rig.key(1.0);
+    for (double s = 1.125; s < 9.875; s += 0.125) {
+        CHECK_FALSE(rig.frame(s).wait);
+    }
+    CHECK(rig.frame(9.875).percent == 75); // the second note is long overdue
+    CHECK(rig.frame(10.125).wait);
+    CHECK(rig.follow.waiting());
+    rig.key(12.0);
+    const FollowDirective go = rig.frame(12.0);
+    CHECK(go.release);
+    CHECK_FALSE(rig.follow.waiting());
+    CHECK(go.excuse_from_ns == sec(10.125));
+    CHECK(go.excuse_to_ns > sec(12.0)); // the press that started it again is not a wrong note
+    CHECK(rig.run(12.125, 16.0) == 100); // caught up
+}
+
+TEST_CASE("follow tempo: a wait cut short by a pause releases the clock at the next play") {
+    FollowRig rig({1.0});
+    rig.run(0.125, 3.25);
+    REQUIRE(rig.follow.waiting());
+    rig.t.pause(sec(3.25));
+    CHECK_FALSE(rig.frame(3.25).release); // not while paused
+    rig.t.play(sec(4.0));
+    CHECK(rig.frame(4.0).release);
+}
+
+TEST_CASE("follow tempo: the tempo comes back during a rest") {
+    // The key and when it is pressed: the note half a second late, or a wrong key for a note that
+    // is then never played. Either way nothing more is due until 12 s.
+    for (const auto& [pitch, at] : {std::pair{60, 1.5}, std::pair{40, 1.25}}) {
+        CAPTURE(pitch);
+        FollowRig rig({1.0, 12.0});
+        rig.run(0.125, at - 0.125);
+        rig.key(at, pitch);
+        CHECK(rig.run(at, 2.0) < 100);
+        CHECK(rig.run(2.125, 9.0) == 100);
+        CHECK_FALSE(rig.follow.waiting());
+    }
+}
+
+TEST_CASE("follow tempo: notes the grading drops for a new key no longer make the player late") {
+    FollowRig rig({1.0, 12.0});
+    rig.run(0.125, 1.125); // the first note is past the hit line, unplayed
+    rig.targets.set_transposition(Transposition(2, KeyRange{36, 96}), sec(1.125));
+    CHECK(rig.run(1.25, 4.0) == 100);
+    CHECK_FALSE(rig.follow.waiting());
 }
 
 TEST_CASE("playback: every note is handed over once, none missed, in frames of any length") {

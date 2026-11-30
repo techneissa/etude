@@ -565,7 +565,7 @@ fi
 step "4. Install to $PREFIX/versions/ and point $PREFIX/current at it"
 migrate_old_layout "$PREFIX" "$APP_USER"
 VERSION="$(project_version "$REPO")"
-[[ "$VERSION" =~ $VERSION_PATTERN ]] || die "no X.Y.Z project version in $REPO/CMakeLists.txt"
+is_release_version "$VERSION" || die "no X.Y.Z or X.Y.Z-beta.N project version in $REPO/CMakeLists.txt"
 install_app_tree "$BUILD_DIR" "$PREFIX/versions/$VERSION"
 point_current "$PREFIX" "$VERSION"
 

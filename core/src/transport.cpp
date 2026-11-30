@@ -182,11 +182,12 @@ void Transport::settle(std::int64_t now_ns) {
     const double wall = static_cast<double>(now_ns - start_ns) / 1e9;
     double spent = 0.0; // wall seconds of this update used so far
     auto ns_at = [&](double w) { return start_ns + round_ns(w); };
-    const double rate = speed_percent_ / 100.0; // song seconds per wall second
+    const int rate_now = rate_percent();
+    const double rate = rate_now / 100.0; // song seconds per wall second
 
     // The count-in runs on even while Wait Mode holds the clock at the first chord.
     if (count_in_left_ > 0.0) {
-        const double beats_per_s = rate / count_in_beat_s_;
+        const double beats_per_s = speed_percent_ / 100.0 / count_in_beat_s_;
         const double need = count_in_left_ / beats_per_s;
         const double use = std::min(need, wall);
         if (use >= need) {
@@ -239,7 +240,7 @@ void Transport::settle(std::int64_t now_ns) {
         move.end_ns = ns_at(t1);
         move.from_s = p;
         move.to_s = limit;
-        move.speed_percent = speed_percent_;
+        move.speed_percent = rate_now;
         push(move);
         position_s_ = limit;
         spent = t1;
@@ -286,6 +287,7 @@ void Transport::play(std::int64_t now_ns) {
     }
     ended_ = false;
     playing_ = true;
+    follow_percent_ = 100;
     TransportOp op;
     op.kind = TransportOp::Kind::Play;
     op.at_ns = now_ns;
@@ -387,6 +389,11 @@ int Transport::set_speed_percent(std::int64_t now_ns, int percent) {
     settle(now_ns);
     speed_percent_ = clamp_speed_percent(percent);
     return speed_percent_;
+}
+
+void Transport::set_follow_percent(std::int64_t now_ns, int percent) {
+    settle(now_ns);
+    follow_percent_ = std::clamp(percent, 1, 100);
 }
 
 void Transport::hold(std::int64_t now_ns) {

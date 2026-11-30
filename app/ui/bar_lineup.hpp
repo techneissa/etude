@@ -16,7 +16,7 @@ struct LineupLook {
     bar_metrics::StyleCells cells;
     float song_face = 0.0f;   // the faces of the song's controls
     float switch_face = 0.0f; // the metronome's, the look shortcuts' and the pin's
-    float chip_face = 0.0f;   // the tempo chip's and the Flow/Wait chip's face height
+    float chip_face = 0.0f;   // the tempo chip's and the mode chip's face height
     bool captions = false;    // a caption under each control (bar_metrics::caption_of)
     bool prominent_play = false;
 };

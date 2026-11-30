@@ -178,7 +178,7 @@ StepResult check_new_bundle(const ProgramRunner& run, const fs::path& bundle, st
         return {false, "The new version's code signature does not hold" +
                            (said(signature).empty() ? std::string() : ": " + said(signature))};
     }
-    const ProgramResult plist = run({"/usr/bin/plutil", "-extract", "CFBundleShortVersionString", "raw",
+    const ProgramResult plist = run({"/usr/bin/plutil", "-extract", "EtudeVersion", "raw",
                                      "-o", "-", (bundle / "Contents/Info.plist").string()},
                                     kCheckSeconds);
     const std::string found = first_line_of(plist.output);

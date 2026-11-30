@@ -51,7 +51,7 @@ StepResult unpack_release_zip(const ProgramRunner& run, const std::filesystem::p
 std::filesystem::path find_unpacked_bundle(const std::filesystem::path& folder);
 
 // A bundle fit to replace the running one: its program is there and executable, its code signature
-// holds (`codesign --verify --deep --strict`) and its CFBundleShortVersionString is `version`.
+// holds (`codesign --verify --deep --strict`) and its EtudeVersion (Info.plist) is `version`.
 StepResult check_new_bundle(const ProgramRunner& run, const std::filesystem::path& bundle,
                             std::string_view version);
 

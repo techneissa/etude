@@ -72,6 +72,20 @@ echo "$kind $(date +%s) $extra" >>"$dir/launches"
 exec "$@" $extra
 LAUNCH
 chmod 0755 /usr/local/bin/uh-launch
+cat >/usr/local/bin/uh-history <<'HISTORY'
+#!/bin/sh
+# uh-history DATA_DIR: the hashes of history.db and, when there is one, its WAL (changes not yet in it).
+cd "$1" && sha256sum history.db history.db-wal 2>/dev/null
+HISTORY
+cat >/usr/local/bin/uh-stopped <<'STOPPED'
+#!/bin/sh
+# uh-stopped DATA_DIR: run as the app's unit stops. Once, when the test asked: the history as that run left it.
+[ -f /run/uh-crash/history-ask ] || exit 0
+rm -f /run/uh-crash/history-ask
+/usr/local/bin/uh-history "$1" >/run/uh-crash/history-left
+exit 0
+STOPPED
+chmod 0755 /usr/local/bin/uh-history /usr/local/bin/uh-stopped
 cc_dropin() { # cc_dropin UNIT EXECSTART...
     local unit="$1"
     shift
@@ -97,6 +111,7 @@ DROPIN
 }
 cc_dropin "$CC_APP" /usr/local/bin/uh-launch app "$PREFIX/current/bin/etude"
 cc_dropin "$CC_SCREEN" /usr/local/bin/uh-launch screen "$PREFIX/current/bin/etude" --crash-screen
+echo "ExecStopPost=+/usr/local/bin/uh-stopped $DATA" >>"/etc/systemd/system/$CC_APP.d/zz-container.conf"
 systemctl daemon-reload
 expect "the shipped units, with the container's drop-in, still verify" systemd-analyze verify "/etc/systemd/system/$CC_APP" "/etc/systemd/system/$CC_SCREEN"
 expect_equal "the app's unit runs the offscreen driver here" "SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy" "$(systemctl show -p Environment --value "$CC_APP" | sed 's/.*\(SDL_VIDEO_DRIVER=offscreen\).*\(SDL_AUDIO_DRIVER=dummy\).*/\1 \2/')"
@@ -124,6 +139,10 @@ cc_newest_report() { find "$DATA/crashes" -maxdepth 1 -name '[0-9]*-[0-9]*.txt' 
 cc_main_pid() { systemctl show -p MainPID --value "$CC_APP"; }
 cc_app_log() { journalctl --no-pager -o cat -u "$CC_APP" --since "$1" 2>/dev/null; }
 cc_screen_log() { journalctl --no-pager -o cat -u "$CC_SCREEN" --since "$1" 2>/dev/null; }
+# One start's log alone: systemd gives every start of a unit a new invocation id.
+cc_start_says() { # cc_start_says ID WORDS, for wait_until: the app may write a line some time after it is ready
+    grep -qF "$2" < <(journalctl --no-pager -o cat "_SYSTEMD_INVOCATION_ID=$1" 2>/dev/null)
+}
 cc_settings() { printf 'format = 1.0\n[look]\nversion = 1\nnote_style = neon\n'; }
 # A point left by a run that went on for a minute: a song of the player's, practised slowly with the left hand.
 cc_resume() {
@@ -230,14 +249,16 @@ sleep 14 # past the guard: the resume point says this run lasted more than 10 s
 expect_contains "  the resume point says the run had lasted" "ran_ms=" "$(cat "$DATA/resume.txt")"
 expect "  and it did not close cleanly" grep -qx 'clean=0' "$DATA/resume.txt"
 mark="$(cc_now)"
+rm -f "$PREFIX/update/ready" # the first start's: the ready waited for below is the next start's
 kill -SEGV "$(cc_main_pid)"
 expect "the crash screen shows (the app ran 14 s: a crash like any other)" wait_until 60 cc_launched screen 1
 expect "  and its Restart is pressed, the app starts again" wait_until 60 cc_launched app 2
 expect "  it says ready" wait_until 90 cc_ready
 expect_equal "  the screen ended well (Restart exits 0)" "success" "$(systemctl show -p Result --value "$CC_SCREEN")"
 expect_contains "  the screen pressed Restart" "pressing restart" "$(cc_screen_log "$mark")"
-expect_contains "  the app started on the screen and the song the player left" "resuming the play screen and its song" "$(cc_app_log "$mark")"
-expect "  with no card about the crash (Restart told it)" grep -q 'no crash report to tell' < <(cc_app_log "$mark")
+second="$(systemctl show -p InvocationID --value "$CC_APP")"
+expect "  the app started on the screen and the song the player left" wait_until 30 cc_start_says "$second" "resuming the play screen and its song"
+expect "  with no card about the crash (Restart told it)" wait_until 30 cc_start_says "$second" "no crash report to tell"
 expect "  their setting is as they left it" grep -qx 'note_style = neon' "$DATA/settings.conf"
 expect "  the song is still the one" grep -qx 'song=scale.mid' "$DATA/resume.txt"
 expect "  at the speed they chose" grep -qx 'speed=75' "$DATA/resume.txt"
@@ -308,7 +329,7 @@ cc_baseline
 cc_pack_real() { rm -rf "$1" && cp -a "$PREFIX/versions/0.1.0" "$1" && : >"$1/LICENSE"; }
 systemctl enable --now etude-update.path >/dev/null 2>&1
 cc_start_app
-history_before="$(sha256sum "$DATA/history.db" 2>/dev/null | cut -d' ' -f1)"
+: >"$CC_CTL/history-ask" # the next stop of the app is the old version's, by the helper
 mark="$(cc_now)"
 echo "--crash-test segv" >"$CC_CTL/app-once" # the first start that finds it: the new version's
 PACK_HOOK=cc_pack_real leave 0.2.0 ok
@@ -319,7 +340,8 @@ expect "  nothing is on trial any more" test "$(state_phase)" = none
 expect_equal "  the app was started twice: the old one, then the new one on trial; nothing after" "2" "$(cc_launches app)"
 expect "  the screen was started once" wait_until 10 cc_launched screen 1
 expect "  the app is not running (the player chooses)" test "$(systemctl is-active "$CC_APP")" != active
-expect_equal "  their data is back (the history is the one the old version left)" "$history_before" "$(sha256sum "$DATA/history.db" 2>/dev/null | cut -d' ' -f1)"
+expect "  the old version left a history when it stopped" grep -q ' history.db$' "$CC_CTL/history-left"
+expect_equal "  their data is back (the history is the one the old version left)" "$(cat "$CC_CTL/history-left" 2>/dev/null)" "$(/usr/local/bin/uh-history "$DATA")"
 expect "  and their setting" grep -qx 'note_style = neon' "$DATA/settings.conf"
 cc_story "$mark"
 systemctl disable --now etude-update.path >/dev/null 2>&1

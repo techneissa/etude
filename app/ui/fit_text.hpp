@@ -248,43 +248,4 @@ class FitCache {
     std::array<std::uint8_t, kSets> next_victim_{};
 };
 
-// One rule for a name (a song's title) wherever it shows: too long for its room, it is cut at its
-// end with an ellipsis. Inside a line (`name_begin`, `name_size` bytes of `text`, as in "Opened
-// TITLE, hands split by pitch") the name is what is cut and the words round it stay whole, so the
-// title ends where it would alone. When the words round it leave no room for one character of the
-// name and the ellipsis, the whole line is cut at its end instead.
-template <class Measure>
-FitText fit_with_name(std::string_view text, std::size_t name_begin, std::size_t name_size,
-                      float max_w, Measure&& measure) {
-    name_begin = std::min(name_begin, text.size());
-    name_size = std::min(name_size, text.size() - name_begin);
-    if (text.size() <= kFitMax) {
-        FitText whole;
-        whole.assign(text);
-        if (measure(whole.c_str()) <= max_w) {
-            return whole;
-        }
-    }
-    const std::string_view prefix = text.substr(0, name_begin);
-    const std::string_view suffix = text.substr(name_begin + name_size);
-    std::string_view name = text.substr(name_begin, name_size);
-    while (!name.empty() && prefix.size() + suffix.size() + kEllipsis.size() < kFitMax) {
-        std::size_t cut = name.size() - 1;
-        while (cut > 0 && (static_cast<unsigned char>(name[cut]) & 0xC0) == 0x80) {
-            --cut;
-        }
-        name = name.substr(0, cut);
-        if (name.empty()) {
-            break;
-        }
-        FitText out;
-        out.assign(prefix);
-        const bool whole = out.append(name) && out.append(kEllipsis) && out.append(suffix);
-        if (whole && measure(out.c_str()) <= max_w) {
-            return out;
-        }
-    }
-    return shorten_line(text, max_w, measure);
-}
-
 } // namespace etude::app::ui

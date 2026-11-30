@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "library_screen_shared.hpp"
 
-#include "crash_layout.hpp" // wrap_report
 #include "kit_chip.hpp"
 #include "kit_colour.hpp"
 #include "kit_core.hpp"
-#include "kit_fit.hpp"
 #include "kit_icon.hpp"
 #include "kit_state.hpp"
 #include "kit_text.hpp"
@@ -236,10 +234,31 @@ bool round_button(Kit& k, const char* id, const char* glyph_text, ImVec2 c, bool
     return pressed;
 }
 
+namespace {
+// The room of a menu row's words: after its icon, before its hint or `keep_right`.
+float menu_words_w(const Kit& k, const char* glyph_text, const char* hint, float w,
+                   float keep_right) {
+    float room = w - 2.0f * k.s(tok::kS3) - keep_right;
+    room -= glyph_text != nullptr ? k.s(tok::kIcon) + k.s(tok::kS3) : 0.0f;
+    room -=
+        hint != nullptr ? text_size(k.regular, k.s(tok::kCaption), hint).x + k.s(tok::kS2) : 0.0f;
+    return std::max(1.0f, room);
+}
+} // namespace
+
+float menu_row_height(const Kit& k, const char* glyph_text, const char* label, const char* hint,
+                      float w, bool on, float keep_right) {
+    const float size = k.s(tok::kBody);
+    const std::size_t lines = wrapped_count(on ? k.bold : k.regular, size, label,
+                                            menu_words_w(k, glyph_text, hint, w, keep_right));
+    // Two lines fit in a hit area, so only a third makes the row taller.
+    return std::max(k.s(tok::kHit), std::ceil(lines_height(size, lines) + k.s(tok::kS1)));
+}
+
 // One row of a popover menu: an icon, words, an optional hint at the right.
 bool menu_row(Kit& k, const char* id, const char* glyph_text, const char* label, const char* hint,
-              ImVec2 pos, float w, bool on, bool enabled) {
-    const float h = k.s(tok::kHit);
+              ImVec2 pos, float w, bool on, bool enabled, float keep_right) {
+    const float h = menu_row_height(k, glyph_text, label, hint, w, on, keep_right);
     ImGui::SetCursorScreenPos(pos);
     ImGui::BeginDisabled(!enabled);
     const bool pressed = ImGui::InvisibleButton(id, {w, h});
@@ -259,44 +278,18 @@ bool menu_row(Kit& k, const char* id, const char* glyph_text, const char* label,
         x += k.s(tok::kIcon) + k.s(tok::kS3);
     }
     const float size = k.s(tok::kBody);
-    float right = face.x1 - k.s(tok::kS3);
+    const float words_w = menu_words_w(k, glyph_text, hint, w, keep_right);
+    const float right = face.x1 - k.s(tok::kS3);
     if (hint != nullptr) {
         const float hs = k.s(tok::kCaption);
-        const ImVec2 hsz = text_size(k.regular, hs, hint);
         label_at(k, dl, k.regular, hs, {x, face.y0, right, face.y1}, LabelAlign::Right,
                  state_ink(st, col::kText2), hint);
-        right -= hsz.x + k.s(tok::kS2);
     }
-    const FitText shown = fit(on ? k.bold : k.regular, size, label, right - x);
-    label_at(k, dl, on ? k.bold : k.regular, size, {x, face.y0, right, face.y1}, LabelAlign::Left,
-             ink, shown.c_str());
+    label_lines(k, dl, on ? k.bold : k.regular, size, {x, face.y0, x + words_w, face.y1},
+                LabelAlign::Left, ink,
+                wrapped_lines(on ? k.bold : k.regular, size, label, words_w));
     return enabled && pressed;
 }
-
-namespace {
-std::unordered_map<std::uint64_t, TitleLines>& title_cache() {
-    static std::unordered_map<std::uint64_t, TitleLines> cache;
-    return cache;
-}
-std::unordered_map<std::uint64_t, std::vector<std::string>>& wrap_cache() {
-    static std::unordered_map<std::uint64_t, std::vector<std::string>> cache;
-    return cache;
-}
-
-// One key for (font, size, widths, text); widths to an eighth of a pixel.
-std::uint64_t lines_key(ImFont* font, float size, std::string_view text, float first_w,
-                        float rest_w) {
-    std::uint64_t key = std::hash<std::string_view>{}(text);
-    const auto mix_in = [&key](std::uint64_t v) {
-        key ^= v + 0x9e3779b97f4a7c15ULL + (key << 6) + (key >> 2);
-    };
-    mix_in(reinterpret_cast<std::uintptr_t>(font));
-    mix_in(static_cast<std::uint64_t>(size * 64.0f));
-    mix_in(static_cast<std::uint64_t>(first_w * 8.0f));
-    mix_in(static_cast<std::uint64_t>(rest_w * 8.0f));
-    return key;
-}
-} // namespace
 
 void text_lines(const Kit& k, ImDrawList* dl, ImFont* font, float size, float x, float right,
                 float& y, ImVec4 ink, const std::vector<std::string>& lines) {
@@ -327,75 +320,6 @@ ImVec2 source_tag(const Kit& k, ImDrawList* dl, ImVec2 at, const std::vector<std
     text_lines(k, dl, k.regular, k.s(tok::kCaption), at.x + k.s(lib_tok::kGetTagPadX),
                at.x + box.x - k.s(lib_tok::kGetTagPadX), y, col::kText, name);
     return box;
-}
-
-void forget_title_lines() {
-    title_cache().clear();
-    wrap_cache().clear();
-}
-
-void trim_wrapped_lines() {
-    if (wrap_cache().size() > 4000) {
-        wrap_cache().clear(); // searches and window sizes come and go
-    }
-}
-
-const std::vector<std::string>& wrapped_lines(ImFont* font, float size, std::string_view text,
-                                              float width) {
-    const std::uint64_t key = lines_key(font, size, text, width, width);
-    auto& cache = wrap_cache();
-    if (const auto it = cache.find(key); it != cache.end()) {
-        return it->second;
-    }
-    return cache
-        .emplace(key, wrap_report(
-                          std::string(text), width,
-                          [&](const std::string& s) { return label_width(font, size, s.c_str()); }))
-        .first->second;
-}
-
-// `text` on at most two lines, the first `first_w` wide and the second `rest_w`, broken between
-// words, the second cut with an ellipsis. Cached by (font, size, widths, text): a card that did
-// not change is neither measured nor copied.
-const TitleLines& title_lines(ImFont* font, float size, std::string_view text, float first_w,
-                              float rest_w) {
-    auto& cache = title_cache();
-    const std::uint64_t key = lines_key(font, size, text, first_w, rest_w);
-    if (const auto it = cache.find(key); it != cache.end()) {
-        return it->second;
-    }
-    if (cache.size() > 20000) {
-        cache.clear(); // window sizes come and go; titles stay few
-    }
-    TitleLines out;
-    // The most words that fit on the first line.
-    std::size_t cut = 0; // bytes on the first line
-    std::size_t at = 0;
-    while (at < text.size()) {
-        std::size_t end = text.find(' ', at);
-        if (end == std::string_view::npos) {
-            end = text.size();
-        }
-        const std::string candidate(text.substr(0, end));
-        if (cut > 0 && text_size(font, size, candidate.c_str()).x > first_w) {
-            break;
-        }
-        cut = end;
-        at = end + 1;
-    }
-    if (cut >= text.size()) {
-        out.line[0] = fit(font, size, text, first_w);
-        out.count = 1;
-    } else {
-        out.line[0] = fit(font, size, text.substr(0, cut), first_w);
-        std::string_view rest = text.substr(cut);
-        while (!rest.empty() && rest.front() == ' ') {
-            rest.remove_prefix(1);
-        }
-        out.line[1] = fit(font, size, rest, rest_w);
-        out.count = 2;
-    }
-    return cache.emplace(key, out).first->second;
 }
 
 VersionChips measure_version_chips(ChipWidthCache& cache, const Kit& k, const LibraryCatalogue& cat,

@@ -18,8 +18,9 @@ namespace etude {
 // column list below is the one place that says which fields a run row has; the schema must list
 // the same names in the same order (a test compares them).
 //
-// Enums are their numbers (RunMode: 0 Flow, 1 Wait; HandFilter: 0 Both, 1 Left, 2 Right). The song
-// hash is the bit pattern of the unsigned hash, so the high bit makes the integer negative.
+// Enums are their numbers (HandFilter: 0 Both, 1 Left, 2 Right). `mode` is 0 Flow or 1 Wait, and a
+// Follow run is mode 0 with `follow` 1. The song hash is the bit pattern of the unsigned hash, so
+// the high bit makes the integer negative.
 
 enum class RunCol : std::size_t {
     SongHash,
@@ -51,6 +52,7 @@ enum class RunCol : std::size_t {
     AllHit,
     Score,
     CoveredPercent,
+    Follow,
     Count,
 };
 
@@ -58,12 +60,12 @@ inline constexpr std::size_t kRunColumnCount = static_cast<std::size_t>(RunCol::
 
 // SQL column names, indexed by RunCol.
 inline constexpr std::array<std::string_view, kRunColumnCount> kRunColumnNames{
-    "song_hash",   "mode",         "hands",         "speed_percent",  "transpose_semitones",
-    "start_utc_s", "end_utc_s",    "local_day",     "duration_ms",    "perfect",
-    "good",        "early",        "late",          "missed",         "played",
-    "wrong",       "unplayable",   "longest_combo", "clean_passes",   "left_graded",
-    "left_hit",    "right_graded", "right_hit",     "unknown_graded", "unknown_hit",
-    "all_graded",  "all_hit",      "score",         "covered_percent",
+    "song_hash",   "mode",         "hands",         "speed_percent",   "transpose_semitones",
+    "start_utc_s", "end_utc_s",    "local_day",     "duration_ms",     "perfect",
+    "good",        "early",        "late",          "missed",          "played",
+    "wrong",       "unplayable",   "longest_combo", "clean_passes",    "left_graded",
+    "left_hit",    "right_graded", "right_hit",     "unknown_graded",  "unknown_hit",
+    "all_graded",  "all_hit",      "score",         "covered_percent", "follow",
 };
 
 struct RunColumns {
@@ -83,6 +85,9 @@ RunColumns to_columns(const RunRecord& record);
 // The record of a row. Numbers outside their range are clamped like sanitized() does; a row whose
 // mode or hands is not a valid enum value is damaged and gives nothing.
 std::optional<RunRecord> from_columns(const RunColumns& columns);
+
+// The mode a row's `mode` and `follow` columns name; nothing when they are not a valid pair.
+std::optional<RunMode> mode_from_columns(std::int64_t mode, std::int64_t follow);
 
 // The hash <-> integer a column holds.
 std::int64_t hash_to_column(std::uint64_t hash);

@@ -190,6 +190,17 @@ float LibraryScreen::draw_get_songs(Kit& k, UiModel& model, LibraryPort& port, I
     long_press_tip(k, "About the catalogues");
     y += hit + k.s(tok::kHitGap);
 
+    // Words across the results from `y` down, on as many lines as they take, `pitch` apart.
+    trim_wrapped_lines(); // no line from it is held here
+    const auto words = [&](ImFont* font, float size, std::string_view text, ImVec4 ink,
+                           float pitch) {
+        for (const std::string& line : wrapped_lines(font, size, text, row_w)) {
+            label_at(k, dl, font, size, {x0, y, x0 + row_w, y + pitch}, LabelAlign::Left, ink,
+                     line.c_str());
+            y += pitch;
+        }
+    };
+
     // Offline: what turning them on does, and the switch.
     if (!online) {
         catalogue_sweep::drawn(Setting::GetSongsOnline);
@@ -211,12 +222,7 @@ float LibraryScreen::draw_get_songs(Kit& k, UiModel& model, LibraryPort& port, I
             line.append(info.name);
             ++named;
         }
-        const TitleLines& lines = title_lines(k.regular, label, line.c_str(), row_w, row_w);
-        for (int i = 0; i < lines.count; ++i) {
-            label_at(k, dl, k.regular, label, {x0, y, x0 + row_w, y + label * 1.35f},
-                     LabelAlign::Left, col::kText2, lines.line[i].c_str());
-            y += label * 1.35f;
-        }
+        words(k.regular, label, line.c_str(), col::kText2, label * 1.35f);
         y += k.s(tok::kS2);
         const float bw = std::min(row_w, chip_width(k, lib_icon::kGlobe, "Search online", nullptr) +
                                              2.0f * k.s(tok::kS3));
@@ -225,11 +231,8 @@ float LibraryScreen::draw_get_songs(Kit& k, UiModel& model, LibraryPort& port, I
             model.app.get_songs_online = true;
         }
         y += hit + k.s(tok::kS2);
-        const char* note_line = "Only these sites are reached, and only once this is on.";
-        const FitText cut = fit(k.regular, caption, note_line, row_w);
-        label_at(k, dl, k.regular, caption, {x0, y, x0 + row_w, y + caption * 1.6f},
-                 LabelAlign::Left, col::kText3, cut.c_str());
-        y += caption * 1.6f;
+        words(k.regular, caption, "Only these sites are reached, and only once this is on.",
+              col::kText3, caption * 1.6f);
     } else {
         // A catalogue being read or that failed says so, in a line each.
         for (const CatalogueInfo& info : catalogue_infos()) {
@@ -252,15 +255,11 @@ float LibraryScreen::draw_get_songs(Kit& k, UiModel& model, LibraryPort& port, I
             } else {
                 continue;
             }
-            const FitText cut = fit(k.regular, caption, line.view(), row_w);
-            label_at(k, dl, k.regular, caption, {x0, y, x0 + row_w, y + caption * 1.6f},
-                     LabelAlign::Left, col::kText3, cut.c_str());
-            y += caption * 1.6f;
+            words(k.regular, caption, line.view(), col::kText3, caption * 1.6f);
         }
     }
 
     // The matches.
-    trim_wrapped_lines();
     if (snap != nullptr && current && get_list_.empty() && !snap->entries.empty()) {
         FitText line;
         // With filters on, the search text stays in its field: a short line is never cut.
@@ -270,10 +269,8 @@ float LibraryScreen::draw_get_songs(Kit& k, UiModel& model, LibraryPort& port, I
         } else {
             line.assign("No free songs match these filters");
         }
-        const FitText cut = fit(k.regular, label, line.view(), row_w);
-        label_at(k, dl, k.regular, label, {x0, y, x0 + row_w, y + label * 1.6f + k.s(tok::kS1)},
-                 LabelAlign::Left, col::kText2, cut.c_str());
-        y += label * 1.6f + k.s(tok::kS1);
+        words(k.regular, label, line.view(), col::kText2, label * 1.6f);
+        y += k.s(tok::kS1);
     }
     if (snap != nullptr) {
         ImGui::PushID("##get");

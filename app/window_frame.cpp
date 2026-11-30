@@ -248,6 +248,7 @@ void WindowState::poll_library() {
         pending_toast.set(*told, true);
     }
     about_port->set_auto_check(model.app.update_auto_check); // the daily check, page open or not
+    about_port->set_beta_versions(model.app.update_beta_versions);
     icon_service.sync(window, model.app.icon_colour); // the Dock icon or launcher: at start-up too
     refresh_icon_title();
     {

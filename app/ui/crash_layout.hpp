@@ -155,9 +155,12 @@ inline CrashSheetGeom crash_sheet_geometry(float w, float h, float top, float u,
 
 // `text` cut at its line ends and then at spaces into lines no wider than `max_w` by
 // `width(line)`; a word wider than a line is cut at the character (never inside a UTF-8 one).
+// `first_w` is the room of the first `narrow` lines, where they are narrower (0: `max_w`).
 template <class Width>
-std::vector<std::string> wrap_report(const std::string& text, float max_w, const Width& width) {
+std::vector<std::string> wrap_report(const std::string& text, float max_w, const Width& width,
+                                     float first_w = 0.0f, std::size_t narrow = 1) {
     std::vector<std::string> lines;
+    const auto room = [&] { return lines.size() < narrow && first_w > 0.0f ? first_w : max_w; };
     std::size_t at = 0;
     while (at <= text.size()) {
         std::size_t end = text.find('\n', at);
@@ -172,7 +175,7 @@ std::vector<std::string> wrap_report(const std::string& text, float max_w, const
             std::string word = hard.substr(p, stop - p);
             p = std::min(stop + 1, hard.size() + 1);
             const std::string joined = line.empty() ? word : line + " " + word;
-            if (width(joined) <= max_w) {
+            if (width(joined) <= room()) {
                 line = joined;
                 continue;
             }
@@ -181,9 +184,9 @@ std::vector<std::string> wrap_report(const std::string& text, float max_w, const
                 line.clear();
             }
             // The word alone: cut it where the line is full.
-            while (width(word) > max_w && word.size() > 1) {
+            while (width(word) > room() && word.size() > 1) {
                 std::size_t n = word.size() - 1;
-                while (n > 1 && (width(word.substr(0, n)) > max_w ||
+                while (n > 1 && (width(word.substr(0, n)) > room() ||
                                  (static_cast<unsigned char>(word[n]) & 0xC0U) == 0x80U)) {
                     --n;
                 }

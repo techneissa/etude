@@ -594,6 +594,58 @@ TEST_CASE("version compare: only a newer plain release is offered") {
     }
 }
 
+TEST_CASE("beta versions: only X.Y.Z and X.Y.Z-beta.N are releases, and a beta is offered only when asked for") {
+    for (const char* good : {"0.2.0", "0.3.0-beta.1", "10.0.0-beta.12"}) {
+        CAPTURE(good);
+        CHECK(parse_release_version(good).has_value());
+    }
+    for (const char* bad : {"0.3.0-beta", "0.3.0-beta.0", "0.3.0-beta.01", "0.3.0-beta.1.2", "0.3.0-Beta.1", "0.3.0-rc.1",
+                            "0.3.0-alpha.1", "0.3.0+1", "v0.3.0", "0.3", "0.3.0-beta.1/..", ""}) {
+        CAPTURE(bad);
+        CHECK_FALSE(parse_release_version(bad).has_value());
+    }
+    // A release as GitHub lists it; a "!" marks one flagged pre-release that its tag does not call a beta.
+    const auto listed = [](std::string version) {
+        const bool withdrawn = version.back() == '!';
+        if (withdrawn) {
+            version.pop_back();
+        }
+        const bool flagged = withdrawn || version.find('-') != std::string::npos;
+        return replaced(feed("", "v" + version), "\"prerelease\": false",
+                        std::string("\"prerelease\": ") + (flagged ? "true" : "false"));
+    };
+    struct Case {
+        const char* installed;
+        bool betas;
+        std::vector<std::string> published;
+        const char* offered; // "": nothing
+    };
+    const Case cases[] = {
+        {"0.2.0", false, {"0.3.0-beta.1", "0.2.1", "0.2.0"}, "0.2.1"},
+        {"0.2.0", true, {"0.3.0-beta.1", "0.2.1", "0.2.0"}, "0.3.0-beta.1"},
+        {"0.3.0-beta.9", true, {"0.3.0-beta.9", "0.3.0-beta.10", "0.2.0"}, "0.3.0-beta.10"},
+        {"0.3.0-beta.2", true, {"0.3.0-beta.2", "0.3.0"}, "0.3.0"},
+        {"0.3.0-beta.2", true, {"0.4.0-beta.1", "0.3.0"}, "0.4.0-beta.1"},
+        {"0.3.0-beta.2", false, {"0.3.0-beta.3", "0.3.0"}, "0.3.0"},
+        {"0.3.0-beta.2", false, {"0.3.0-beta.3", "0.2.0"}, ""}, // switched off: no beta, and never back
+        {"0.3.0", true, {"0.3.0-beta.3", "0.3.0"}, ""},
+        {"0.2.0", true, {"0.2.1!", "1.0.0-rc.1"}, ""},
+    };
+    for (const Case& c : cases) {
+        CAPTURE(c.installed);
+        CAPTURE(c.betas);
+        std::string json = "[";
+        for (const std::string& version : c.published) {
+            json += (json.size() > 1 ? "," : "") + listed(version);
+        }
+        const ReleaseListResult list = parse_release_list(json + "]");
+        REQUIRE(list.ok());
+        const LatestRelease* offer = release_to_offer(list.releases, c.installed, c.betas);
+        CHECK((offer != nullptr ? offer->version : std::string()) == c.offered);
+    }
+    CHECK(parse_release_list(feed("")).error == FeedError::NotJson); // one release is not a list
+}
+
 TEST_CASE("tar: a release is listed below its top folder, with safe modes") {
     Tar t = good();
     t.file(kTop + "/s", "x", 04777).file(kTop + "/t", "x", 01666).symlink(kTop + "/link", "bin/etude");

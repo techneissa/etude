@@ -81,6 +81,8 @@ const char* mode_name(PracticeMode mode) {
         return "Wait";
     case PracticeMode::Flow:
         return "Flow";
+    case PracticeMode::Follow:
+        return "Follow";
     case PracticeMode::FreePlay:
         return "Free play";
     }
@@ -109,6 +111,10 @@ SongController::~SongController() {
 
 void SongController::follow_wait(std::int64_t now_ns) {
     const WaitDirective d = wait_.update(now_ns);
+    if (loaded_ && mode_ == PracticeMode::Follow) {
+        ease_tempo(now_ns);
+        return;
+    }
     if (!loaded_ || mode_ != PracticeMode::Wait) {
         return;
     }
@@ -120,6 +126,21 @@ void SongController::follow_wait(std::int64_t now_ns) {
     }
     if (d.arm_hold) {
         transport_.hold_at(now_ns, d.hold_at_s);
+    }
+    pump(now_ns);
+}
+
+void SongController::ease_tempo(std::int64_t now_ns) {
+    const FollowDirective d = follow_tempo_.update(now_ns, flow_);
+    transport_.set_follow_percent(now_ns, d.percent);
+    if (d.excuse_to_ns > d.excuse_from_ns) {
+        flow_.excuse_presses(d.excuse_from_ns, d.excuse_to_ns);
+    }
+    if (d.release) {
+        transport_.release(now_ns);
+    }
+    if (d.wait) {
+        transport_.hold(now_ns);
     }
     pump(now_ns);
 }
@@ -285,7 +306,7 @@ void SongController::update(std::int64_t now_ns, std::span<const MidiEvent> play
         }
         passes.clear();
         flow_.take_passes(passes);
-        if (mode_ == PracticeMode::Flow) {
+        if (mode_ != PracticeMode::Wait) {
             for (const PassResult& p : passes) {
                 transport_.report_pass(now_ns, p.clean);
                 loop_passes_.push_back({p.clean, now_ns, p.graded, p.missed, p.wrong, p.perfect,
@@ -319,6 +340,9 @@ void SongController::take_in(std::span<const MidiEvent> player_events) {
         for (const MidiEvent& ev : fresh) {
             flow_.apply(ev);
             wait_.apply(ev);
+            if (mode_ == PracticeMode::Follow) {
+                follow_tempo_.apply(ev);
+            }
         }
         // The octave detector reads each event once, here, not from the list update() is given:
         // the host's list grows when a pull adds to it during the frame (and may move), so no

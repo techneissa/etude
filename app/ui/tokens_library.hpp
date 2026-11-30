@@ -27,6 +27,13 @@ inline constexpr float kRing = 2.5f;       // the best-score ring's width
 inline constexpr float kHeart = 9.0f;      // the favourite heart's half width
 inline constexpr float kHeartLine = 1.6f;  // its outline
 inline constexpr float kTitleLine = 20.0f; // a card title's line pitch (tok::kBody bold)
+inline constexpr float kComposerLine = tok::kCaption * 1.2f; // and its composer's (tok::kCaption)
+// A card holds this many lines of each; a row of cards grows for the one that needs more.
+inline constexpr int kCardTitleLines = 2;
+inline constexpr int kCardNarrowLines = 2; // the title's lines beside the heart
+inline constexpr int kCardComposerLines = 1;
+// The least room over and under a List row's words.
+inline constexpr float kRowPadY = tok::kS2;
 // Popovers and the details card.
 inline constexpr float kPopoverW = 272.0f;
 inline constexpr float kDetailsW = 560.0f;
@@ -75,8 +82,6 @@ inline constexpr float kGetSourceW = 132.0f;
 // wrap make it taller. And the space between two.
 inline constexpr float kGetRowH = 56.0f;
 inline constexpr float kGetRowGap = tok::kHitGap;
-// Its wrapped lines' pitch, in their size.
-inline constexpr float kGetLineLead = 1.2f;
 // The source's tag: its name on a tint of the catalogue's colour.
 inline constexpr float kGetTagPadX = tok::kS2;
 inline constexpr float kGetTagPadY = 2.0f;

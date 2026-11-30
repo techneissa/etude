@@ -105,6 +105,7 @@ enum class Setting : std::uint8_t {
     ResetAll,
     // About
     UpdateAutoCheck,
+    UpdateBetaVersions,
     IconColour, // the row of eight under the app icon
     // The song library's chips: the order it shows the songs in
     LibrarySort,

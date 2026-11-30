@@ -102,6 +102,12 @@ void head_part(Kit& k, ImDrawList* dl, const SongBoard& b, const RectF& head, Su
     if (!b.has_run) {
         // Where the head is narrow (the chart shares the row) the short words stand in, then a cut.
         const float size = k.s(tok::kBody);
+        if (b.chart.place == RunPlace::Unranked) { // wraps where the head is narrow
+            const char* words = "Follow runs are not ranked";
+            const float h = wrapped_height(k, head.w, size, words);
+            wrapped_text(k, dl, {head.x, cy - h * 0.5f}, head.w, size, col::kText2, words);
+            return;
+        }
         label_at(k, dl, k.bold, size, slot_of(head), LabelAlign::Left, col::kText2,
                  chart.too_short_head(k, size, head.w).c_str());
         return;

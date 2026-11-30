@@ -53,8 +53,11 @@ NAME="$(json_value file)"
 VERSION="$(json_value version)"
 OS_NAME="$(json_value os)"
 ARCH="$(json_value arch)"
-[[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$OS_NAME" =~ ^[a-z0-9_]+$ && "$ARCH" =~ ^[a-z0-9_]+$ ]] ||
-    die "$INFO has no plain version, os and arch"
+# No leading zeros, N from 1, at most 32 characters, as the app reads it (which also refuses a number
+# past 32 bits).
+release_pattern='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-beta\.[1-9][0-9]*)?$'
+[[ "$VERSION" =~ $release_pattern && ${#VERSION} -le 32 && "$OS_NAME" =~ ^[a-z0-9_]+$ && "$ARCH" =~ ^[a-z0-9_]+$ ]] ||
+    die "$INFO has no release version, os and arch"
 # The Mac's file is a zip of the app bundle, every other system's a tarball.
 EXT=tar.gz
 [[ "$OS_NAME" != macos ]] || EXT=zip

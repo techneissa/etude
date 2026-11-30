@@ -28,7 +28,13 @@ namespace etude {
 // serializer and the parser all go through it, so a record that came from a damaged file cannot
 // reach the progress functions out of range.
 
-enum class RunMode : std::uint8_t { Flow, Wait };
+// Follow is graded as Flow is, on a clock that eased while the player was late (follow_tempo.hpp):
+// its runs are kept apart from Flow's (no ghost, no board).
+enum class RunMode : std::uint8_t { Flow, Wait, Follow };
+
+constexpr const char* run_mode_name(RunMode mode) {
+    return mode == RunMode::Wait ? "Wait" : mode == RunMode::Follow ? "Follow" : "Flow";
+}
 
 inline constexpr std::size_t kMaxRunTitleBytes = 256;
 inline constexpr int kMaxRunCount = 1'000'000; // any note count, combo or pass count
@@ -172,7 +178,7 @@ CivilDate civil_from_day(std::int32_t day);
 //   "TR", version byte 1
 //   song_hash          8 bytes
 //   title              varint length, then the bytes
-//   mode               1 byte: 0 Flow, 1 Wait
+//   mode               1 byte: 0 Flow, 1 Wait, 2 Follow
 //   hands              1 byte: 0 Both, 1 Left, 2 Right
 //   speed_percent      varint
 //   transpose          zigzag

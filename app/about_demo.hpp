@@ -90,6 +90,7 @@ class DemoAboutPort final : public ui::AboutPort {
     void update_now() override {}
     void cancel() override {}
     void set_auto_check(bool) override {}
+    void set_beta_versions(bool) override {}
     void set_busy(bool busy) override { view_.busy = busy; }
     void startup_progress(bool, HistoryOpen) override {}
     bool open_link(const std::string& url) override {

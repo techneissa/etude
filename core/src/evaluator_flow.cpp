@@ -42,6 +42,11 @@ void FlowEvaluator::apply(const TransportOp& op) {
     }
     sync_transposition();
     timeline_.apply(op);
+    // An open excuse (excuse_presses) ends when the clock goes on, stops or jumps.
+    if (grace_[1] == kForever &&
+        (op.kind == Kind::Release || op.kind == Kind::Pause || op.kind == Kind::Seek)) {
+        grace_[1] = op.at_ns;
+    }
     detail::PassState& pass = passes_.back();
     switch (op.kind) {
     case Kind::Play:

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The About page's end of the update check, behind ui::AboutPort. One worker thread does everything
-// that can block: it reads GitHub's answer for the latest release of the public repository through
-// the Fetcher (net_fetch.hpp: HTTPS, only update_fetch_hosts()), compares the version, and picks the
-// release's files for this machine (update_feed.hpp). The frame thread only reads one finished view
+// that can block: it reads GitHub's answer for the latest release of the public repository (with
+// "Beta versions" on, its list of releases) through the Fetcher (net_fetch.hpp: HTTPS, only
+// update_fetch_hosts()), picks the version to offer and the release's files for this machine
+// (update_feed.hpp). The frame thread only reads one finished view
 // (a copy under a mutex, taken when it changed) and sets flags; a change wakes the frame loop.
 //
 // A check runs when the player asks, and once a day when "Check automatically" is on. It never
@@ -90,7 +91,7 @@ struct UpdateOptions {
 };
 
 // The folder an update is handed over in, for the program at `exe`: <prefix>/update when `exe` is
-// <prefix>/versions/<X.Y.Z>/bin/etude (a release installed by deploy/pi/setup.sh or by an update),
+// <prefix>/versions/<release version>/bin/etude (a release installed by deploy/pi/setup.sh or by an update),
 // else empty: a build run from its own folder, or a Mac, installs nothing.
 std::filesystem::path update_dir_for(const std::filesystem::path& exe);
 
@@ -113,6 +114,7 @@ class UpdateService final : public ui::AboutPort {
     void update_now() override;
     void cancel() override;
     void set_auto_check(bool on) override;
+    void set_beta_versions(bool on) override;
     void set_busy(bool busy) override;
     void startup_progress(bool frame_shown, HistoryOpen history) override;
     bool open_link(const std::string& url) override;

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Reading the latest release of the public repository for the update check: GitHub's answer for
-// `releases/latest`, the release's notes, and the choice of the files to download. Pure text in,
+// Reading the public repository's releases for the update check: GitHub's answer for
+// `releases/latest` (stable only) or for the list of releases (betas too), which one to offer, the
+// release's notes, and the choice of the files to download. Pure text in,
 // plain structs out: no file system, no network. The fetching is app/update_service.hpp's.
 //
 // Nothing here is trusted by itself. Every address that leaves this file must have the shape of a
@@ -23,6 +24,9 @@ inline constexpr std::string_view kRepositoryUrl = "https://github.com/techneiss
 inline constexpr std::string_view kBuyMeACoffeeUrl = "https://buymeacoffee.com/techneissa";
 inline constexpr std::string_view kLatestReleaseUrl =
     "https://api.github.com/repos/techneissa/etude/releases/latest";
+// The newest releases, pre-releases among them, which `releases/latest` never answers with.
+inline constexpr std::string_view kReleaseListUrl =
+    "https://api.github.com/repos/techneissa/etude/releases?per_page=10";
 // The file of a release that says which tarball it holds (release_info.hpp).
 inline constexpr std::string_view kReleaseInfoAsset = "release.json";
 // The same for the Mac's zip. It is a file of its own so that the Pi's release.json, which versions
@@ -43,8 +47,8 @@ struct ReleaseAsset {
 };
 
 struct LatestRelease {
-    std::string tag;      // "v1.2.3"
-    std::string version;  // "1.2.3"
+    std::string tag;      // "v1.2.3", or "v1.2.3-beta.1" for a beta
+    std::string version;  // "1.2.3", "1.2.3-beta.1"
     std::string notes;    // the release's text, as written
     std::string page_url; // this repository's page for the release, built from the tag
     std::vector<ReleaseAsset> assets;
@@ -53,10 +57,10 @@ struct LatestRelease {
 enum class FeedError : std::uint8_t {
     None,
     TooLarge,     // over kMaxFeedBytes
-    NotJson,      // not JSON, nested too deep, or not an object
+    NotJson,      // not JSON, nested too deep, or not an object (a list: not an array)
     MissingField, // tag_name is absent
-    BadField,     // a tag that is not v<major>.<minor>.<patch>
-    Withdrawn,    // a draft or a prerelease: never offered
+    BadField,     // a tag that is not "v" and a release version
+    Withdrawn,    // a draft, or a stable version marked pre-release: never offered
 };
 
 struct LatestReleaseResult {
@@ -68,11 +72,28 @@ struct LatestReleaseResult {
 };
 
 inline constexpr std::size_t kMaxFeedBytes = 512 * 1024;
+inline constexpr std::size_t kMaxFeedListBytes = 2 * 1024 * 1024;
 
 // Reads the answer of `releases/latest`: tag_name, body, draft, prerelease and assets
 // (name, size, browser_download_url). An asset whose address is not the download of that name from
 // this repository's release `tag` is left out, so every address in the result is one we may fetch.
 LatestReleaseResult parse_latest_release(std::string_view json);
+
+struct ReleaseListResult {
+    std::vector<LatestRelease> releases;
+    FeedError error = FeedError::None; // TooLarge or NotJson
+
+    bool ok() const { return error == FeedError::None; }
+};
+
+// Reads the answer of the releases list (up to kMaxFeedListBytes), each entry as above. An entry
+// that would be refused alone is left out.
+ReleaseListResult parse_release_list(std::string_view json);
+
+// The release to offer a player who runs `installed`: the newest of `releases` that is newer than it,
+// a beta only with `betas` on. Null when there is none, so turning betas off never goes back.
+const LatestRelease* release_to_offer(std::span<const LatestRelease> releases,
+                                      std::string_view installed, bool betas);
 
 // The asset called `name`, or null.
 const ReleaseAsset* find_release_asset(const LatestRelease& release, std::string_view name);
@@ -97,9 +118,8 @@ AssetPick pick_release_assets(const LatestRelease& release, const ReleaseInfo& i
 
 // The first lines of a release's notes, as plain text for a small card: markdown marks (headings,
 // bullets, emphasis, code ticks, links, a pull request's "by @who in <address>" tail) dropped,
-// blank lines and the generated headings and changelog line skipped, at most `max_lines` lines of
-// at most `max_chars` characters (a longer one is cut at a word with an ellipsis).
-std::vector<std::string> release_notes_lines(std::string_view notes, std::size_t max_lines,
-                                             std::size_t max_chars);
+// blank lines and the generated headings and changelog line skipped, at most `max_lines` lines,
+// each whole.
+std::vector<std::string> release_notes_lines(std::string_view notes, std::size_t max_lines);
 
 } // namespace etude

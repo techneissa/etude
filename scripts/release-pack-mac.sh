@@ -4,7 +4,7 @@
 # workflow's Mac job:
 #
 #   scripts/release-pack-mac.sh [--build-dir DIR] [--out DIR] [--no-build] [--jobs N]
-#                               [--min-os VERSION] [--expect-version X.Y.Z] [--cmake-arg ARG]...
+#                               [--min-os VERSION] [--expect-version VERSION] [--cmake-arg ARG]...
 #
 # It builds etude in Release for arm64 (unless --no-build), assembles etude.app (the program in
 # Contents/MacOS, the piano samples and sheet music's fonts in Contents/Resources, the icon, an
@@ -16,8 +16,8 @@
 #   etude-<version>-macos-arm64.zip.sha256  the usual "<hash>  <file>" line
 #   release-macos.json                        version, os, arch, min_os, file, sha256, size
 #
-# The version is the one the built app reports (`etude --version`); --expect-version X.Y.Z (a release
-# tag without its "v") stops the run when they differ. --min-os is the oldest macOS the program runs
+# The version is the one the built app reports (`etude --version`, X.Y.Z or X.Y.Z-beta.N);
+# --expect-version (a release tag without its "v") stops the run when they differ. --min-os is the oldest macOS the program runs
 # on, by default the one the binary was built for (its LC_BUILD_VERSION), else this Mac's major version.
 #
 # It does not sign the zip: scripts/release-sign.sh does that with minisign, in the job that holds the
@@ -90,8 +90,11 @@ PROGRAM="$BUILD_DIR/app/etude"
 
 VERSION_LINE="$("$PROGRAM" --version)"
 VERSION="${VERSION_LINE#etude }"
-[[ "$VERSION_LINE" == "etude $VERSION" && "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] ||
-    die "'etude --version' printed '$VERSION_LINE', not 'etude X.Y.Z'"
+# No leading zeros, N from 1, at most 32 characters, as the app reads it (which also refuses a number
+# past 32 bits).
+release_pattern='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-beta\.[1-9][0-9]*)?$'
+[[ "$VERSION_LINE" == "etude $VERSION" && "$VERSION" =~ $release_pattern && ${#VERSION} -le 32 ]] ||
+    die "'etude --version' printed '$VERSION_LINE', not 'etude X.Y.Z' or 'etude X.Y.Z-beta.N'"
 if [[ -n "$EXPECT_VERSION" && "$EXPECT_VERSION" != "$VERSION" ]]; then
     die "this build is version $VERSION but $EXPECT_VERSION was expected: change the project version in CMakeLists.txt, or tag the right commit"
 fi
@@ -127,8 +130,18 @@ PLIST="$APP/Contents/Info.plist"
 run cp "$REPO/app/macos/Info.plist" "$PLIST"
 chmod 0644 "$PLIST"
 plist_add() { /usr/libexec/PlistBuddy -c "Add :$1 $2 $3" "$PLIST" >/dev/null; }
-plist_add CFBundleShortVersionString string "$VERSION"
-plist_add CFBundleVersion string "$VERSION"
+# Apple's two version keys take numbers only, at most three: X.Y.Z, and a build number whose third
+# part is Z*1000 plus N for beta N, or plus 999 for the stable, so it rises from beta to beta to the
+# stable. The full version, which the updater compares with the release, is EtudeVersion.
+IFS=. read -r major minor patch <<<"${VERSION%%-*}"
+step_number=999
+if [[ "$VERSION" == *-beta.* ]]; then
+    step_number="${VERSION##*-beta.}"
+    ((${#step_number} <= 3 && step_number < 999)) || die "beta $step_number: the Mac's build number holds betas 1 to 998"
+fi
+plist_add CFBundleShortVersionString string "${VERSION%%-*}"
+plist_add CFBundleVersion string "$major.$minor.$((patch * 1000 + step_number))"
+plist_add EtudeVersion string "$VERSION"
 plist_add CFBundleIconFile string etude
 plist_add LSMinimumSystemVersion string "$MIN_OS"
 plist_add NSHighResolutionCapable bool true

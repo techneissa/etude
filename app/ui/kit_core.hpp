@@ -76,9 +76,9 @@ struct Kit {
     // start of every frame; the sheet, the editor and the tempo popover add their rects as they
     // draw, and the host fills in the rest before the toast is drawn.
     ToastRegions toast_regions;
-    // A warning found no room for its words and shows as the icon alone. The host then hides a bar
-    // that is shown but not pinned (as it does after its timeout), which frees the status row. Set
-    // when the toast is drawn, read by the next frame.
+    // A warning found no room for its words clear of the notes (it shows over them, or as the icon
+    // alone). The host then hides the bar, as its timeout does (a pinned one too), which frees the
+    // status row. Set when the toast is drawn, read by the next frame.
     bool toast_needs_room = false;
     // Where the Undo chip of the toast is, in ImGui points as the last frame drew it (empty when
     // there is none): a finger that lands there is the chip's, and a screen reading raw finger
@@ -194,10 +194,8 @@ struct Kit {
     // Like `say`, with an Undo chip that runs `undo` (once) while the toast shows; the next toast
     // takes the offer away. For a change that went through at once and is not a section edit.
     void say_undoable(std::string_view text, std::function<void()> undo);
-    // Like `say_free`, but from outside a frame: it starts on the next one. `name` is the part of
-    // the text that is a song's title (see `TextSpan`).
-    void say_later(std::string_view text, bool warning = false, TextSpan name = {},
-                   SongLines lines = {});
+    // Like `say_free`, but from outside a frame: it starts on the next one.
+    void say_later(std::string_view text, bool warning = false, SongLines lines = {});
     // Starts a toast queued by `say_later`.
     void start_pending_toast();
 };

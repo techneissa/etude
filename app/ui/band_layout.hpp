@@ -31,6 +31,9 @@ inline constexpr float kBandTrackMinPt = 160.0f;
 inline constexpr float kBandFace = tok::kFace;
 // The track's sections: this tall, centred on the band (the slim band holds them too).
 inline constexpr float kBandSegmentPt = 30.0f;
+// A section's name steps down to this before it wraps; drawn at a whole size, 12 at a UI scale
+// of 1.
+inline constexpr float kBandNameLeastPt = 11.5f;
 // The playhead's line and a cut's line across the track, and the grip on top of a cut.
 inline constexpr float kBandPlayheadPt = 2.0f;
 inline constexpr float kBandCutPt = 1.5f;

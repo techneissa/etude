@@ -22,7 +22,7 @@ enum class UpdatePhase : std::uint8_t {
 
 struct PendingUpdate {
     UpdatePhase phase = UpdatePhase::None;
-    std::string from;     // the version that ran before: X.Y.Z
+    std::string from;     // the version that ran before: a release version
     std::string to;       // the version being installed
     std::string previous; // the version `previous` pointed at before this update ("" for none)
     std::string unit;     // the service that was running: etude.service, etude-labwc.service, or ""

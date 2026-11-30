@@ -3,8 +3,8 @@
 // system it was built for, the oldest system it runs on, and the tarball's name, size and SHA-256.
 // Pure text in, a checked struct out. The file is only a pointer: the tarball's own minisign
 // signature (minisign.hpp) is what makes the update trusted, and its trusted comment must equal
-// release_trusted_comment() of what release.json announced. Only plain releases (X.Y.Z) are
-// offered: a version with a prerelease part is refused.
+// release_trusted_comment() of what release.json announced. A version is X.Y.Z or X.Y.Z-beta.N
+// (parse_release_version): any other is refused.
 #pragma once
 
 #include <cstddef>
@@ -19,7 +19,7 @@ namespace etude {
 inline constexpr std::string_view kMacOsName = "macos";
 
 struct ReleaseInfo {
-    std::string version; // semantic version, no leading "v": "1.2.3"
+    std::string version; // release version, no leading "v": "1.2.3" or "1.2.3-beta.1"
     std::string os;      // the system it was built on, a Debian codename: "trixie"
     std::string arch;    // "arm64"
     std::string min_os;  // the oldest system version it runs on, dotted numbers: "13"
@@ -65,7 +65,7 @@ struct ReleaseComment {
     std::string arch;
 };
 
-// The three fields of release_trusted_comment's shape: a plain version X.Y.Z, then two names of
+// The three fields of release_trusted_comment's shape: a release version, then two names of
 // lower-case letters, digits and `_` (a Debian codename, an architecture); false for anything else.
 bool parse_release_trusted_comment(std::string_view comment, ReleaseComment& out);
 

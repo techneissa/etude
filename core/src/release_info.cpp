@@ -294,8 +294,7 @@ ReleaseInfoResult parse_release_info(std::string_view json) {
     if (!size->is_number || info.size == 0 || info.size > kMaxReleaseBytes) {
         return fail(ReleaseInfoError::BadField, "size");
     }
-    const std::optional<SemVer> version = parse_semver(info.version);
-    if (!version || !version->prerelease.empty() || info.version.size() > 64) {
+    if (!parse_release_version(info.version)) {
         return fail(ReleaseInfoError::BadField, "version");
     }
     if (info.os.size() > 32 || !all_of_chars(info.os, is_word)) {
@@ -340,9 +339,7 @@ bool parse_release_trusted_comment(std::string_view comment, ReleaseComment& out
         fields[i] = rest.substr(0, space);
         rest = space == std::string_view::npos ? std::string_view() : rest.substr(space + 1);
     }
-    const std::optional<SemVer> parsed = parse_semver(fields[0]);
-    if (!parsed || !parsed->prerelease.empty() || fields[0].find('+') != std::string_view::npos ||
-        fields[0].size() > 32) {
+    if (!parse_release_version(fields[0])) {
         return false;
     }
     for (const std::string_view word : {fields[1], fields[2]}) {

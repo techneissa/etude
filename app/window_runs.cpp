@@ -233,10 +233,9 @@ void WindowBase::save_runs() {
                     r.wrong);
     }
     if (songs.take_ungraded_run()) {
-        results_card = etude::make_ungraded_card(
-            songs.mode() == etude::PracticeMode::Wait ? etude::RunMode::Wait
-                                                        : etude::RunMode::Flow,
-            songs.practice_hands(), songs.hands_available(), sections.view().plan_running);
+        results_card =
+            etude::make_ungraded_card(songs.run_mode(), songs.practice_hands(),
+                                      songs.hands_available(), sections.view().plan_running);
         results_card->serial = ++results_serial;
         if (drill) {
             results_card->drill_bpm = drill->bpm;

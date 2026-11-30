@@ -115,6 +115,23 @@ std::optional<SemVer> parse_semver(std::string_view text) {
     return v;
 }
 
+std::optional<SemVer> parse_release_version(std::string_view text) {
+    std::optional<SemVer> v = parse_semver(text);
+    if (!v || text.size() > 32 || text.find('+') != std::string_view::npos) {
+        return std::nullopt;
+    }
+    if (!v->prerelease.empty()) {
+        constexpr std::string_view kBeta = "beta.";
+        const std::string_view pre = v->prerelease;
+        std::uint32_t number = 0;
+        if (pre.substr(0, kBeta.size()) != kBeta || !parse_number(pre.substr(kBeta.size()), number) ||
+            number == 0) {
+            return std::nullopt;
+        }
+    }
+    return v;
+}
+
 int compare_semver(const SemVer& a, const SemVer& b) {
     if (a.major != b.major) {
         return a.major < b.major ? -1 : 1;

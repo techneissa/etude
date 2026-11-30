@@ -18,11 +18,6 @@ namespace etude::helper {
 
 namespace {
 
-bool plain_version(const std::string& v) {
-    const std::optional<SemVer> parsed = parse_semver(v);
-    return v.size() <= 32 && parsed && parsed->prerelease.empty() && v.find('+') == std::string::npos;
-}
-
 std::string trusted_folder(const std::string& path) {
     struct stat st{};
     if (::lstat(path.c_str(), &st) != 0) {
@@ -98,7 +93,7 @@ std::string link_version(const Context& c, const std::string& link) {
         return {};
     }
     text.erase(0, kPrefix.size());
-    return plain_version(text) ? text : std::string();
+    return parse_release_version(text) ? text : std::string();
 }
 
 bool version_in_use(const Context& c, const std::string& version) {
@@ -164,7 +159,7 @@ bool point_link(const Context& c, const std::string& link, const std::string& ve
         }
         return durable();
     }
-    if (!plain_version(version)) {
+    if (!parse_release_version(version)) {
         error = "not a version: " + version;
         return false;
     }
@@ -214,7 +209,7 @@ std::vector<std::string> list_versions(const Context& c) {
     }
     while (const dirent* entry = ::readdir(dir)) {
         const std::string name = entry->d_name;
-        if (plain_version(name)) {
+        if (parse_release_version(name)) {
             out.push_back(name);
         }
     }

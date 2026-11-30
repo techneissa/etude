@@ -194,18 +194,20 @@ add_executable(etude
   cli_run.cpp
   cli_upload.cpp
   cli_usage.cpp
-  dev_script.cpp
   crash_screen_run.cpp
   crash_session.cpp
+  dev_script.cpp
   device_check_host.cpp
   display_panel.cpp
+  ear_session.cpp
   effects.cpp
   gfx.cpp
   glow_shader.cpp
   hand_chords_job.cpp
-  library_bench.cpp
+  icon_assets.cpp
+  icon_service.cpp
   learn_sound.cpp
-  ear_session.cpp
+  library_bench.cpp
   library_picks.cpp
   main.cpp
   melody_book.cpp
@@ -229,12 +231,12 @@ add_executable(etude
   scene.cpp
   scene_block_names.cpp
   scene_combo.cpp
+  scene_fingers.cpp
   scene_grades.cpp
   scene_keyboard.cpp
   scene_labels.cpp
   scene_notes.cpp
   scene_replay.cpp
-  scene_fingers.cpp
   scene_scale.cpp
   settings_check.cpp
   settings_check_taps.cpp
@@ -252,7 +254,6 @@ add_executable(etude
   ui/bar_strip.cpp
   ui/brand_marks.cpp
   ui/card_kit.cpp
-  ui/drill_card.cpp
   ui/clef_icon.cpp
   ui/colour_widgets.cpp
   ui/colour_widgets_effects.cpp
@@ -263,6 +264,7 @@ add_executable(etude
   ui/crash_card.cpp
   ui/crash_screen.cpp
   ui/device_check_card.cpp
+  ui/drill_card.cpp
   ui/editor.cpp
   ui/editor_gestures.cpp
   ui/editor_internal.cpp
@@ -287,8 +289,8 @@ add_executable(etude
   ui/host_status.cpp
   ui/icon_audit.cpp
   ui/icon_audit_fit.cpp
-  ui/icon_audit_write.cpp
   ui/icon_audit_tap.cpp
+  ui/icon_audit_write.cpp
   ui/item_probe.cpp
   ui/key_ring_demo.cpp
   ui/kit.cpp
@@ -381,8 +383,6 @@ add_executable(etude
   window_events.cpp
   window_frame.cpp
   window_icon.cpp
-  icon_assets.cpp
-  icon_service.cpp
   window_midi_ports.cpp
   window_options.cpp
   window_profiles.cpp

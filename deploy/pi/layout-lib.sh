@@ -1,17 +1,27 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Sourced by setup.sh (and by scripts/update-helper-test.sh): how /opt/etude is laid out for
-# updates. Every version of the app lives in <prefix>/versions/<X.Y.Z>/ (bin/, share/etude/), and
+# updates. Every version of the app lives in <prefix>/versions/<version>/ (bin/, share/etude/), and
 # <prefix>/current is a relative link to the one that runs, so the units start
 # <prefix>/current/bin/etude and an update only has to move the link. An older install, with
 # bin/ and share/ straight under <prefix>, is moved into versions/ by migrate_old_layout: through a
 # temporary folder and one rename, so a run that is cut short is finished by the next one.
 # It needs the helpers of install-lib.sh (ok, change, warn, run) and its callers' DRY_RUN.
 
-VERSION_PATTERN='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+# A release version: X.Y.Z, or X.Y.Z-beta.N for a beta (N from 1), no leading zeros, at most 32
+# characters. The app also refuses a number past 32 bits; the shell leaves that to it.
+VERSION_PATTERN='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-beta\.[1-9][0-9]*)?$'
 
-# project_version REPO: the version in CMakeLists.txt, the one a build reports.
+# is_release_version TEXT
+is_release_version() {
+    ((${#1} <= 32)) && [[ "$1" =~ $VERSION_PATTERN ]]
+}
+
+# project_version REPO: the version in CMakeLists.txt with its beta suffix, the one a build reports.
 project_version() {
-    sed -n 's/^project(etude VERSION \([0-9][0-9.]*\).*/\1/p' "$1/CMakeLists.txt" | head -n 1
+    local base suffix
+    base="$(sed -n 's/^project(etude VERSION \([0-9][0-9.]*\).*/\1/p' "$1/CMakeLists.txt" | head -n 1)"
+    suffix="$(sed -n 's/^set(ETUDE_VERSION_SUFFIX "\([^"]*\)").*/\1/p' "$1/CMakeLists.txt" | head -n 1)"
+    printf '%s' "${base:+$base$suffix}"
 }
 
 # point_current PREFIX VERSION: PREFIX/current -> versions/VERSION, replaced by one rename.
@@ -28,7 +38,7 @@ point_current() {
 
 # old_version BIN USER: the version an old binary reports, asked as USER (the app's own user, never
 # root: an old install is not code to run with root's rights), or 0.0.0 when it cannot be asked or
-# does not answer in the X.Y.Z form.
+# does not answer with a release version.
 old_version() {
     local bin="$1" who="$2" said=""
     if ((EUID != 0)); then
@@ -37,7 +47,7 @@ old_version() {
         said="$(runuser -u "$who" -- timeout 20 "$bin" --version 2>/dev/null || true)"
     fi
     said="$(printf '%s\n' "$said" | sed -n 's/^etude //p' | head -n 1)"
-    [[ "$said" =~ $VERSION_PATTERN ]] || said=0.0.0
+    is_release_version "$said" || said=0.0.0
     printf '%s' "$said"
 }
 
@@ -67,7 +77,7 @@ migrate_old_layout() {
             printf '%s\n' "$old" >"$tmp/.version"
         fi
     fi
-    [[ "$old" =~ $VERSION_PATTERN ]] || old=0.0.0
+    is_release_version "$old" || old=0.0.0
     dest="$prefix/versions/$old"
     [[ ! -e "$dest" ]] || die "$dest already exists: not moving the old install over it"
     change "moving the old install under $prefix into versions/$old"
