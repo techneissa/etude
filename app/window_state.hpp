@@ -184,7 +184,8 @@ etude::app::FolderWatcher::Options songs_watch_options(const std::filesystem::pa
 
 // The port the Add songs page reads: the real phone upload server (it starts when the page's switch
 // goes on, listening on the private LAN addresses, and never lets the open song be renamed, moved
-// or deleted), or with --upload-demo a fixed view. Its folders are under `write_dir`.
+// or deleted), or with --upload-demo a fixed view. Its folders are under `write_dir`, and a
+// developer run binds no socket.
 std::unique_ptr<etude::app::ui::UploadPort>
 make_upload_port(const WindowOptions& opt, const std::filesystem::path& write_dir,
                  etude::app::OpenSongBox& open_song, const etude::app::SongLengthBook& lengths);

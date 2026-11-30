@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "upload_server.hpp"
 #include "crash_thread.hpp"
+#include "log_ring.hpp"
 
 #include "upload_api.hpp"
 #include "upload_connections.hpp"
@@ -346,7 +347,8 @@ UploadServer::~UploadServer() { stop(); }
 
 bool UploadServer::start(std::string* error) {
     Impl& s = *impl_;
-    if (s.any_running() && s.api.status() != UploadStatus::Off) {
+    const bool running = s.any_running() || (!s.options.bind_socket && s.bound_port.load() != 0);
+    if (running && s.api.status() != UploadStatus::Off) {
         return true;
     }
     s.stop_servers();
@@ -355,6 +357,18 @@ bool UploadServer::start(std::string* error) {
     s.api.start();
     const std::vector<std::string> wanted = planned_addresses(s.options);
     int port = s.options.port;
+    if (!s.options.bind_socket) {
+        const int shown_port = port > 0 ? port : kUploadPort;
+        {
+            const std::lock_guard<std::mutex> lock(s.state_mutex);
+            s.bound_addresses = wanted;
+        }
+        s.bound_port = shown_port;
+        s.watch_stop = false;
+        s.watchdog = spawn_thread([&s] { s.watch(); });
+        log_printf("etude: phone upload: developer run, not binding port %d\n", shown_port);
+        return true;
+    }
     std::vector<std::unique_ptr<httplib::Server>> made;
     std::vector<std::string> bound;
     for (const std::string& address : wanted) {

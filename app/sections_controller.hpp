@@ -114,7 +114,7 @@ class SectionsController final : public ui::SectionsPort {
     void plan_add_all() override;
     void plan_remove(std::size_t index) override;
     void plan_move(std::size_t from, std::size_t to) override;
-    void plan_set(std::size_t index, const PlanItem& item) override;
+    void plan_set(std::size_t index, const PlanItem& item, std::uint64_t group = 0) override;
     void plan_clear() override;
     void plan_start(std::int64_t now_ns) override;
     void plan_stop(std::int64_t now_ns) override;
@@ -125,10 +125,10 @@ class SectionsController final : public ui::SectionsPort {
     const SongSections* current() const;
     bool bound() const { return songs_.has_song() && hash_ != 0; }
     // Runs `f` on a copy of the song's sections and keeps the result when it succeeded and changed
-    // something, as one undo step.
+    // something, as one undo step (or merged with the latest when `group` matches it).
     template <class F>
-    EditResult edit(F&& f);
-    void commit(SongSections work, const SongSections& before);
+    EditResult edit(F&& f, std::uint64_t group = 0);
+    void commit(SongSections work, const SongSections& before, std::uint64_t group = 0);
     void bind(std::int64_t now_ns);
     void after_edit(std::int64_t now_ns, const PlanStep* merged = nullptr);
     void apply_step(const PlanStep& step, std::int64_t now_ns);

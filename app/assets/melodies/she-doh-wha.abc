@@ -1,0 +1,19 @@
+% Traditional Songs: She Doh Wha
+% Melody checked note by note against:
+%   Mary Martin Richard, Paper on Chinese Music, American Presbyterian Mission Press, Shanghai, 1899,
+%   Appendix D, no. 26, p. 35 (Internet Archive, paperonchinesemu00rich), in its key of C pentatonic.
+% Melody: public domain (traditional).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:She Doh Wha
+C:Traditional
+M:2/4
+L:1/8
+Q:1/4=96
+K:C
+V:1 clef=treble name="Right hand"
+EGDE | G4 | cced | c4 | ccee | dAc2 | AGDE | G4 |
+ddc2 | ddc2 | EGAc | G4 | ccGc | cEEA | GEDE | C4 |]
+V:2 clef=bass name="Left hand"
+C,4 | G,,4 | C,4 | C,4 | C,4 | G,,4 | C,4 | G,,4 |
+G,,4 | G,,4 | C,4 | G,,4 | C,4 | C,4 | G,,4 | C,4 |]

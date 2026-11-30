@@ -1,0 +1,28 @@
+% Traditional Songs: Waltzing Matilda
+% Melody checked note by note against:
+%   Christina Macpherson, original manuscript of Waltzing Matilda, c. 1895 (National Library of
+%   Australia, via Wikimedia Commons, File:Original Waltzing Matilda manuscript.jpg), transposed
+%   a minor third down from E flat to C. The manuscript's two "Who'll come a-waltzing" bars of the
+%   chorus hold five beats and are kept so; a stray dot that would overfill a bar is left out.
+%   The manuscript writes a full last bar after the one-beat pickup, and so does this file.
+% The tune was remembered from "Craigielea" (James Barr, about 1806); Marie Cowan's later sheet
+%   music (1903) is the version most often sung today and differs from this one.
+% Melody: public domain (Christina Macpherson, d. 1936; James Barr, died before 1861).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:Waltzing Matilda
+C:Christina Macpherson
+M:4/4
+L:1/8
+Q:1/4=108
+K:C
+V:1 clef=treble name="Right hand"
+Gc | e2ef d2de | c2ec A2cc | G2cc e2cc | g2fe d2cd |
+e2ef d2de | c2ec A2cc | G2ce g2fe | d2cd e2c2 |
+[M:5/4] g2g2 ag e2e2 | [M:4/4] c'2c'2 ag e2 | [M:5/4] g2g2 aa g2f2 | [M:4/4] e2e2 d2d2 |
+e2ef d2de | c2ec A2cc | G2ce g2fe | d2cd e2c2 |]
+V:2 clef=bass name="Left hand"
+z2 | C,8 | A,,8 | C,8 | G,,8 |
+C,8 | A,,4 F,4 | C,8 | G,,4 C,4 |
+[M:5/4] C,10 | [M:4/4] F,4 C,4 | [M:5/4] C,10 | [M:4/4] C,4 G,,4 |
+C,8 | A,,4 F,4 | C,8 | G,,4 C,4 |]

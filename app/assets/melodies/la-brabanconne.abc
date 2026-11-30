@@ -1,0 +1,28 @@
+% Traditional Songs: La Brabançonne
+% Melody checked note by note against:
+%   The National Anthems of the Allies, G. Schirmer, New York, copyright 1917, pp. 8-9
+%   (Internet Archive, nationalanthemso00newy), in its key of C; only the voice line is taken,
+%   the grace notes and the turn left out, a slur between two notes of one pitch held as one note.
+% Melody: public domain (François Van Campenhout, d. 1848).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:La Brabançonne
+C:François Van Campenhout
+M:4/4
+L:1/16
+Q:1/4=108
+K:C
+V:1 clef=treble name="Right hand"
+GE3F | G4 A3B c3B c3e | G6 BA G2z2 B3c | d4 d3d d4 c3B | c12 z4 |
+G4 A3B c3B c3d | B6 dc B2z2 B3A | G7B d3d c3A | G8 z4 G3G |
+G8 G3G A3B | d8 c4 z4 | B4 B3B c3B c3e | d8 z3G A3B |
+c6 c2 c4 d3c | B6 c2 d4 z3d | c7c c2e2 d2c2 | B8 z3G A3B |
+c7G e3d c3B | A8 A4 z3d | c7c B3A B3d | c8 z4 G3e |
+e7c B3G A3G | G8 z4 G3e | e7c B3A B3d | c10 z |]
+V:2 clef=bass name="Left hand"
+z5 | C,8 G,,8 | C,8 G,,8 | G,,8 G,,8 | C,4 F,,4 C,4 z4 |
+C,8 C,8 | G,,8 G,,8 | D,8 E,4 ^F,4 | G,,8 G,,4 z4 |
+G,8 G,8 | C,8 C,8 | G,,8 D,8 | G,,8 G,,8 |
+C,4 D,4 E,4 C,4 | G,,8 G,,8 | C,4 B,,4 A,,4 D,4 | G,,8 G,,8 |
+C,4 E,4 C,4 E,4 | F,4 E,4 D,4 F,4 | G,,4 C,4 G,,4 G,,4 | C,4 F,4 C,4 G,,4 |
+C,8 G,,8 | C,8 G,,8 | C,8 G,,8 | C,10 z |]

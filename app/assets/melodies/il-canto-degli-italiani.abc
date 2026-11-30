@@ -1,0 +1,36 @@
+% Traditional Songs: Il Canto degli Italiani
+% Melody checked note by note against:
+%   Michele Novaro, Inno di Mameli, Stabilimento Musicale G. Bossola & Figli, Genova-Roma, c. 1900,
+%   pp. 2-3 (Internet Archive, otufm-01-8-80), in its keys of G and C; only the top line is taken,
+%   the lower of the two octaves where the print doubles it, and the piano interlude is left out.
+% Melody: public domain (Michele Novaro, d. 1885).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:Il Canto degli Italiani
+C:Michele Novaro
+M:4/4
+L:1/16
+Q:1/4=116
+K:G
+V:1 clef=treble name="Right hand"
+D4 | D3E D8 B4 | B3c B8 B4 | d3c B8 A4 | B3A G4 z4 D4 |
+D3E D8 B4 | B3c B8 B4 | d3c B8 A4 | B3A G4 z4 B4 |
+B4 F8 G3A | G3F E8 G4 | F3G A8 B4 | B8 c4 D4 |
+D3E D8 B4 | B3c B8 B4 | d3c B4-B2d2 A2d2 | G4 z12 |
+[K:C] z4 z3E E4 E2zD | F4 E2zG G4 G2z^F | A4 G2zG G4 A2zB |
+c4 E3F A4 G3E | F4 D2zD D4 D2z^C | E4 D2zF F4 F2zE |
+G4 F2zd d4 d3c | B4 c3A G4 G3F | E4 z3E E4 E3^D |
+F4 E2zE E4 D3C | D4 B,2zE E4 E3^D | F4 E2zE E4 D3C |
+B,4 z3E E4 E3D | F4 E2zG G4 ^F3G | B4 A2zA A3B c3d |
+e4 e3e d4 d3d | c4 z8 |]
+V:2 clef=bass name="Left hand"
+z4 | G,16 | G,16 | D,16 | G,16 |
+G,16 | G,16 | D,16 | G,16 |
+B,,16 | E,16 | B,,16 | E,8 D,4 z4 |
+G,16 | G,16 | D,16 | G,4 z12 |
+[K:C] z8 C,8 | C,8 C,8 | C,8 C,8 |
+C,8 C,8 | G,,8 G,,8 | G,,8 G,,8 |
+G,,8 G,,8 | G,,8 G,,8 | C,8 A,,8 |
+A,,8 A,,8 | E,8 A,,8 | A,,8 A,,8 |
+E,8 C,8 | C,8 C,8 | F,8 F,8 |
+G,8 G,8 | C,4 z8 |]

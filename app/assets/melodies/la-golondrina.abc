@@ -1,0 +1,26 @@
+% Traditional Songs: La Golondrina
+% Melody checked note by note against:
+%   Narciso Serradell, La Golondrina (arr. Louis Tocaben), Carl Fischer, New York, copyright 1914,
+%   p. 1 (Internet Archive, la-golondrina-known-as-the-mexican-home-sweet-home-n.-serradell-louis-tocaben),
+%   transposed a tone down from D to C; the A and B strains once each, the top line only, without
+%   the banjo introduction, repeats, coda or grace notes;
+%   the last bar is shortened by the pickup's length.
+% Melody: public domain (Narciso Serradell, d. 1910).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:La Golondrina
+C:Narciso Serradell
+M:4/4
+L:1/16
+Q:1/4=76
+K:C
+V:1 clef=treble name="Right hand"
+Gc3d | e4-e3d e3f g3a | a4- agfe d3G c3d | e6g2 ^f2g2a2g2 | d4- d2fe d2zG c3d |
+e4- e2d2 c2c'2c'2c'2 | b8 a2a2f2d2 | e6g2 ^f2g2 =f3d | c8-c2zG A3G |
+G4-(3:2:3G2F2D2 (3:2:3B,2G2A2 (3:2:3B2c2d2 | e8 c3e d3c | c4B4-(3:2:3B2A2B2 (3:2:3c2B2A2 |
+G2E2G2c2 e2zG G3^F | G2E2C2E2 (3:2:3G2E2F2 (3:2:3G2A2B2 | c8 A2a2f2d2 | e4- e3g ^f2g2 =f3d | c10 z |]
+V:2 clef=bass name="Left hand"
+z5 | C,16 | G,,16 | C,16 | G,,16 |
+C,16 | F,16 | C,8 G,,8 | C,16 |
+G,,16 | C,16 | G,,16 |
+C,16 | C,16 | F,16 | C,8 G,,8 | C,10 z |]

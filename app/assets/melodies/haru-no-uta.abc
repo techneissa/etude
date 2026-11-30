@@ -1,0 +1,22 @@
+% Traditional Songs: Haru no Uta
+% Melody checked note by note against:
+%   Granville Bantock, One Hundred Folksongs of All Nations, Oliver Ditson Company, Boston,
+%   copyright 1911, no. 94, p. 165 (Internet Archive, onehundredfolkso00bant), transposed up a
+%   minor third from A to C; only the voice line is taken.
+% This is the New Year counting song "Hitotsu to ya", an old melody (Isawa, Shogaku Shoka,
+%   1904, no. IX, p. 16, prints it as such).
+% Melody: public domain (traditional).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:Haru no Uta
+C:Traditional
+M:2/4
+L:1/8
+Q:1/4=96
+K:C
+V:1 clef=treble name="Right hand"
+ccec | e2 fe | aaff | eece | efec | B4 | efec |
+B4 | ABcc | BAFE | AABA | B2 cB | AABA | B4 |]
+V:2 clef=bass name="Left hand"
+A,,4 | A,,4 | F,4 | A,,4 | A,,4 | E,4 | A,,4 |
+E,4 | A,,4 | E,4 | A,,4 | E,4 | A,,4 | E,4 |]

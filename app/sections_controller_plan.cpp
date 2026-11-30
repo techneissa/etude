@@ -60,8 +60,8 @@ void SectionsController::plan_move(std::size_t from, std::size_t to) {
     dirty_ = true;
 }
 
-void SectionsController::plan_set(std::size_t index, const PlanItem& item) {
-    edit([&](SongSections& w) { return w.plan_set(index, item); });
+void SectionsController::plan_set(std::size_t index, const PlanItem& item, std::uint64_t group) {
+    edit([&](SongSections& w) { return w.plan_set(index, item); }, group);
     dirty_ = true;
 }
 

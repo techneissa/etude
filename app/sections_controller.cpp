@@ -93,8 +93,9 @@ void SectionsController::set_history_note(HistoryNote note) {
 
 // ---- Editing
 
-void SectionsController::commit(SongSections work, const SongSections& before) {
-    history_.push(before);
+void SectionsController::commit(SongSections work, const SongSections& before,
+                                std::uint64_t group) {
+    history_.push(before, group);
     ++edit_serial_;
     library_.put(std::move(work));
     if (library_.find(hash_) != nullptr) {

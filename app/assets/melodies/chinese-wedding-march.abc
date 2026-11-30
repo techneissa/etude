@@ -1,0 +1,20 @@
+% Traditional Songs: Chinese Wedding March
+% Melody checked note by note against:
+%   J. A. van Aalst, Chinese Music, Statistical Department of the Inspectorate General of Customs,
+%   Shanghai, 1884, p. 46 ("Wedding March") (Internet Archive, chinesemusic00vana), in its key of C
+%   pentatonic; the repeat is not written out, and a damaged note head in bar 3 is read as E.
+% Melody: public domain (traditional, China).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:Chinese Wedding March
+C:Traditional
+M:2/4
+L:1/16
+Q:1/4=92
+K:C
+V:1 clef=treble name="Right hand"
+d4 | e2d2c4 | A2GAc4 | d2e4ed | cdg4ed | c2d2A4- | A2d2c3A | G4Acd2 |
+edc2d2g2 | edc2A2d2 | e2A2c4 | e2g2edc2 | Acd2g2d2 | e4e2de | g4age2 | d2e2(3d2A2c2 | d4 |]
+V:2 clef=bass name="Left hand"
+z4 | C,8 | A,,4C,4 | G,,8 | C,4G,,4 | C,4A,,4 | A,,4C,4 | G,,4A,,4 |
+C,4G,,4 | C,4D,4 | A,,4C,4 | C,8 | A,,4G,,4 | C,8 | C,8 | G,,4C,4 | G,,4 |]

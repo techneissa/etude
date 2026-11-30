@@ -1,0 +1,28 @@
+% Traditional Songs: The Star-Spangled Banner
+% Melody checked note by note against:
+%   Twice 55 Community Songs, No. 1, C. C. Birchard & Company, Boston, 1919, no. 3, the "Service
+%   Version" prepared for the Army and Navy song and band books and for school and community
+%   singing by a Committee of 12 (Internet Archive, twice-55-community-songs-no-1-1919), transposed
+%   a tone up from B flat to C; only the top line is taken, and two notes of one pitch that the
+%   first verse sings on one syllable are held as one.
+% Melody: public domain (John Stafford Smith, d. 1836).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:The Star-Spangled Banner
+C:John Stafford Smith
+M:3/4
+L:1/16
+Q:1/4=96
+K:C
+V:1 clef=treble name="Right hand"
+G3E | C4E4G4 | c8 e3d | c4E4^F4 | G8 G2G2 | e6d2 c4 | B8 A2B2 |
+c4c4G4 | E4C4 G3E | C4E4G4 | c8 e3d | c4E4^F4 | G8 G2G2 | e6d2 c4 |
+B8 A2B2 | c4c4G4 | E4C4 e2e2 | e4f4g4 | g8 f2e2 | d4e4f4 | f8 f4 |
+e6d2 c4 | B8 A2B2 | c4E4^F4 | G8 G4 | c4c4 c2B2 | A4A4A4 | d4 f2e2 d2c2 |
+c4B4 G2G2 | c6d2 e2f2 | g8 c2d2 | e6f2 d4 | c8 |]
+V:2 clef=bass name="Left hand"
+z4 | C,12 | C,12 | A,,8 D,4 | G,,12 | C,12 | G,,12 |
+C,12 | C,8 z4 | C,12 | C,12 | A,,8 D,4 | G,,12 | C,12 |
+G,,12 | C,12 | C,8 z4 | C,12 | C,12 | G,,12 | G,,12 |
+C,12 | G,,12 | A,,8 D,4 | G,,12 | C,12 | F,12 | D,12 |
+G,,12 | C,12 | C,8 F,4 | G,8 G,,4 | C,8 |]

@@ -182,7 +182,7 @@ struct WindowOptions {
 };
 
 // A developer run (a script, the audit, a headless window, a demo): nothing it does may outlive it,
-// so it writes no file of its own, opens no device check and changes no icon.
+// so it writes no file of its own, opens no socket or device check and changes no icon.
 bool developer_run(const WindowOptions& opt);
 
 // Applies the look options of this run on top of the saved look.

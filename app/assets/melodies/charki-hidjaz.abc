@@ -1,0 +1,25 @@
+% Traditional Songs: Charki Hidjaz
+% Melody checked note by note against:
+%   Granville Bantock, One Hundred Folksongs of All Nations, Oliver Ditson Company, Boston,
+%   copyright 1911, no. 79, pp. 136-137 (Internet Archive, onehundredfolkso00bant), in its key of
+%   D Hijaz (B flat, C sharp, F sharp) and 9/8 Aksak metre; first verse and refrain, voice line only.
+% The print names Khanjian as the composer, most likely Leon Hancıyan.
+% Melody: public domain (printed 1911; Leon Hancıyan, d. 1947).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:Charki Hidjaz
+C:Khanjian
+M:9/8
+L:1/16
+Q:1/8=138
+K:Dm
+V:1 clef=treble name="Right hand"
+z2 d2 ^c2d2 efed e4 ^cB | A3G AB^cd ^cBBA A4 z2 |
+z2 d4 ^f2 e2g2 ^f2ed d2 | e=fef (3:2:3gag fe edd^c d4 z2 |
+|: z2 ed ^c2d2 egfe d^cBA B2 | ^c2BA d4 d^cBA AGG^F G2 |
+z2 AG ^F2G2 A2B2 d^cBA G2 | AB2A d^c2d ^cBBA A4 z2 :|]
+V:2 clef=bass name="Left hand"
+D,12 A,,6 | A,,12 A,,6 |
+D,12 D,6 | E,12 D,6 |
+|: A,,12 B,,6 | A,,12 D,6 |
+A,,12 D,6 | A,,12 A,,6 :|]

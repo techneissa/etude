@@ -6,6 +6,7 @@
 #include "etude/song.hpp"
 
 #include <cstddef>
+#include <cstdint>
 #include <deque>
 #include <optional>
 #include <vector>
@@ -24,18 +25,24 @@ inline constexpr std::size_t kMaxSectionUndo = 20;
 class SectionHistory {
   public:
     // Records `before`, the sections as they were just before an edit. Pushing a state equal to
-    // the latest is ignored (an edit that changed nothing).
-    void push(const SongSections& before);
+    // the latest is ignored (an edit that changed nothing). A non-zero `group` merges consecutive
+    // edits with the same id into the first one's undo entry (a held stepper button); 0 never
+    // merges.
+    void push(const SongSections& before, std::uint64_t group = 0);
     bool can_undo() const { return !states_.empty(); }
     std::size_t depth() const { return states_.size(); }
 
     // Returns the latest recorded state and forgets it, with `next_id` kept at the larger of the
     // two so an id made since is never given to another section. Empty when nothing is recorded.
     std::optional<SongSections> undo(const SongSections& current);
-    void clear() { states_.clear(); }
+    void clear() {
+        states_.clear();
+        last_group_ = 0;
+    }
 
   private:
     std::deque<SongSections> states_;
+    std::uint64_t last_group_ = 0;
 };
 
 // ---- Proposed cuts

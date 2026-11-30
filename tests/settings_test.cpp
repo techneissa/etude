@@ -4,7 +4,9 @@
 // the song sections kept in the same file.
 #include "../app/ui/configs_logic.hpp"
 #include "persistence.hpp"
+#include "sections_controller.hpp"
 #include "settings_store.hpp"
+#include "song_controller_test_support.hpp"
 #include "upload_test_support.hpp"
 
 #include "etude/profile.hpp"
@@ -693,4 +695,53 @@ TEST_CASE("sections property: clear forgets every undo step, so an Undo from an 
     history.clear();
     CHECK_FALSE(history.can_undo());
     CHECK_FALSE(history.undo(s).has_value());
+}
+
+TEST_CASE("sections undo: a held run of stepper steps is one undo entry and earlier edits survive") {
+    SongController songs;
+    songs.load(song_test::two_hand_song(16), 0);
+    SectionLibrary lib;
+    SectionsController sc(songs, lib);
+    sc.update(0);
+    REQUIRE(sc.split_at(8.0, 0));
+    sc.update(0);
+    const SectionId id = sc.view().sections[0].id;
+    sc.plan_add(id);
+    sc.update(0);
+    PlanItem item = sc.view().plan[0].item;
+    item.repeats = 1;
+    sc.plan_set(0, item);
+    REQUIRE(sc.rename(id, "Verse"));
+    sc.update(0);
+    const std::size_t depth_before = sc.view().undo_depth;
+
+    // More steps than kMaxSectionUndo in one hold still cost a single undo entry.
+    for (int r = 2; r <= 25; ++r) {
+        item.repeats = r;
+        sc.plan_set(0, item, 7);
+    }
+    sc.update(0);
+    CHECK(sc.view().plan[0].item.repeats == 25);
+    CHECK(sc.view().undo_depth == depth_before + 1);
+
+    // A second separate hold is its own undo entry.
+    for (int r = 26; r <= 30; ++r) {
+        item.repeats = r;
+        sc.plan_set(0, item, 8);
+    }
+    sc.update(0);
+    CHECK(sc.view().undo_depth == depth_before + 2);
+
+    REQUIRE(sc.undo(0));
+    sc.update(0);
+    CHECK(sc.view().plan[0].item.repeats == 25);
+
+    REQUIRE(sc.undo(0));
+    sc.update(0);
+    CHECK(sc.view().plan[0].item.repeats == 1);
+    CHECK(sc.view().sections[0].label == "Verse");
+
+    REQUIRE(sc.undo(0));
+    sc.update(0);
+    CHECK_FALSE(sc.view().sections[0].custom_name);
 }

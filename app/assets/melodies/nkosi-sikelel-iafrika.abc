@@ -1,0 +1,22 @@
+% Traditional Songs: Nkosi Sikelel' iAfrika
+% Melody checked note by note against:
+%   Enoch Sontonga, Nkosi Sikelel' iAfrika (composed 1897), in the undated engraved copy at
+%   Wikimedia Commons, File:Nkosi Sikelel' iAfrika.png, transposed a tone up from B flat to C; only the soprano line of the hymn is taken.
+% The copy carries no date; Sontonga wrote the hymn in 1897.
+% Melody: public domain (Enoch Sontonga, d. 1905).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:Nkosi Sikelel' iAfrika
+C:Enoch Sontonga
+M:4/4
+L:1/8
+Q:1/4=84
+K:C
+V:1 clef=treble name="Right hand"
+cBcd e2e2 | d2d2 c4 | eede f2f2 | e2e2 d4 | cBcd e2e2 | d2f2 e4 |
+d4 c4 | Bc dB c4 | d4 c4 | Bc dB c4 | c2BA G4- | G8 |
+c2BA G4- | G8 | c2de A4 | fed2 c4 | Bcd2 c4 |]
+V:2 clef=bass name="Left hand"
+C,8 | G,,4 C,4 | C,4 F,4 | C,4 G,,4 | C,8 | G,,4 C,4 |
+G,,4 C,4 | G,,4 C,4 | G,,4 C,4 | G,,4 C,4 | C,4 G,,4 | C,4 G,,4 |
+C,4 G,,4 | C,4 G,,4 | C,4 F,4 | G,,4 C,4 | G,,4 C,4 |]

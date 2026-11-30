@@ -1,0 +1,25 @@
+% Traditional Songs: Zohra
+% Melody checked note by note against:
+%   Granville Bantock, One Hundred Folksongs of All Nations, Oliver Ditson Company, Boston,
+%   copyright 1911, no. 83, pp. 144-145 (after Francesco Salvador-Daniel, Chansons Arabes, c. 1860s)
+%   (Internet Archive, onehundredfolkso00bant), in its key of E minor; first verse, voice line only
+%   (the piano introduction is left out).
+% Melody: public domain (traditional, Maghreb).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:Zohra
+C:Traditional
+M:6/8
+L:1/8
+Q:3/8=50
+K:Em
+V:1 clef=treble name="Right hand"
+E2B | BG2 ABA | G2F EA2 | G3/2F/2E GAF | E2z E2B |
+B2G ABA | G2F zEA | Gz/F/E GAF | E2z e2e | d2d c2c |
+B2B e2e | d2d c2c | B2z E2A | G3/2F/2E GAF | E2=D zEA |
+Gz/F/E GAF | Ez=D E2A | G3/2F/2E GAF | E2=D zEA | Gz/F/E GAF | E3 |]
+V:2 clef=bass name="Left hand"
+z3 | E,6 | E,3 A,,3 | B,,6 | E,6 |
+E,6 | E,3 A,,3 | B,,6 | E,3 C,3 | G,3 A,,3 |
+B,,3 C,3 | G,3 A,,3 | B,,3 C,3 | B,,6 | E,3 A,,3 |
+B,,6 | E,3 A,,3 | B,,6 | E,3 A,,3 | B,,6 | E,3 |]

@@ -1,0 +1,18 @@
+% Traditional Songs: Cha-Komba, Komba
+% Melody checked note by note against:
+%   Natalie Curtis Burlin, Songs and Tales from the Dark Continent, G. Schirmer, New York,
+%   copyright 1920, p. 106 (Children's Songs II, Ndau) (Internet Archive, songstalesfromda00burl),
+%   transposed a major third up from A flat to C; the repeat is written out once.
+% Melody: public domain (traditional, Ndau).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:Cha-Komba, Komba
+C:Traditional
+M:3/4
+L:1/8
+Q:1/4=116
+K:C
+V:1 clef=treble name="Right hand"
+cdcdc2 | dzAdc2 | cdcdc2 | dzAdc2 | cdcdc2 | dzAdc2 | cdcdc2 | dzAdc2 |]
+V:2 clef=bass name="Left hand"
+C,4 G,,2 | G,,4 C,2 | C,4 G,,2 | G,,4 C,2 | C,4 G,,2 | G,,4 C,2 | C,4 G,,2 | G,,4 C,2 |]

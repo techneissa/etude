@@ -1,0 +1,22 @@
+% Traditional Songs: Alouette
+% Melody checked note by note against:
+%   Alouette: a "chanson" of old French Canada, Lucerne-in-Quebec, 1929, p. 2
+%   (Internet Archive, 1929lucerne81837alouette), in its key of G; the opening refrain, one verse
+%   and the closing refrain, only the voice line.
+% Melody: public domain (traditional).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:Alouette
+C:Traditional
+M:4/4
+L:1/8
+Q:1/4=112
+K:G
+V:1 clef=treble name="Right hand"
+G3A B2B2 | A>GA>B G2D2 | G3A B2B2 | A>GA>B G4 | G3A B2B2 | A>GA>B G2D2 | G3A B2B2 | A>GA>B G2G>G |
+G>FG>B d2d>e | d>cB>A G2G>G | G>FG>B d2d>e | d>cB>A G2d>d | d2d>d d2z2 | d2d>d d2z2 | d8 |
+G3A B2B2 | A>GA>B G2D2 | G3A B2B2 | A>GA>B G2z2 |]
+V:2 clef=bass name="Left hand"
+G,8 | D,4 G,4 | G,8 | D,4 G,4 | G,8 | D,4 G,4 | G,8 | D,4 G,4 |
+G,4 D,4 | D,4 G,4 | G,4 D,4 | D,4 G,4 | D,6 z2 | D,6 z2 | D,8 |
+G,8 | D,4 G,4 | G,8 | D,4 G,4 |]

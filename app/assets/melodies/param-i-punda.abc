@@ -1,0 +1,28 @@
+% Traditional Songs: Param-i Punda
+% Melody checked note by note against:
+%   Homer B. Hulbert, "Korean Vocal Music", The Korean Repository, Vol. 3, No. 2, February 1896,
+%   p. 52 (Korean boating song) (Internet Archive, thetrilingualpress_thekoreanrepository_v3_1896),
+%   transposed a tone down from A to G; grace notes are left out.
+% Melody: public domain (traditional, Korea).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:Param-i Punda
+C:Traditional
+M:3/4
+L:1/8
+Q:1/4=88
+K:G
+V:1 clef=treble name="Right hand"
+B2 | B6 | B6 | B6 | A4d2 | B2A2B2 |
+A2G2B2 | A3GE2 | A6 | A2G4 | B6 |
+A2G2E2 | G4G2 | G2E2E2 | E2B,2B,2 | E6 |
+B,2B,4 | E2E4 | E4F2 | E6 | A6 |
+B3AG2 | G4B2 | G6 | B6 | A4B2 |
+e4B2 | gz z4 | G4G2 | G2E2E2 | E2B,2B,2 | E4 |]
+V:2 clef=bass name="Left hand"
+z2 | G,6 | G,6 | G,6 | D,6 | G,6 |
+D,6 | E,6 | D,6 | D,6 | G,6 |
+E,6 | E,6 | E,6 | E,6 | E,6 |
+E,6 | E,6 | E,6 | E,6 | D,6 |
+G,6 | E,6 | E,6 | G,6 | D,6 |
+E,6 | E,2z4 | E,6 | E,6 | E,6 | E,4 |]

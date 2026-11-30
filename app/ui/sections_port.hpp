@@ -139,7 +139,9 @@ class SectionsPort {
     virtual void plan_add_all() = 0;
     virtual void plan_remove(std::size_t index) = 0;
     virtual void plan_move(std::size_t from, std::size_t to) = 0;
-    virtual void plan_set(std::size_t index, const PlanItem& item) = 0;
+    // A non-zero `group` merges consecutive edits that share it into one undo step (a held
+    // stepper button); 0 starts a new undo step.
+    virtual void plan_set(std::size_t index, const PlanItem& item, std::uint64_t group = 0) = 0;
     virtual void plan_clear() = 0;
     virtual void plan_start(std::int64_t now_ns) = 0;
     virtual void plan_stop(std::int64_t now_ns) = 0;

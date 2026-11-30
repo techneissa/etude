@@ -1,0 +1,21 @@
+% Traditional Songs: Tsara Tsar Chhuk Parmisharo
+% Melody checked note by note against:
+%   Ratan Devi, Thirty Songs from the Panjab and Kashmir, Old Bourne Press, London, 1913,
+%   no. 13, p. 33 ("Invocation to Ganesh", Rag 'Araq, Tin tal) (Internet Archive,
+%   thirtysongsfromp00rata), transposed a tone down from D to C with note values halved into 4/4; the
+%   invocation's first two lines, once.
+% Melody: public domain (traditional, Kashmir).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:Tsara Tsar Chhuk Parmisharo
+C:Traditional
+M:4/4
+L:1/8
+Q:1/4=72
+K:C
+V:1 clef=treble name="Right hand"
+C2 | D4 F2E2 | D2C4 C2 | D4 F2E2 | D2C4 FF | F2EF G4 | G6 G2 |
+c2_BA G2G/G3/ | F2ED D2F2 | ED3 C4- | C6 |]
+V:2 clef=bass name="Left hand"
+z2 | C,8 | C,8 | C,8 | C,8 | C,8 | C,8 |
+C,8 | C,8 | C,8 | C,6 |]

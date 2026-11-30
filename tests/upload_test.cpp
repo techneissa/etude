@@ -556,3 +556,46 @@ TEST_CASE("upload server: it listens only on private or loopback addresses, neve
     }
     CHECK_FALSE(planned_addresses(o).empty());
 }
+
+TEST_CASE("upload server: bind_socket false shows PIN and addresses without binding a port") {
+    // Hold a real loopback port busy: a server that tried to bind it would fail.
+    const int busy = ::socket(AF_INET, SOCK_STREAM, 0);
+    REQUIRE(busy >= 0);
+    sockaddr_in addr{};
+    addr.sin_family = AF_INET;
+    addr.sin_port = 0;
+    ::inet_pton(AF_INET, "127.0.0.1", &addr.sin_addr);
+    REQUIRE(::bind(busy, reinterpret_cast<sockaddr*>(&addr), sizeof addr) == 0);
+    REQUIRE(::listen(busy, 1) == 0);
+    socklen_t len = sizeof addr;
+    REQUIRE(::getsockname(busy, reinterpret_cast<sockaddr*>(&addr), &len) == 0);
+    const int port = ntohs(addr.sin_port);
+
+    TempDir root;
+    UploadServerOptions o;
+    o.songs = root.path / "Songs";
+    o.removed = root.path / "Removed songs";
+    o.port = port;
+    o.bind = {"127.0.0.1"};
+    o.bind_socket = false;
+
+    UploadServer server(o);
+    std::string error;
+    REQUIRE_MESSAGE(server.start(&error), error);
+    CHECK(server.status() == UploadStatus::Ready);
+    CHECK(server.pin().size() == 4);
+    CHECK(server.port() == port);
+    CHECK(server.addresses() == std::vector<std::string>{"127.0.0.1"});
+    CHECK(server.remaining_ms() > 0);
+    // Starting again while already running is a no-op.
+    const std::string pin = server.pin();
+    CHECK(server.start(&error));
+    CHECK(server.pin() == pin);
+
+    server.stop();
+    CHECK(server.status() == UploadStatus::Off);
+    CHECK(server.port() == 0);
+    CHECK(server.pin().empty());
+    CHECK(server.addresses().empty());
+    ::close(busy);
+}

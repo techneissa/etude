@@ -22,7 +22,7 @@ inline EditResult failed(EditError error) { return EditResult{false, error, kNoS
 } // namespace sections_detail
 
 template <class F>
-EditResult SectionsController::edit(F&& f) {
+EditResult SectionsController::edit(F&& f, std::uint64_t group) {
     if (!bound()) {
         return sections_detail::failed(EditError::NotFound);
     }
@@ -36,7 +36,7 @@ EditResult SectionsController::edit(F&& f) {
         return r;
     }
     if (!(work == before)) {
-        commit(std::move(work), before);
+        commit(std::move(work), before, group);
     }
     return r;
 }

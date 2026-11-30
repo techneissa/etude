@@ -1,0 +1,24 @@
+% Traditional Songs: Mo Li Hua
+% Melody checked note by note against:
+%   Granville Bantock, One Hundred Folksongs of All Nations, Oliver Ditson Company, Boston,
+%   copyright 1911, no. 93, p. 164 (Internet Archive, onehundredfolkso00bant), in its key of F
+%   pentatonic; only the voice line is taken.
+% Melody: public domain (traditional).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:Mo Li Hua
+C:Traditional
+M:2/4
+L:1/8
+Q:1/4=76
+K:F
+V:1 clef=treble name="Right hand"
+A2Ac | dffd | c2cd | c2 z2 | A2Ac | dffd | c2cd | c2 z2 |
+c2c2 | c2Ac | d2d2 | c4 | A2GA | c2AG | F2FG | F4 |
+AGFA | G3A | c2df | c4 | G2Ac | GAFD | C4 | D2F2 |
+G3A | FGFD | C4- | C2 z2 |]
+V:2 clef=bass name="Left hand"
+F,4 | B,,4 | F,4 | F,4 | F,4 | B,,4 | F,4 | F,4 |
+F,4 | F,4 | B,,4 | F,4 | F,2C,2 | F,2C,2 | F,4 | F,4 |
+F,4 | C,4 | F,2B,,2 | F,4 | C,4 | C,2D,2 | C,4 | D,4 |
+C,4 | F,2D,2 | C,4 | C,2 z2 |]

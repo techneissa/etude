@@ -1,0 +1,19 @@
+% Traditional Songs: Miyasan
+% Melody checked note by note against:
+%   Shūji Isawa (ed.), Shogaku Shoka: Japanese Folk-Songs, arr. Georg Capellen, Breitkopf & Härtel,
+%   Leipzig, 1904, no. IV, p. 8 (Internet Archive, shogakushokajapa00isaw), in its key of D
+%   (D, E, F, G, A, C); only the vocal melody line is taken.
+% The print gives the composer as unknown; Ōmura Masujirō is the likely one.
+% Melody: public domain (about 1868; Ōmura Masujirō, d. 1869).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:Miyasan
+C:Ōmura Masujirō (attributed)
+M:2/4
+L:1/8
+Q:1/4=116
+K:Dm
+V:1 clef=treble name="Right hand"
+dddc | AAAF | GGcc | AAGF | GGcc | AAGF | GAGE | D2 DE | G2 GE | GAGE | D2 z2 |]
+V:2 clef=bass name="Left hand"
+D,4 | F,4 | C,4 | F,4 | C,4 | F,4 | C,4 | D,4 | C,4 | C,4 | D,2 z2 |]

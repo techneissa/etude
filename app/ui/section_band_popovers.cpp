@@ -34,6 +34,7 @@
 #include <algorithm>
 #include <cfloat>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 
 namespace etude::app::ui {
@@ -230,30 +231,34 @@ void plan_item_editor(Kit& k, SectionsPort& sp, const SectionsView& v, float inn
     const float gap = k.s(tok::kS2);
     const PlanRow& row = v.plan[focus];
     PlanItem item = row.item;
-    bool changed = false;
+    bool stepped = false;
+    bool toggled = false;
     FitText item_title;
     item_title.format("ITEM %zu \xC2\xB7 %s", focus + 1, row.name.c_str());
     section(k, item_title.c_str());
-    changed |= stepper_row(k, icon::kRepeat, "Passes", &item.repeats, 0, kMaxPlanRepeats,
+    stepped |= stepper_row(k, icon::kRepeat, "Passes", &item.repeats, 0, kMaxPlanRepeats,
                            Unit::Times);
-    changed |= switch_row(k, icon::kCheck, "Clean passes only", &item.clean_passes_only,
+    toggled |= switch_row(k, icon::kCheck, "Clean passes only", &item.clean_passes_only,
                           "A pass with a wrong or missed note does not count. With 0 "
                           "passes the section stays until you skip it.");
-    changed |= switch_row(k, icon::kGauge, "Speed-up", &item.speed_up.enabled);
+    toggled |= switch_row(k, icon::kGauge, "Speed-up", &item.speed_up.enabled);
     if (item.speed_up.enabled) {
-        changed |= stepper_row(k, nullptr, "Start", &item.speed_up.start_percent, 25,
+        stepped |= stepper_row(k, nullptr, "Start", &item.speed_up.start_percent, 25,
                                kMaxSpeedPercent, Unit::Percent);
-        changed |= stepper_row(k, nullptr, "Step", &item.speed_up.step_percent, 5, 25,
+        stepped |= stepper_row(k, nullptr, "Step", &item.speed_up.step_percent, 5, 25,
                                Unit::Percent);
-        changed |= stepper_row(k, nullptr, "Up to", &item.speed_up.max_percent, 25,
+        stepped |= stepper_row(k, nullptr, "Up to", &item.speed_up.max_percent, 25,
                                kMaxSpeedPercent, Unit::Percent);
     }
-    if (changed) {
+    if (stepped || toggled) {
         // The grid the transport takes: steps of 5, the top not under the start.
         item.speed_up.start_percent = (item.speed_up.start_percent / 5) * 5;
         item.speed_up.max_percent =
             std::max(item.speed_up.start_percent, (item.speed_up.max_percent / 5) * 5);
-        sp.plan_set(focus, item);
+        // Steps while one stepper button stays held share its press serial and merge into one
+        // undo entry.
+        const std::uint64_t group = stepped && !toggled && held_still() ? tap_serial() : 0;
+        sp.plan_set(focus, item, group);
     }
     const ImVec2 pos = ImGui::GetCursorScreenPos();
     const float third = (inner - 2.0f * gap) / 3.0f;

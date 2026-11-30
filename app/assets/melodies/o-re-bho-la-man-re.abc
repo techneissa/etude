@@ -1,0 +1,21 @@
+% Traditional Songs: O Re Bho La Man Re
+% Melody checked note by note against:
+%   Granville Bantock, One Hundred Folksongs of All Nations, Oliver Ditson Company, Boston,
+%   copyright 1911, no. 92, p. 162 (Internet Archive, onehundredfolkso00bant), first section,
+%   with the print's E flats and B flats; only the voice line is taken
+%   (a dot in the seventh bar, which would overfill it, is left out).
+% Melody: public domain (traditional, India).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:O Re Bho La Man Re
+C:Traditional
+M:4/8
+L:1/16
+Q:1/8=120
+K:C
+V:1 clef=treble name="Right hand"
+CC | DCB,/D/C D2CD | C2_B,_B, CCC2 | FFFF EEDD | CD_ED CCz2 |
+_B,_B,_B,C CD_ED | CD_ED CCz2 | F2F2 _E_EDD | CD_ED CC |]
+V:2 clef=bass name="Left hand"
+z2 | C,8 | C,8 | C,8 | C,8 |
+C,8 | C,8 | C,8 | C,6 |]

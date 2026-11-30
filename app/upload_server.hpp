@@ -33,6 +33,8 @@ struct UploadServerOptions {
     // (such as "127.0.0.1") only when the caller means it.
     std::vector<std::string> bind;
     bool all_interfaces = false; // listen on 0.0.0.0: only when asked for by name
+    // False in a developer run: keeps the PIN, addresses and idle clock without binding a socket.
+    bool bind_socket = true;
     // The song the piano has open (a path), or empty: it cannot be renamed, moved or deleted from
     // the phone. Called from request threads, so it must be safe from any thread.
     std::function<std::string()> open_song;

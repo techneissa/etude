@@ -1,0 +1,20 @@
+% Traditional Songs: Arirang
+% Melody checked note by note against:
+%   Homer B. Hulbert, "Korean Vocal Music", The Korean Repository, Vol. 3, No. 2, February 1896,
+%   p. 51 ("Ararung") (Internet Archive, thetrilingualpress_thekoreanrepository_v3_1896), in its
+%   key of C pentatonic.
+% Melody: public domain (traditional, Korea).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:Arirang
+C:Traditional
+M:3/4
+L:1/8
+Q:1/4=92
+K:C
+V:1 clef=treble name="Right hand"
+GGG4 | GGG4 | c2d2e2 | c4G2 | ddd4 | e3dG2 | c3dG2 | G6 |
+d2d4 | d2d4 | d2d2e2 | c3AG2 | ddd4 | e3dG2 | c3dG2 | G6 |]
+V:2 clef=bass name="Left hand"
+C,6 | C,6 | C,6 | C,6 | G,,6 | C,6 | C,4 G,,2 | C,6 |
+G,,6 | G,,6 | G,,4 C,2 | C,6 | G,,6 | C,6 | C,4 G,,2 | C,6 |]

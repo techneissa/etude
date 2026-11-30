@@ -73,6 +73,7 @@ make_upload_port(const WindowOptions& opt, const std::filesystem::path& write_di
     options.removed = write_dir / "Removed songs";
     options.port = opt.upload_port;
     options.all_interfaces = opt.upload_all_interfaces;
+    options.bind_socket = !developer_run(opt);
     options.request_deadline = std::chrono::seconds(opt.upload_deadline_s);
     if (!opt.upload_bind.empty()) {
         options.bind = {opt.upload_bind};

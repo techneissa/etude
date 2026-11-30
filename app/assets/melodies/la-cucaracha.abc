@@ -1,0 +1,21 @@
+% Traditional Songs: La Cucaracha
+% Melody checked note by note against:
+%   Carl Sandburg, The American Songbag, Harcourt, Brace & Company, New York, 1927, p. 290
+%   (Internet Archive, americansongbag00sandb), in its key of C; only the voice line is taken.
+% Bar 8 holds the verse's last two notes (E, then C under a fermata) and the three-note pickup the
+%   print sets at the start of its chorus line.
+% Melody: public domain (traditional).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:La Cucaracha
+C:Traditional
+M:3/4
+L:1/8
+Q:1/4=132
+K:C
+V:1 clef=treble name="Right hand"
+G,G,CCEE | G2 E4 | GGAGFE | F2 D4 | G,G,B,B,DD | F2 D4 | GAGFED | E2 CG,G,G, |
+C2 E3/2G,/2G,3/2G,/2 | C2 E4 | CB,CB,C^C | D3 G,G,G, | B,2 D3/2G,/2G,3/2G,/2 | B,2 D4 | GAGFED | C6 |]
+V:2 clef=bass name="Left hand"
+C,6 | C,6 | C,6 | G,,6 | G,,6 | G,,6 | G,,6 | C,6 |
+C,6 | C,6 | C,6 | G,,6 | G,,6 | G,,6 | G,,6 | C,6 |]

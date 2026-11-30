@@ -1,0 +1,24 @@
+% Traditional Songs: Sakura
+% Melody checked note by note against:
+%   Granville Bantock, One Hundred Folksongs of All Nations, Oliver Ditson Company, Boston,
+%   copyright 1911, no. 95, p. 166 (Internet Archive, onehundredfolkso00bant), in its key of D minor
+%   (Miyako-bushi scale); only the voice line is taken.
+% Melody: public domain (traditional).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:Sakura
+C:Traditional
+M:4/4
+L:1/8
+Q:1/4=72
+K:Dm
+V:1 clef=treble name="Right hand"
+d2d2 e4 | d2d2 e4 | d2e2 f2e2 | d2ed B4 |
+A2F2 A2B2 | A2AF E4 | d2e2 f2e2 | d2ed B4 |
+A2F2 A2B2 | A2-AF E4 | d2d2 e4 | d2d2 e4 |
+G2A2 B4 | edB2 A4 |]
+V:2 clef=bass name="Left hand"
+D,4 A,,4 | D,4 A,,4 | D,8 | D,8 |
+A,,4 D,4 | A,,8 | D,8 | D,8 |
+A,,4 D,4 | A,,8 | D,4 A,,4 | D,4 A,,4 |
+D,4 G,,4 | D,4 A,,4 |]

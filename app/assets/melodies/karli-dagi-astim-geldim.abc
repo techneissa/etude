@@ -1,0 +1,28 @@
+% Traditional Songs: Karlı Dağı Aştım Geldim
+% Melody checked note by note against:
+%   Rifat Bey, Chant turc (Mode Raste, Rythme Sofian), in Rauf Yekta Bey, "La musique turque",
+%   Albert Lavignac (ed.), Encyclopédie de la musique et dictionnaire du Conservatoire, Part 1,
+%   Vol. 5, Delagrave, Paris, 1922, p. 3028 (Internet Archive, encyclopdiedel05lavi), in its key
+%   of G (Maqam Rast, keeping the B flat and F sharp inflections); the melody with its instrumental links, without the coda,
+%   the one grace note left out.
+% Melody: public domain (Rifat Bey, d. 1888).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:Karlı Dağı Aştım Geldim
+C:Rifat Bey
+M:2/2
+L:1/16
+Q:1/4=112
+K:G
+V:1 clef=treble name="Right hand"
+G8 G4G4 | d3c c3B B3A A3G | G6D2 E2F2 G2z2 | B8 G4B4 |
+c4d4 d3c c3B | B6c2 B2A2 B4 | d8 d4 c2d2 | e3d d3c c3B A2B2 |
+c6d2 B3A G2z2 | A4 _B3A G4 z4 | d2e2 d2^c2 _B3A G2F2 | G6D2 E2F2 G2z2 |
+d8 d3^c =B4 | ^c2d2 e4 =f3e d2c2 | d6B2 =c2B2 d4 | c8 c4c4 |
+B4B4 B4B4 | d^cde d2c2 _B3A G4 | A4 _B3A G4 z4 | d2e2 d2^c2 _B3A G2F2 | G6D2 E2F2 G4 |]
+V:2 clef=bass name="Left hand"
+G,16 | D,8 G,8 | G,16 | G,16 |
+C,8 D,8 | G,16 | D,16 | C,16 |
+C,8 G,8 | G,16 | D,8 G,8 | G,16 |
+D,16 | C,16 | D,16 | C,16 |
+G,16 | D,8 G,8 | G,16 | D,8 G,8 | G,16 |]

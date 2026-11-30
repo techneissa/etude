@@ -1,0 +1,20 @@
+% Traditional Songs: La Paloma Blanca
+% Melody checked note by note against:
+%   Eleanor Hague, Folk Songs from Mexico and South America, H. W. Gray Company, New York,
+%   copyright 1914, pp. 2-3 (Internet Archive, folksongsfrommex00hagu), in its key of F;
+%   only the voice line is taken.
+% Melody: public domain (traditional).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:La Paloma Blanca
+C:Traditional
+M:6/8
+L:1/8
+Q:3/8=66
+K:F
+V:1 clef=treble name="Right hand"
+A2G F2C | D2C EGz | B2A G2C/C/ | D2C F2z | A2G F2C | D2C EGz | B2A G2C | D2C FC/C/C/C/ |
+CAAAGF/F/ | EB2 zC/C/C/C/ | CBBBAG/G/ | Fc2 zC/C/C/C/ | CcccBA/A/ | Bd2 zzd | AzcGzc | F3- Fzz |]
+V:2 clef=bass name="Left hand"
+F,6 | C,6 | C,6 | C,3 F,3 | F,6 | C,6 | C,6 | C,3 F,3 |
+F,6 | G,,3 C,3 | C,6 | F,6 | F,3 A,,3 | G,,3 B,,3 | C,6 | F,3 z3 |]

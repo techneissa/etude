@@ -1,0 +1,25 @@
+% Traditional Songs: Ba Ban
+% Melody checked note by note against:
+%   Mary Martin Richard, Paper on Chinese Music, American Presbyterian Mission Press, Shanghai, 1899,
+%   Appendix D, no. 20, p. 33 (Internet Archive, paperonchinesemu00rich), with no key signature, as printed.
+% Melody: public domain (traditional).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:Ba Ban
+C:Traditional
+M:2/4
+L:1/8
+Q:1/4=96
+K:C
+V:1 clef=treble name="Right hand"
+A2A2 | D2G2 | F4 | C2D2 | F4 | D2F2 | F2A2 | G4 |
+A2A2 | D2G2 | F4 | C2D2 | F4 | A2G2 | F2D2 | C4 |
+c2c2 | A2A2 | c2d2 | c2A2 | G4 | A2G2 | F4 | D2F2 |
+G4 | A2G2 | G2A2 | c4 |
+c2d2 | f4 | d2f2 | f2d2 | c4 | c2d2 | c2A2 | G4 | G2c2 | c2G2 | A2c2 | A2G2 | F4 |]
+V:2 clef=bass name="Left hand"
+F,4 | D,4 | F,4 | C,4 | F,4 | D,4 | F,4 | G,,4 |
+F,4 | D,4 | F,4 | C,4 | F,4 | F,4 | D,4 | C,4 |
+C,4 | F,4 | C,4 | F,4 | C,4 | F,4 | F,4 | D,4 |
+C,4 | F,4 | C,4 | C,4 |
+C,4 | F,4 | D,4 | D,4 | C,4 | C,4 | F,4 | C,4 | C,4 | C,4 | F,4 | F,4 | F,4 |]

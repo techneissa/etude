@@ -1,0 +1,19 @@
+% Traditional Songs: God Save the King
+% Melody checked note by note against:
+%   The National Anthems of the Allies, G. Schirmer, New York, copyright 1917, p. 5
+%   (Internet Archive, nationalanthemso00newy), in its key of G. Only the voice line is taken.
+% Melody: public domain (traditional, first printed 1744).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:God Save the King
+C:Traditional
+M:3/4
+L:1/8
+Q:1/4=84
+K:G
+V:1 clef=treble name="Right hand"
+G2G2A2 | F3GA2 | B2B2c2 | B3AG2 | A2G2F2 | G6 |
+d2d2d2 | d3cB2 | c2c2c2 | c3BA2 | B2cBAG | B3cd2 | ecB2A2 | G6 |]
+V:2 clef=bass name="Left hand"
+G,6 | D,6 | G,4C,2 | D,4G,2 | C,2D,4 | G,6 |
+G,6 | G,6 | C,6 | D,6 | G,6 | G,6 | C,2D,4 | G,6 |]

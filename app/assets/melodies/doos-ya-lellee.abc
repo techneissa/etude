@@ -1,0 +1,20 @@
+% Traditional Songs: Doos Ya Lellee
+% Melody checked note by note against:
+%   Granville Bantock, One Hundred Folksongs of All Nations, Oliver Ditson Company, Boston,
+%   copyright 1911, no. 87, p. 154 (after Manners and Customs of the Modern Egyptians, 1836) (Internet Archive,
+%   onehundredfolkso00bant), transposed a tone down from A to G; only the voice line is taken.
+% Melody: public domain (traditional).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:Doos Ya Lellee
+C:Traditional
+M:4/4
+L:1/16
+Q:1/4=76
+K:G
+V:1 clef=treble name="Right hand"
+A3B | G4G4 c4c4 | B6c2 A2G2 A3B | G4G4 c4c4 | B6c2 A2G2 A3B |
+G4G4 d4d2c2 | e2d2 c2B2 A2G2 A3B | c4B4 A2G2 A2B2 | A6B2 G4 |]
+V:2 clef=bass name="Left hand"
+z4 | G,8 D,8 | G,8 D,8 | G,8 D,8 | G,8 D,8 |
+G,8 D,8 | G,8 D,8 | G,8 D,8 | D,8 G,4 |]

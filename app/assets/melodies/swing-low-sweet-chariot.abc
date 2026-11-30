@@ -1,0 +1,23 @@
+% Traditional Songs: Swing Low, Sweet Chariot
+% Melody checked note by note against:
+%   J. B. T. Marsh, The Story of the Jubilee Singers: with their Songs, Hodder and Stoughton, London,
+%   1877, no. 2, p. 126 (Internet Archive, storyofjubileesi03mars), in its key of F;
+%   only the soprano melody is taken, chorus, verse and chorus once (the D.C. written out),
+%   the verse with the first verse's syllables, the small notes for other verses left out.
+% Melody: public domain (traditional).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:Swing Low, Sweet Chariot
+C:Traditional
+M:2/4
+L:1/16
+Q:1/4=76
+K:F
+V:1 clef=treble name="Right hand"
+A2F4A2 | F3F DC3 | FFFF Acc2 | c8 | c2A4c2 | F3F DC3 | FFFF AAG2 | F6A2 |
+cF2D F2FF | FFF2 DC3 | FFFF Acc2 | c6c2 | dcA2 A2F2 | FFFF DC3 | FFFF AAG2 | F8 |
+A2F4A2 | F3F DC3 | FFFF Acc2 | c8 | c2A4c2 | F3F DC3 | FFFF AAG2 | F6z2 |]
+V:2 clef=bass name="Left hand"
+F,8 | F,8 | F,8 | F,8 | F,8 | F,8 | F,4 C,4 | F,8 |
+F,8 | F,8 | F,8 | F,8 | F,8 | F,8 | F,4 C,4 | F,8 |
+F,8 | F,8 | F,8 | F,8 | F,8 | F,8 | F,4 C,4 | F,6z2 |]

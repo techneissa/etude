@@ -1,0 +1,21 @@
+% Traditional Songs: Igama la Bantwana
+% Melody checked note by note against:
+%   Natalie Curtis Burlin, Songs and Tales from the Dark Continent, G. Schirmer, New York,
+%   copyright 1920, p. 135 (Song of Children, Zulu lullaby) (Internet Archive, songstalesfromda00burl),
+%   transposed a major third down from E to C; the downward glissando on "tula" and "Iwa" is written
+%   as the printed notes.
+% Melody: public domain (traditional, Zulu).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:Igama la Bantwana
+C:Traditional
+M:6/8
+L:1/8
+Q:3/8=50
+K:C
+V:1 clef=treble name="Right hand"
+c | c2G EEc | G2E C2G | G2G c2G | E3 C2G | G2G E2E | EC4E | F2F G2G | E3 C2E |
+G2E C3- | C3 z2c | c2G EEc | G2E C2c | B2B c2G | G3 E2G | E2E G2G | EC2 E2E | G2E C3- | C2 z z2 |]
+V:2 clef=bass name="Left hand"
+z | C,6 | C,6 | G,,6 | C,6 | C,6 | C,6 | F,3 G,,3 | C,6 |
+C,6 | C,6 | C,6 | C,6 | G,,3 C,3 | G,,3 C,3 | C,3 G,,3 | C,6 | C,6 | C,2 z z2 |]

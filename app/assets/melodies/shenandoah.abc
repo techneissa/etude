@@ -1,0 +1,22 @@
+% Traditional Songs: Shenandoah
+% Melody checked note by note against:
+%   Richard Runciman Terry, The Shanty Book, Part 1, J. Curwen & Sons, London, 1921, no. 9, pp. 20-21
+%   (Internet Archive, shantybooksailor00terr), transposed a minor third down from E flat to C,
+%   keeping the changes between 4/4 and 3/4; only the voice line is taken (the introduction is left out).
+% Melody: public domain (traditional).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:Shenandoah
+C:Traditional
+M:4/4
+L:1/8
+Q:1/4=66
+K:C
+V:1 clef=treble name="Right hand"
+G,2 | CCC3DEF | [M:3/4] AG3 cB | A3GAG | EG3 G2 |
+[M:4/4] AAA3EGE | [M:3/4] DC3 D2 | E3C E3/2A/ | G6 |
+C3/2D/ E3D | D2C4 |]
+V:2 clef=bass name="Left hand"
+z2 | C,8 | [M:3/4] C,6 | C,6 | C,6 |
+[M:4/4] F,4 G,4 | [M:3/4] C,6 | G,,6 | G,,6 |
+A,,6 | G,,2C,4 |]

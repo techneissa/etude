@@ -47,17 +47,23 @@ AuditionRange clamp_range(const Song& song, double start_s, double end_s) {
 
 } // namespace
 
-void SectionHistory::push(const SongSections& before) {
+void SectionHistory::push(const SongSections& before, std::uint64_t group) {
+    if (group != 0 && group == last_group_ && !states_.empty()) {
+        return;
+    }
     if (!states_.empty() && states_.back() == before) {
+        last_group_ = group;
         return;
     }
     states_.push_back(before);
+    last_group_ = group;
     while (states_.size() > kMaxSectionUndo) {
         states_.pop_front();
     }
 }
 
 std::optional<SongSections> SectionHistory::undo(const SongSections& current) {
+    last_group_ = 0;
     if (states_.empty()) {
         return std::nullopt;
     }

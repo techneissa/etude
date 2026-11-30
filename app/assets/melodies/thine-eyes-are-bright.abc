@@ -1,0 +1,21 @@
+% Traditional Songs: Thine Eyes Are Bright with Fire
+% Melody checked note by note against:
+%   Granville Bantock, One Hundred Folksongs of All Nations, Oliver Ditson Company, Boston,
+%   copyright 1911, no. 89, p. 157 (after Alexandre Christianowitsch, 1863) (Internet Archive,
+%   onehundredfolkso00bant), with no key signature; only the voice line is
+%   taken, the grace notes left out.
+% Melody: public domain (traditional).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:Thine Eyes Are Bright with Fire
+C:Traditional
+M:2/4
+L:1/8
+Q:1/4=60
+K:C
+V:1 clef=treble name="Right hand"
+AB | c2c2 | d2ed | c4- | ccAB | c2c2 | d2ed | c2gg | g2e2 |
+dc e2- | edcA | G3e | edcA | G2AB | c2c2 | d2ed | c2 |]
+V:2 clef=bass name="Left hand"
+z2 | A,4 | A,4 | A,4 | A,4 | A,4 | G,4 | C,4 | C,4 |
+G,4 | A,4 | C,4 | C,4 | C,4 | A,4 | G,4 | C,2 |]
