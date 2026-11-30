@@ -53,6 +53,10 @@ struct RawNote {
     // order the bars play, so a tie only joins what plays right after it.
     bool tie_start = false;
     bool tie_stop = false;
+    // Written spelling when the reader knows it (letter 0..6 for C..B, alter -2..2); -1 means
+    // none, so the sheet writer spells from pitch and key signature.
+    std::int8_t spelled_letter = -1;
+    std::int8_t spelled_alter = 0;
 };
 
 struct RawMeasure {

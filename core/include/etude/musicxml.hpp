@@ -26,6 +26,7 @@ enum class ScoreFileError : std::uint8_t {
     Corrupt,     // a score that is damaged or contradicts itself
     NoNotes,     // a readable score without a single playable note
     TooLarge,    // more bytes, entries, notes or bars than any real score needs (zip bomb guard)
+    OldVersion,  // a MuseScore file older than version 3, whose layout this loader does not read
 };
 
 // What the loader skipped or changed. Counts are over the whole file.

@@ -209,7 +209,7 @@ std::string card_name(const UiModel& model, int slot) {
 // One card at `pos`: the tap area, its preview (drawn from the slot's own config, never the look in
 // use) over its name, and the buttons under it.
 void config_card(Kit& k, UiModel& model, int slot, const ConfigsCards& c, ImVec2 pos) {
-    char id[16];
+    char id[24];
     std::snprintf(id, sizeof id, "##config-%d", slot + 1);
     const bool used = model.user_presets.is_used(slot);
     const bool on = config_is_current(model, slot);
@@ -274,7 +274,7 @@ void cards_row(Kit& k, UiModel& model) {
 
 // One pill of the copy row: the other profile's avatar and name; a tap copies their config.
 bool copy_pill(Kit& k, int index, const Profile& p, float w, ImVec2 pos) {
-    char id[16];
+    char id[24];
     std::snprintf(id, sizeof id, "##copy-%d", index + 1);
     const Box hit{pos.x, pos.y, pos.x + w, pos.y + k.s(tok::kHit)};
     const bool pressed = press_area(k, id, hit);

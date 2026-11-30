@@ -397,6 +397,7 @@ TEST_CASE("musicxml: a score that cannot be read says why") {
     const Bytes zip_no_score = test::zip_of({test::stored_entry("readme.txt", "no music here")});
     const Bytes not_a_zip = bytes_of("PK but then nothing that makes an archive");
     const Bytes ms2 = bytes_of("<museScore version=\"2.06\"><Score/></museScore>");
+    const Bytes ms_unversioned = bytes_of("<museScore><Score/></museScore>");
     struct Row {
         const char* what;
         ScoreLoadResult result;
@@ -408,7 +409,9 @@ TEST_CASE("musicxml: a score that cannot be read says why") {
         {"text", load_musicxml(text), ScoreFileError::NotXml},
         {"a zip without a score", load_mxl(zip_no_score), ScoreFileError::NotScore},
         {"bytes that are not a zip", load_mxl(not_a_zip), ScoreFileError::NotZip},
-        {"MuseScore 2", load_mscx(ms2.data(), ms2.size()), ScoreFileError::Unsupported},
+        {"MuseScore 2", load_mscx(ms2.data(), ms2.size()), ScoreFileError::OldVersion},
+        {"MuseScore, no version", load_mscx(ms_unversioned.data(), ms_unversioned.size()),
+         ScoreFileError::Unsupported},
     };
     for (const Row& row : rows) {
         CAPTURE(row.what);

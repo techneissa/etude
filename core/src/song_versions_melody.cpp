@@ -35,6 +35,8 @@ constexpr int kGap = -2;
 constexpr int kEndGap = -4;
 // Offsets (key changes) tried per pair, the commonest ones between the two melodies' notes.
 constexpr int kOffsetsTried = 3;
+// The notes of each melody, from its first, that timing_of tries to put on each other.
+constexpr std::size_t kLineUpNotes = 12;
 
 int distinct_pitches(const std::vector<int>& p) {
     std::vector<int> sorted = p;
@@ -120,6 +122,78 @@ double similarity_of(const std::vector<int>& pa, const std::vector<int>& pb, Scr
     return std::clamp(static_cast<double>(best) / most, 0.0, 1.0);
 }
 
+namespace {
+
+// timing_of for one spacing of `b`'s starts: `at_a` and `at_b` on one clock.
+double on_beat_share(const std::vector<int>& pa, const std::vector<int>& at_a,
+                     const std::vector<int>& pb, const std::vector<int>& at_b) {
+    constexpr int kSlack = kMelodyTick / 4; // a 16th note: a grace note moves the one after it
+    double best = 0.0;
+    // The shift in time and key is one that puts an early note of `a` on an early one of `b`: an
+    // introduction or a note one file lacks moves every start.
+    for (std::size_t i = 0; i < std::min(pa.size(), kLineUpNotes); ++i) {
+        for (std::size_t j = 0; j < std::min(pb.size(), kLineUpNotes); ++j) {
+            const int key = pb[j] - pa[i];
+            const int shift = at_b[j] - at_a[i];
+            // The stretch both have, in `a`'s time: a dense song reaches kMelodyMaxNotes sooner.
+            const int from = std::max(0, -shift);
+            const int to = std::min(at_a.back(), at_b.back() - shift);
+            std::size_t in_a = 0;
+            std::size_t found = 0;
+            std::size_t near = 0; // the first note of `b` not too early
+            for (std::size_t k = 0; k < pa.size(); ++k) {
+                if (at_a[k] < from || at_a[k] > to) {
+                    continue;
+                }
+                ++in_a;
+                while (near < pb.size() && at_b[near] < at_a[k] + shift - kSlack) {
+                    ++near;
+                }
+                for (std::size_t q = near; q < pb.size() && at_b[q] <= at_a[k] + shift + kSlack;
+                     ++q) {
+                    if (pb[q] == pa[k] + key) {
+                        ++found;
+                        break;
+                    }
+                }
+            }
+            const auto in_b =
+                static_cast<std::size_t>(std::count_if(at_b.begin(), at_b.end(), [&](int t) {
+                    return t >= from + shift && t <= to + shift;
+                }));
+            // Of the sparser line's notes there: an easy version leaves notes out.
+            const std::size_t sparser = std::min(in_a, in_b);
+            if (sparser >= kMelodyMinNotes) {
+                best = std::max(
+                    best, std::min(1.0, static_cast<double>(found) / static_cast<double>(sparser)));
+            }
+        }
+    }
+    return best;
+}
+
+} // namespace
+
+double timing_of(const MelodyContour& a, const MelodyContour& b) {
+    const std::vector<int> pa = pitches_of(a);
+    const std::vector<int> pb = pitches_of(b);
+    if (a.at.size() != pa.size() || b.at.size() != pb.size()) {
+        return 0.0;
+    }
+    const std::vector<int> at_a(a.at.begin(), a.at.end());
+    std::vector<int> at_b(b.at.size());
+    double best = 0.0;
+    // One tune is written in note values and in ones twice or half as long: `b`'s starts as they
+    // are, doubled and halved.
+    for (const int halves : {2, 4, 1}) {
+        for (std::size_t k = 0; k < at_b.size(); ++k) {
+            at_b[k] = b.at[k] * halves / 2;
+        }
+        best = std::max(best, on_beat_share(pa, at_a, pb, at_b));
+    }
+    return best;
+}
+
 bool MelodyContour::usable() const {
     if (steps.size() + 1 < kMelodyMinNotes) {
         return false;
@@ -150,6 +224,8 @@ MelodyContour melody_contour(const Song& song) {
     };
     std::vector<Sounding> sounding;
     std::vector<int> line;
+    std::vector<std::uint16_t> onsets;
+    const std::int64_t from = first->start_tick;
     std::size_t i = 0;
     const std::size_t count = song.notes.size();
     while (i < count && line.size() < kMelodyMaxNotes) {
@@ -189,12 +265,15 @@ MelodyContour melody_contour(const Song& song) {
         }
         if (!inner && (line.empty() || line.back() != top)) {
             line.push_back(top);
+            onsets.push_back(static_cast<std::uint16_t>(
+                std::min<std::int64_t>((at - from) * kMelodyTick / tpq, 0xFFFF)));
         }
         i = j;
     }
     if (line.size() < 2) {
         return out;
     }
+    out.at = std::move(onsets);
     out.steps.reserve(line.size() - 1);
     for (std::size_t k = 1; k < line.size(); ++k) {
         out.steps.push_back(static_cast<std::int8_t>(std::clamp(line[k] - line[k - 1], -127, 127)));

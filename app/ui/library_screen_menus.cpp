@@ -470,7 +470,7 @@ FacetTap LibraryScreen::filter_popover(Kit& k, const Box& area, std::span<const 
             if (x < view.x1 && x + cw > view.x0) {
                 // A chip the edge cuts is shown but is not the audit's.
                 audit::set_quiet(quiet || x < view.x0 - 0.5f || x + cw > view.x1 + 0.5f);
-                char id[32];
+                char id[48];
                 std::snprintf(id, sizeof id, "##facet-%zu-%d", r, c.value);
                 ChipOpts o;
                 o.on = c.on;
@@ -691,8 +691,13 @@ void LibraryScreen::draw_confirm(Kit& k, LibraryPort& port, const Box& area) {
             songs_text(count, n);
             title.format("Delete %s?", count.c_str());
         }
-        body.assign(n == 1 ? "It goes to Removed songs in the settings folder, to be taken back from there."
-                           : "They go to Removed songs in the settings folder, to be taken back from there.");
+        if (port.delete_keeps_songs()) {
+            body.assign(n == 1 ? "Test run: a copy goes to a temporary folder, and the song stays."
+                               : "Test run: copies go to a temporary folder, and the songs stay.");
+        } else {
+            body.assign(n == 1 ? "It goes to Removed songs in the settings folder, to be taken back from there."
+                               : "They go to Removed songs in the settings folder, to be taken back from there.");
+        }
     }
     const float ts = k.s(tok::popup_type(tok::kTitle, step, tok::PopupText::Title));
     const float bs = k.s(tok::popup_type(tok::kLabel, step, tok::PopupText::Text));

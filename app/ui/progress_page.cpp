@@ -89,8 +89,7 @@ void house_minutes_bar(Kit& k, ImDrawList* dl, const Box& row, float left, float
     } else {
         // The words over the bar, the two close round the middle.
         const float line = size * pg::kLineRoom;
-        char week[48];
-        std::snprintf(week, sizeof week, "%s this week", words.c_str());
+        const std::string week = words + " this week";
         const FitText text = fit(k.regular, size, week, right - left);
         label_at(k, dl, k.regular, size, {left, track.y0 - line, right, track.y0}, LabelAlign::Left,
                  col::kText, text.c_str());
@@ -355,15 +354,15 @@ void ProgressPage::draw_medals_card(Kit& k, ImDrawList* dl, const Box& box, cons
     const Box words{text.x0 + medal + k.s(tok::kS2), box.y0, text.x1, mid};
     const FitText name = fit(k.bold, k.s(tok::kTitle), etude::tier_title(title), words.w());
     label_at(k, dl, k.bold, k.s(tok::kTitle), words, LabelAlign::Left, state_ink(st, col::kText), name.c_str());
-    char line[80];
+    FitText line;
     if (title < etude::kTierCount) {
-        std::snprintf(line, sizeof line, "%d of %d medals \xC2\xB7 %s at %d medals", me.medals.points(),
-                      etude::kMaxMedalPoints, etude::tier_title(title + 1).data(),
-                      etude::title_points(title + 1));
+        line.format("%d of %d medals \xC2\xB7 %s at %d medals", me.medals.points(),
+                    etude::kMaxMedalPoints, etude::tier_title(title + 1).data(),
+                    etude::title_points(title + 1));
     } else {
-        std::snprintf(line, sizeof line, "%d of %d medals", me.medals.points(), etude::kMaxMedalPoints);
+        line.format("%d of %d medals", me.medals.points(), etude::kMaxMedalPoints);
     }
-    const FitText cut = fit(k.regular, k.s(tok::kCaption), line, text.w());
+    const FitText cut = fit(k.regular, k.s(tok::kCaption), line.view(), text.w());
     label_at(k, dl, k.regular, k.s(tok::kCaption), {text.x0, mid, text.x1, box.y1}, LabelAlign::Left,
              col::kText2, cut.c_str());
     glyph(k, dl, icon::kChevron, {box.x1 - pad - k.s(tok::kIconSm) * 0.5f, box.cy()}, k.s(tok::kIconSm),

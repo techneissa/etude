@@ -14,6 +14,9 @@
 //             the same way if it is not there yet and copies it into the Songs folder, in a folder
 //             named after its catalogue. One file at a time, before the index pages; each with
 //             its progress, a cancel, and the reason when it fails.
+//   formats   a score in a format the app cannot read yet is not kept; its entry is remembered
+//             beside the catalogue's cached index until that index is fetched again, and fails at
+//             once, with no request.
 #pragma once
 
 #include "net_fetch.hpp"
@@ -52,7 +55,7 @@ struct IndexHooks {
 // listing stands but could not be checked against the catalogue's own list of its files.
 bool fetch_catalogue_index(Fetcher& fetcher, CatalogueId id, std::vector<CatalogueEntry>& out,
                            std::string& reason, const IndexHooks& hooks);
-// The file looks like what its extension says (".mid", ".mscx"): a song the library can read.
+// The file looks like what its extension says (".mid", ".mscx").
 bool catalogue_file_looks_like(std::string_view ext, std::string_view bytes);
 
 // Every catalogue's songs as last read: shared, never changed (a new index is a new snapshot).
@@ -94,7 +97,13 @@ struct CatalogueFile {
     State state = State::None;
     float progress = -1.0f; // 0..1 while fetching; below 0 when the size is not known
     bool keep = false;      // Download was asked: it goes into the Songs folder
+    // Failed, and asking again does nothing until the catalogue's listing is next fetched.
+    bool unreadable = false;
 };
+
+// Why an unreadable entry failed, in the player's words.
+inline constexpr std::string_view kOlderScoreReason =
+    "This score is in an older MuseScore format Etude can't read yet.";
 
 // A finished download, for the library to take in.
 struct CatalogueDownload {
@@ -207,6 +216,11 @@ class CatalogueService {
                  CatalogueIndexState::Kind kind, std::string reason);
     bool fetch_index(CatalogueId id, std::vector<CatalogueEntry>& out, std::string& reason);
     bool run_file(std::size_t slot);
+    // Network thread: remembers the entry as one the app cannot read, and frees its slot.
+    void mark_unreadable(std::size_t slot, std::uint64_t key, CatalogueId id);
+    void save_unreadable(CatalogueId id) const;
+    std::filesystem::path unreadable_file(CatalogueId id) const;
+    bool view_unreadable(std::uint32_t entry) const;
     // Removes the least recently used preview files past the cap.
     void sweep_cache();
     std::filesystem::path cache_file(const CatalogueEntry& e) const;
@@ -229,6 +243,9 @@ class CatalogueService {
     std::uint64_t taken_files_ = 0;
     std::int64_t last_search_ns_ = 0;
     std::array<Slot, kSlots> view_slots_{}; // the files' states as last taken
+    // By catalogue, the keys of the entries the app cannot read, oldest first.
+    using Unreadable = std::array<std::vector<std::uint64_t>, kCatalogueCount>;
+    Unreadable view_unreadable_;
 
     // Shared with the threads, under mutex_.
     mutable std::mutex mutex_;
@@ -253,6 +270,7 @@ class CatalogueService {
     // Per catalogue; the network thread's alone (not under mutex_).
     std::array<std::vector<CatalogueEntry>, kCatalogueCount> indexes_;
     std::array<Slot, kSlots> slots_{};
+    Unreadable unreadable_; // the network thread writes it under mutex_; queue() reads it
     std::uint64_t files_serial_ = 0;
     std::uint64_t use_clock_ = 0;
     std::deque<std::size_t> file_queue_; // slots waiting

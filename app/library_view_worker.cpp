@@ -39,6 +39,7 @@ void LibraryViewWorker::wait_idle() {
 }
 
 void LibraryViewWorker::run() {
+    LibrarySearch search; // this thread's own
     std::unique_lock lock(mutex_);
     for (;;) {
         cv_.wait(lock, [this] { return quit_ || has_pending_; });
@@ -50,7 +51,8 @@ void LibraryViewWorker::run() {
         has_pending_ = false;
         running_ = true;
         lock.unlock();
-        auto result = std::make_unique<LibraryViewResult>(compute_library_view(std::move(job)));
+        auto result =
+            std::make_unique<LibraryViewResult>(compute_library_view(std::move(job), search));
         lock.lock();
         done_ = std::move(result);
         running_ = false;

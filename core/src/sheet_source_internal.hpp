@@ -27,9 +27,10 @@ struct Spelled {
     int octave = 4;
 };
 
-// A key's own notes keep the key's spelling; a white key outside the key is its natural; a black
-// key outside it is a sharp in a sharp key (and C major), else a flat.
-Spelled spell(int pitch, int fifths);
+// A note with a written spelling (letter 0..6, alter -2..2) that matches `pitch` keeps it.
+// Otherwise a key's own notes keep the key's spelling; a white key outside the key is its natural;
+// a black key outside it is a sharp in a sharp key (and C major), else a flat.
+Spelled spell(int pitch, int fifths, int written_letter = -1, int written_alter = 0);
 
 const char* accidental_name(int alter);
 

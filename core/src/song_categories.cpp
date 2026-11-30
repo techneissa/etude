@@ -180,7 +180,7 @@ int title_level(std::string_view title) {
     const std::vector<TitleToken> t = tokens_of(title);
     for (std::size_t i = 0; i < t.size(); ++i) {
         const std::string_view next = i + 1 < t.size() ? std::string_view(t[i + 1].word) : "";
-        if (t[i].word == "level") {
+        if (t[i].word == "level" || t[i].word == "lvl") {
             const int level = level_of_label(version_label("level " + std::string(next)));
             if (level != 0) {
                 return level;
@@ -188,9 +188,12 @@ int title_level(std::string_view title) {
         }
         // "Simple" is read as "simplified" is, but only set apart ("Simple Gifts" is a song).
         const bool simple = t[i].word == "simple";
-        const int level = level_of_label(version_label(simple ? "simplified" : t[i].word));
+        const int level = level_of_label(simple ? VersionLabel::Easy : t[i].level);
         if (level == 0) {
             continue;
+        }
+        if (t[i].anywhere) {
+            return level;
         }
         const std::string_view before = title.substr(0, t[i].begin);
         const std::size_t open = before.find_last_of("([");

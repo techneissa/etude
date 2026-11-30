@@ -48,9 +48,17 @@ std::array<int, 7> key_alters(int fifths) {
 }
 
 
-// A key's own notes keep the key's spelling; a white key outside the key is its natural; a black
-// key outside it is a sharp in a sharp key (and C major), else a flat.
-Spelled spell(int pitch, int fifths) {
+// A note with a written spelling (letter 0..6, alter -2..2) that matches `pitch` keeps it.
+// Otherwise a key's own notes keep the key's spelling; a white key outside the key is its natural;
+// a black key outside it is a sharp in a sharp key (and C major), else a flat.
+Spelled spell(int pitch, int fifths, int written_letter, int written_alter) {
+    if (written_letter >= 0 && written_letter < 7 && written_alter >= -2 && written_alter <= 2) {
+        const int base =
+            pitch - written_alter - kNaturalPc[static_cast<std::size_t>(written_letter)];
+        if (base % 12 == 0) {
+            return {written_letter, written_alter, base / 12 - 1};
+        }
+    }
     const std::array<int, 7> alters = key_alters(fifths);
     const int pc = ((pitch % 12) + 12) % 12;
     Spelled s;

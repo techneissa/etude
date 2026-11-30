@@ -450,8 +450,13 @@ void DevScript::push_finger(const Step& s, SDL_Window* window) {
 }
 
 void DevScript::before_events(SDL_Window* window, long frame) {
+    const long at = frame - held_;
+    if (at <= fired_) {
+        return; // standing still: this frame's events are out
+    }
+    fired_ = at;
     for (const Step& s : steps_) {
-        if (s.frame != frame) {
+        if (s.frame != at) {
             continue;
         }
         SDL_Event e;
@@ -544,14 +549,19 @@ void DevScript::before_events(SDL_Window* window, long frame) {
     }
 }
 
-bool DevScript::after_draw(SDL_Renderer* renderer, long frame) {
+bool DevScript::after_draw(SDL_Renderer* renderer, long frame, bool behind) {
+    if (behind) {
+        ++held_;
+        return false;
+    }
+    const long at = frame - held_;
     long last_shot = -1;
     for (const Step& s : steps_) {
         if (s.kind != Step::Kind::Shot) {
             continue;
         }
         last_shot = std::max(last_shot, s.frame);
-        if (s.frame != frame) {
+        if (s.frame != at) {
             continue;
         }
         SDL_Surface* surface = gfx::read_pixels(renderer, nullptr);
@@ -564,9 +574,9 @@ bool DevScript::after_draw(SDL_Renderer* renderer, long frame) {
         SDL_DestroySurface(surface);
     }
     if (quit_frame_ < 0 && quit_after_shots_ && last_shot >= 0) {
-        return frame >= last_shot;
+        return at >= last_shot;
     }
-    return quit_frame_ >= 0 && frame >= quit_frame_;
+    return quit_frame_ >= 0 && at >= quit_frame_;
 }
 
 } // namespace etude::app

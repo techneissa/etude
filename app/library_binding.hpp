@@ -111,6 +111,7 @@ class LibraryBinding final : public ui::LibraryPort {
     std::vector<std::string> folders() const override;
     void move_songs(std::span<const std::size_t> songs, std::string_view folder) override;
     void remove_songs(std::span<const std::size_t> songs) override;
+    bool delete_keeps_songs() const override { return keeps_originals_; }
     bool files_busy() const override { return files_.busy() || library_.rescanning(); }
     bool listing() const override { return !library_.listed(); }
     std::optional<std::string> take_files_notice() override;

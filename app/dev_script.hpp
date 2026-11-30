@@ -44,6 +44,9 @@
 //   --resize FRAME:WxH         resize the window to W x H points
 //   --info FRAME               print the window's position, size and pixel size
 //   --quit-frame FRAME         exit after this frame
+//
+// While the library's list is being worked out for what was typed or chosen, the script stands
+// still on its frame: no shot is taken and the next step waits.
 #pragma once
 
 #include "dev_keyboard_event.hpp"
@@ -91,8 +94,9 @@ class DevScript {
     // The device loss that fell due in `before_events` (its event is already queued), handed over once.
     std::optional<DeviceLossSim> take_device_loss() { return std::exchange(due_loss_, std::nullopt); }
     // Saves screenshots due on `frame`; call after drawing, before presenting. True when the
-    // script is over and the app should exit.
-    bool after_draw(SDL_Renderer* renderer, long frame);
+    // script is over and the app should exit. With `behind` (the list drawn is not the current
+    // one yet) the script stays on this frame.
+    bool after_draw(SDL_Renderer* renderer, long frame, bool behind = false);
     // With no --quit-frame, the script is over on the frame of its last --shot. For a headless
     // run, which has no window to close by hand.
     void quit_after_last_shot() { quit_after_shots_ = true; }
@@ -141,6 +145,8 @@ class DevScript {
     std::vector<DeviceLossSim> losses_;
     std::optional<DeviceLossSim> due_loss_;
     long quit_frame_ = -1;
+    long held_ = 0;   // frames the script stood still: it is on frame - held_
+    long fired_ = -1; // the last script frame whose events went out
     bool quit_after_shots_ = false;
     bool shot_failed_ = false;
 };

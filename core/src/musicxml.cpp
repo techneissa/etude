@@ -271,6 +271,7 @@ const char* to_string(ScoreFileError error) {
     case ScoreFileError::NotScore:
         return "not a score";
     case ScoreFileError::Unsupported:
+    case ScoreFileError::OldVersion:
         return "unsupported";
     case ScoreFileError::Corrupt:
         return "corrupt";

@@ -196,7 +196,7 @@ void MedalWall::draw_rows(Kit& k, ImDrawList* dl, const WallLayout& lay, const e
             const float y = top + icon + k.s(tok::kS1);
             label_at(k, dl, k.bold, k.s(tok::kLabel), {row.head.x0 + pad, y, row.head.x1, y + line}, LabelAlign::Left,
                      col::kText, name.c_str());
-            char points[32];
+            char points[40];
             std::snprintf(points, sizeof points, "%d of %d medals", etude::category_points(set, c),
                           etude::category_points_possible(c));
             const FitText count = fit(k.regular, k.s(tok::kCaption), points, row.head.w() - pad);

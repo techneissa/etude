@@ -396,33 +396,77 @@ std::size_t SearchIndex::read_query(std::string_view query) {
     return n;
 }
 
-// classes_ must hold Exact (search) or 1 (closest) for a word the token equals or begins.
-SearchIndex::Met SearchIndex::meet(const Song& s, std::size_t t, std::size_t vocab) const {
+// classes_ holds Exact/Prefix in search(), and 1 for either exact or prefix in closest().
+SearchIndex::Met SearchIndex::meet(const Song& s, std::size_t t, std::size_t vocab,
+                                   bool for_closest) const {
     const Token& tok = tokens_[t];
     if (!s.categorised || tok.category.empty()) {
         return Met::Text;
     }
-    // The word itself: classes_ also marks a longer word it begins.
     const auto says = [&](const Ref& ref) {
         return classes_[t * vocab + ref.word] == Exact && words_[ref.word].length == tok.length;
     };
+    const auto begins = [&](const Ref& ref) {
+        const std::uint8_t c = classes_[t * vocab + ref.word];
+        return c == Exact || (!for_closest && c == Prefix);
+    };
+    const bool in_category = passes(s.categories, tok.category);
+    const bool is_style = tok.category.styles != 0;
+    bool title_exact = false;
+    bool title_prefix = false;
     for (std::size_t r = 0; r < s.title_words; ++r) {
-        if (says(refs_[s.begin + r])) {
-            return Met::Title;
+        const Ref& ref = refs_[s.begin + r];
+        if (says(ref)) {
+            title_exact = true;
+            break;
+        }
+        if (is_style && begins(ref)) {
+            title_prefix = true;
         }
     }
-    if (passes(s.categories, tok.category)) {
+    if (title_exact && (!is_style || in_category)) {
+        return Met::Title;
+    }
+    if (in_category) {
         return Met::Category;
     }
+    if (is_style) {
+        if (title_exact) {
+            return Met::StyleTitleExact;
+        }
+        if (title_prefix) {
+            return Met::StyleTitlePrefix;
+        }
+    }
     Met met = Met::None;
+    bool composer_exact = false;
+    bool composer_prefix = false;
     for (std::size_t r = s.title_words; r < s.count; ++r) {
         const Ref& ref = refs_[s.begin + r];
-        if (ref.field == Tags && says(ref)) {
-            return Met::Tags;
+        if (is_style && ref.field == Composer) {
+            if (says(ref)) {
+                composer_exact = true;
+            } else if (begins(ref)) {
+                composer_prefix = true;
+            }
+        } else if (ref.field == Tags && says(ref)) {
+            if (!is_style) {
+                return Met::Tags;
+            }
+            if (met == Met::None || met == Met::Folder) {
+                met = Met::Tags;
+            }
+        } else if (ref.field == Folder && says(ref)) {
+            if (met == Met::None) {
+                met = Met::Folder;
+            }
         }
-        if (ref.field == Folder && says(ref)) {
-            met = Met::Folder;
-        }
+    }
+    if (composer_exact) {
+        return Met::StyleComposerExact;
+    }
+    if (composer_prefix) {
+        return Met::StyleComposerPrefix;
     }
     return met;
 }
@@ -511,23 +555,55 @@ const std::vector<SearchHit>& SearchIndex::search(std::string_view query, const 
                 }
             }
         }
-        // A category word: the category, or the word in the title, the tags or the folder.
+        // A category word: the category, or the word in the title, the tags or the folder; a
+        // style word also matches titles and composers, ranked after the style matches.
+        bool can_lead = true;
         for (std::size_t t = 0; t < nt; ++t) {
-            const Met met = meet(s, t, vocab);
-            if (met == Met::Title) {
+            switch (meet(s, t, vocab, false)) {
+            case Met::Text:
+                break;
+            case Met::Title:
                 kind[t] = static_cast<std::uint8_t>(MatchRank::TitleWord);
                 cost[t] = 0;
-            } else if (met == Met::Category) {
+                break;
+            case Met::Category:
                 kind[t] = static_cast<std::uint8_t>(MatchRank::TitleWord);
-                cost[t] = kCategoryCost;
-            } else if (met == Met::Tags) {
+                cost[t] = static_cast<std::uint8_t>(kCategoryCost);
+                can_lead = false;
+                break;
+            case Met::StyleTitleExact:
+                kind[t] = static_cast<std::uint8_t>(MatchRank::TitleWord);
+                cost[t] = static_cast<std::uint8_t>(kCategoryCost + 1);
+                can_lead = false;
+                break;
+            case Met::StyleTitlePrefix:
+                kind[t] = static_cast<std::uint8_t>(MatchRank::TitleWord);
+                cost[t] = static_cast<std::uint8_t>(kCategoryCost + 2);
+                can_lead = false;
+                break;
+            case Met::StyleComposerExact:
+                kind[t] = static_cast<std::uint8_t>(MatchRank::Composer);
+                cost[t] = static_cast<std::uint8_t>(kCategoryCost + 3);
+                can_lead = false;
+                break;
+            case Met::StyleComposerPrefix:
+                kind[t] = static_cast<std::uint8_t>(MatchRank::Composer);
+                cost[t] = static_cast<std::uint8_t>(kCategoryCost + 4);
+                can_lead = false;
+                break;
+            case Met::Tags:
                 kind[t] = static_cast<std::uint8_t>(MatchRank::Composer);
                 cost[t] = 0;
-            } else if (met == Met::Folder) {
+                can_lead = false;
+                break;
+            case Met::Folder:
                 kind[t] = static_cast<std::uint8_t>(MatchRank::FolderOrFile);
                 cost[t] = 0;
-            } else if (met == Met::None) {
+                can_lead = false;
+                break;
+            case Met::None:
                 kind[t] = kNone;
+                break;
             }
         }
         // The initials: a word of letters that begins them.
@@ -557,7 +633,7 @@ const std::vector<SearchHit>& SearchIndex::search(std::string_view query, const 
         hit.song = static_cast<std::uint32_t>(si);
         hit.rank = static_cast<MatchRank>(rank);
         hit.cost = total;
-        if (hit.rank == MatchRank::TitleWord && nt <= s.title_words) {
+        if (can_lead && hit.rank == MatchRank::TitleWord && nt <= s.title_words) {
             // The title word for word, or its beginning.
             bool lead = true;
             std::uint8_t last = None;
@@ -625,11 +701,37 @@ const std::vector<SearchHit>& SearchIndex::closest(std::string_view query, std::
         std::uint16_t cost = 0;
         std::size_t matched = 0;
         for (std::size_t t = 0; t < nt; ++t) {
-            if (const Met met = meet(s, t, vocab); met != Met::Text) {
-                best[t] = met == Met::None ? 0 : 1;
-                if (met != Met::Title && met != Met::None) {
-                    cost = static_cast<std::uint16_t>(cost + kCategoryCost);
-                }
+            switch (meet(s, t, vocab, true)) {
+            case Met::Text:
+                break;
+            case Met::None:
+                best[t] = 0;
+                break;
+            case Met::Title:
+                best[t] = 1;
+                break;
+            case Met::Category:
+            case Met::Tags:
+            case Met::Folder:
+                best[t] = 1;
+                cost = static_cast<std::uint16_t>(cost + kCategoryCost);
+                break;
+            case Met::StyleTitleExact:
+                best[t] = 1;
+                cost = static_cast<std::uint16_t>(cost + kCategoryCost + 1);
+                break;
+            case Met::StyleTitlePrefix:
+                best[t] = 1;
+                cost = static_cast<std::uint16_t>(cost + kCategoryCost + 2);
+                break;
+            case Met::StyleComposerExact:
+                best[t] = 1;
+                cost = static_cast<std::uint16_t>(cost + kCategoryCost + 3);
+                break;
+            case Met::StyleComposerPrefix:
+                best[t] = 1;
+                cost = static_cast<std::uint16_t>(cost + kCategoryCost + 4);
+                break;
             }
             if (best[t] == 0) {
                 cost = static_cast<std::uint16_t>(cost + kClosestMissCost);

@@ -63,7 +63,14 @@ class SectionEditor {
 
     // The renderer is being replaced: the roll's tile goes while the old one is alive, and is drawn
     // again for the new one.
-    void drop_renderer();
+    void drop_renderer() { free_tile(); }
+    // The roll's tile (some MB) is kept only while the full editor or the lane is open. Call after
+    // the frame is rendered: the frame that closes the editor still draws it.
+    void free_closed_tile() {
+        if (!open_ && !lane_) {
+            free_tile();
+        }
+    }
     void adopt_renderer(SDL_Renderer* renderer) { renderer_ = renderer; }
 
     // The full editor is open (over everything under the top row).
@@ -104,6 +111,7 @@ class SectionEditor {
     void play_pressed(Kit& k, const SectionsView& v, std::size_t index);
     void lane_tools(Kit& k, const SectionsView& v, const LaneLayout& l);
     void reset(Kit& k);
+    void free_tile();
     void ensure_tile(Kit& k, const SectionsView& v, const EditorLayout& l);
     void gestures(Kit& k, const SectionsView& v, const EditorLayout& l);
     void on_tap(Kit& k, const SectionsView& v, const EditorLayout& l);

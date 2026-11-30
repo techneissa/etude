@@ -111,7 +111,7 @@ float LibraryScreen::draw_get_songs(Kit& k, UiModel& model, LibraryPort& port, I
     const std::span<const CatalogueHit> hits = port.catalogue_hits();
     const CatalogueSnapshot* snap = port.catalogue_songs();
     const bool online = model.app.get_songs_online;
-    const bool current = port.catalogue_hits_query() == cat.query();
+    const bool current = port.catalogue_hits_query() == cat.shown_query();
 
     // The hits as rows: the versions of one piece are one row (with the setting on), shown as the
     // version chosen for it, else the one the search found first. Made again only when the hits,
@@ -265,7 +265,8 @@ float LibraryScreen::draw_get_songs(Kit& k, UiModel& model, LibraryPort& port, I
         FitText line;
         // With filters on, the search text stays in its field: a short line is never cut.
         if (chosen.empty()) {
-            line.format("No free songs match \xE2\x80\x9C%s\xE2\x80\x9D", cat.query().c_str());
+            line.format("No free songs match \xE2\x80\x9C%s\xE2\x80\x9D",
+                        cat.shown_query().c_str());
         } else {
             line.assign("No free songs match these filters");
         }
@@ -330,7 +331,7 @@ void LibraryScreen::draw_get_chips(Kit& k, LibraryPort& port, std::uint32_t grou
     float x = at.x;
     std::optional<std::size_t> tapped;
     for (std::size_t i = plan.first; i < plan.first + plan.count; ++i) {
-        char id[40];
+        char id[48];
         std::snprintf(id, sizeof id, "##get-ver-%d-%zu", row, i);
         ChipOpts o;
         o.on = i == chosen;
@@ -428,7 +429,7 @@ void LibraryScreen::draw_get_row(Kit& k, LibraryPort& port, std::uint32_t entry,
     const bool kept = have.has_value() || f.state == CatalogueFile::State::Kept;
     const bool busy = file_busy(f) && f.keep;
     const bool failed = text.failed;
-    char action_id[24];
+    char action_id[32];
     char card_id[24];
     std::snprintf(action_id, sizeof action_id, "##get-action-%d", row);
     std::snprintf(card_id, sizeof card_id, "##get-card-%d", row);
@@ -447,18 +448,25 @@ void LibraryScreen::draw_get_row(Kit& k, LibraryPort& port, std::uint32_t entry,
     dl->ChannelsSetCurrent(1);
     const char* action_glyph = kept ? icon::kCheck : busy ? icon::kClose : failed ? icon::kReset
                                                                              : icon::kLoad;
-    if (round_button(k, action_id, action_glyph, bc, kept, Idle::Fill)) {
-        if (have) {
-            port.open(*have);
-        } else if (busy) {
-            port.cancel_download(entry);
-        } else if (!kept) {
-            port.download(entry);
+    if (f.unreadable && !have) {
+        // Nothing to ask for: the download mark greyed, not a control; the row says why.
+        glyph(k, dl, icon::kLoad, bc, k.s(tok::kIconSm), col::kText3);
+    } else {
+        if (round_button(k, action_id, action_glyph, bc, kept, Idle::Fill)) {
+            if (have) {
+                port.open(*have);
+            } else if (busy) {
+                port.cancel_download(entry);
+            } else if (!kept) {
+                port.download(entry);
+            }
         }
+        long_press_tip(k, have     ? "Play"
+                          : kept   ? "In your library"
+                          : busy   ? "Cancel the download"
+                          : failed ? "Try again"
+                                   : "Download");
     }
-    long_press_tip(k, have ? "Play" : kept ? "In your library" : busy ? "Cancel the download"
-                                                            : failed ? "Try again"
-                                                                     : "Download");
     if (busy) {
         progress_arc(k, dl, bc, std::max(0.0f, f.progress));
     }

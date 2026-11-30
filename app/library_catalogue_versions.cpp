@@ -15,16 +15,14 @@ void LibraryCatalogue::set_group_versions(bool on) {
     group_versions_ = on;
     ++versions_serial_;
     versions_dirty_ = true;
-    view_dirty_ = true;
-    view_floor_serial_ = ++view_request_serial_;
+    view_changed();
 }
 
 void LibraryCatalogue::set_versions(std::shared_ptr<const VersionIndex> index) {
     versions_ = std::move(index);
     ++versions_serial_;
     versions_dirty_ = true;
-    view_dirty_ = true;
-    view_floor_serial_ = ++view_request_serial_;
+    view_changed();
 }
 
 std::span<const std::uint32_t> LibraryCatalogue::versions_of(std::size_t i) const {
@@ -142,11 +140,7 @@ void LibraryCatalogue::rebuild_versions() {
         }
     }
     ver_card_.assign(groups.size(), kNoGroup);
-    ver_mark_.assign(n, 0);
-    ver_emitted_.assign(groups.size(), 0);
     ver_stamp_.assign(n, 0);
-    collapsed_.clear();
-    collapsed_.reserve(n);
     view_offsets_.clear();
     view_offsets_.reserve(group_offsets_.size() + 1);
     view_songs_.clear();
@@ -185,8 +179,8 @@ void LibraryCatalogue::rebuild_version_words() {
 }
 
 // Each group's card among its versions that pass the filters: the one chosen last, else the one
-// played last, else the easiest. With `prune`, every other version of a piece is out of the list.
-void LibraryCatalogue::pick_cards(bool prune) {
+// played last, else the easiest.
+void LibraryCatalogue::pick_cards() {
     for (std::uint32_t g = 0; g + 1 < ver_offsets_.size(); ++g) {
         std::uint32_t best = kNoGroup;
         for (std::uint32_t k = ver_offsets_[g]; k < ver_offsets_[g + 1]; ++k) {
@@ -205,13 +199,6 @@ void LibraryCatalogue::pick_cards(bool prune) {
             }
         }
         ver_card_[g] = best;
-    }
-    if (prune) {
-        for (std::uint32_t i = 0; i < size(); ++i) {
-            if (ver_group_[i] != kNoGroup && ver_card_[ver_group_[i]] != i) {
-                include_[i] = 0;
-            }
-        }
     }
 }
 
@@ -240,35 +227,6 @@ void LibraryCatalogue::card_groups() {
     // The stamps are for this pass only.
     for (const std::uint32_t song : view_songs_) {
         ver_stamp_[song] = 0;
-    }
-}
-
-// A search's hits with each piece once, at the place of its best hit: its card when that is a hit
-// too, else the best-ranked version that is.
-void LibraryCatalogue::collapse_hits(const std::vector<SearchHit>& hits) {
-    collapsed_.clear();
-    for (const SearchHit& h : hits) {
-        ver_mark_[h.song] = 1;
-    }
-    for (const SearchHit& h : hits) {
-        const std::uint32_t g = ver_group_[h.song];
-        if (g == kNoGroup) {
-            collapsed_.push_back(h);
-        } else if (ver_emitted_[g] == 0) {
-            ver_emitted_[g] = 1;
-            SearchHit hit = h;
-            const std::uint32_t card = ver_card_[g];
-            if (card != kNoGroup && ver_mark_[card] != 0) {
-                hit.song = card;
-            }
-            collapsed_.push_back(hit);
-        }
-    }
-    for (const SearchHit& h : hits) {
-        ver_mark_[h.song] = 0;
-        if (ver_group_[h.song] != kNoGroup) {
-            ver_emitted_[ver_group_[h.song]] = 0;
-        }
     }
 }
 

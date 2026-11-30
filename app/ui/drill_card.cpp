@@ -51,8 +51,8 @@ void timing_block(Kit& k, ImDrawList* dl, const ResultsCard& c, const RectF& r) 
                       u32(col::kFill), thick * 0.5f);
     const float mx = r.x + where * r.w;
     dl->AddCircleFilled({mx, track_y}, k.s(tok::kS2), u32(col::kText), 16);
-    char early_text[16];
-    char late_text[16];
+    char early_text[24];
+    char late_text[24];
     std::snprintf(early_text, sizeof early_text, "Early %d", early);
     std::snprintf(late_text, sizeof late_text, "Late %d", late);
     const GradeInk early_ink = grade_ink(k, Grade::Early);

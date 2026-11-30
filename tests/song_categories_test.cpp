@@ -83,6 +83,9 @@ TEST_CASE("categories: level from a title, length and hands from the song") {
         {"Canon in D - easy", 1},
         {"Minuet for beginners", 1},
         {"Sonata level 3", 3},
+        // "Level 2" is the Easy step, written as two words or one.
+        {"Minuet lvl 2", 1},
+        {"Minuet lvl2", 1},
         {"Gymnopedie, simplified", 1},
         {"Etude (Simple)", 1},
         {"Rondo - Simple", 1},

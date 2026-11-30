@@ -98,7 +98,8 @@ class TuneParser {
     Frac multiplier(Voice& v);
     std::int64_t ticks_of(const Frac& f, const Frac& mult) const;
     int pitch_of(Voice& v, int letter, int octave, bool has_accidental, int accidental);
-    int add_note(Voice& v, int pitch, std::int64_t offset, std::int64_t length);
+    int add_note(Voice& v, int pitch, std::int64_t offset, std::int64_t length,
+                 int spelled_letter = -1, int spelled_alter = 0);
     void place(Voice& v, std::size_t first_note, std::int64_t length);
     void commit_bar(Voice& v);
     bool next_bar(Voice& v);

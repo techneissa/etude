@@ -33,6 +33,12 @@ std::vector<int> pitches_of(const MelodyContour& c);
 // The similarity of two melodies given as pitches (the first at 0), usable or not.
 double similarity_of(const std::vector<int>& pa, const std::vector<int>& pb, Scratch& scratch);
 
+// The share of notes that two melodies start at the same time and at the same pitch, after one
+// shift in time and one in key, with note values as written, doubled or halved: 0 to 1, over the
+// sparser one's notes in the stretch both have.
+// Two different tunes of one scale line up by pitch with notes left out, but not in time.
+double timing_of(const MelodyContour& a, const MelodyContour& b);
+
 // ---- What the file says (song_versions_title.cpp)
 
 // Words left out of a title's key: they are not what tells two pieces apart.
@@ -64,6 +70,11 @@ struct TitleToken {
     std::size_t begin = 0;
     std::size_t end = 0;
     std::string word;
+    // The level the word names; None for one of another language that is not set apart.
+    VersionLabel level = VersionLabel::None;
+    // The level counts wherever the word stands: another language's (set apart already) or a
+    // level and its number ("lvl2").
+    bool anywhere = false;
 };
 
 std::vector<TitleToken> tokens_of(std::string_view text);

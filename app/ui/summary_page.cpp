@@ -160,9 +160,10 @@ void hand_row(Kit& k, ImDrawList* dl, const RunSummary& s, Hand hand, const Rect
     if (h.timing_samples > 0) {
         FitText err;
         error_words(h.median_ms, &err);
-        char tail[48];
-        std::snprintf(tail, sizeof(tail), " %s %s", kDot, err.c_str());
-        rest.append(tail);
+        rest.append(" ");
+        rest.append(kDot);
+        rest.append(" ");
+        rest.append(err.view());
     }
     if (s.weaker_hand == hand) {
         rest.append(" \xC2\xB7 weaker");
@@ -183,16 +184,15 @@ void bar_detail(const RunSummary& s, const CardBar& bar, FitText* out) {
     if (bar.wrong > 0) {
         const auto spot = std::find_if(s.wrong_spots.begin(), s.wrong_spots.end(),
                                        [&](const WrongSpot& w) { return w.measure == bar.measure; });
-        char tail[64];
+        FitText tail;
         if (spot != s.wrong_spots.end() && spot->expected_key >= 0) {
             const std::string key = accidental_display(note_name(spot->key));
             const std::string meant = accidental_display(note_name(spot->expected_key));
-            std::snprintf(tail, sizeof(tail), " %s %d wrong: %s for %s", kDot, bar.wrong,
-                          key.c_str(), meant.c_str());
+            tail.format(" %s %d wrong: %s for %s", kDot, bar.wrong, key.c_str(), meant.c_str());
         } else {
-            std::snprintf(tail, sizeof(tail), " %s %d wrong", kDot, bar.wrong);
+            tail.format(" %s %d wrong", kDot, bar.wrong);
         }
-        out->append(tail);
+        out->append(tail.view());
     }
 }
 

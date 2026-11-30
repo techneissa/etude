@@ -232,8 +232,9 @@ void WindowBase::scan_library() {
     // The folders are listed on a thread of the library's own: the list comes in at a poll(), and
     // titles and lengths fill in behind it. A script's frames count on the list from the first.
     library.rescan();
+    // --frame-log times what a player gets, so under a script it keeps the view worker.
     if (opt.script.has_steps() || opt.audit.active()) {
-        library_view.set_async_view(false);
+        library_view.set_async_view(opt.frame_log && !opt.audit.active());
         library.wait_for_listing();
     }
 }

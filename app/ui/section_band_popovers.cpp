@@ -36,6 +36,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <optional>
 
 namespace etude::app::ui {
 namespace {
@@ -244,11 +245,13 @@ void plan_item_editor(Kit& k, SectionsPort& sp, const SectionsView& v, float inn
     toggled |= switch_row(k, icon::kGauge, "Speed-up", &item.speed_up.enabled);
     if (item.speed_up.enabled) {
         stepped |= stepper_row(k, nullptr, "Start", &item.speed_up.start_percent, 25,
-                               kMaxSpeedPercent, Unit::Percent);
+                               kMaxSpeedPercent, Unit::Percent, 0, std::nullopt,
+                               kSpeedStepPercent);
         stepped |= stepper_row(k, nullptr, "Step", &item.speed_up.step_percent, 5, 25,
-                               Unit::Percent);
+                               Unit::Percent, 0, std::nullopt, kSpeedStepPercent);
         stepped |= stepper_row(k, nullptr, "Up to", &item.speed_up.max_percent, 25,
-                               kMaxSpeedPercent, Unit::Percent);
+                               kMaxSpeedPercent, Unit::Percent, 0, std::nullopt,
+                               kSpeedStepPercent);
     }
     if (stepped || toggled) {
         // The grid the transport takes: steps of 5, the top not under the start.

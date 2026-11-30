@@ -17,51 +17,70 @@ constexpr std::string_view kLevelLabels[] = {"Not read yet",
 
 } // namespace
 
-void LibraryCatalogue::submit_view_job(std::int32_t today, double now_s, bool need_rank) {
-    prepare_browse(today, false);
+std::shared_ptr<const LibraryViewData> LibraryCatalogue::make_view_data(std::int32_t today) const {
+    auto d = std::make_shared<LibraryViewData>();
+    collect_rank_keys(d->keys);
+    d->facts = facts_;
+    d->base = base_;
+    d->include = include_;
+    d->recency = recency_;
+    d->favourite = favourite_;
+    d->failed = failed_;
+    d->alpha_slots = alpha_slots_;
+    d->inbox = inbox_flags_;
+    d->in_here = in_here_flags_;
+    d->song_collection = song_collection_;
+    d->collection_count = collections_.size();
+    if (view_groups_cards_) {
+        d->piece = ver_group_;
+        d->card = ver_card_;
+        d->group_offsets = view_offsets_;
+        d->group_songs = view_songs_;
+    } else {
+        d->group_offsets = group_offsets_;
+        d->group_songs = group_songs_;
+    }
+    d->group_ids = group_ids_;
+    d->group_names = group_names_;
+    d->order = order_;
+    d->today = today;
+    d->scope = scope_;
+    return d;
+}
+
+void LibraryCatalogue::submit_view_job(std::int32_t today, double now_s, bool need_rank,
+                                       bool filling) {
+    // The songs' data is made again only when it changed: a new search text goes to the worker
+    // with the data it already has. While songs keep arriving, they are taken in now and then.
+    const bool remake = view_data_ == nullptr || view_data_built_for_ != view_data_serial_ ||
+                        view_data_->today != today || need_rank || edited_ ||
+                        ((submitted_songs_serial_ != songs_dirty_serial_ || collections_dirty_) &&
+                         (!filling || now_s - browsed_at_s_ >= kRankEveryS));
     LibraryViewJob job;
-    job.songs_version = songs_version_;
     job.serial = ++view_request_serial_;
     job.rank_serial = rank_serial_;
     job.collections_serial = collections_serial_;
-    job.need_rank = need_rank;
-    job.need_collections = collections_dirty_;
-    if (job.need_rank || job.need_collections) {
-        collect_rank_keys(job.rank_keys);
+    if (remake) {
+        prepare_browse(today);
+        view_data_ = make_view_data(today);
+        view_data_built_for_ = view_data_serial_;
+        submitted_songs_serial_ = songs_dirty_serial_;
+        job.need_rank = need_rank;
+        job.need_collections = collections_dirty_;
+        edited_ = false;
+        browsed_at_s_ = now_s;
+        if (need_rank) {
+            ranked_at_s_ = now_s;
+        }
     }
-    if (!job.need_collections) {
-        job.song_collection = song_collection_;
-        job.collection_count = collections_.size();
-    }
-    job.facts = facts_;
-    job.include = include_;
-    job.alpha_slots = alpha_slots_;
-    job.inbox = inbox_flags_;
-    job.in_here = in_here_flags_;
-    if (view_groups_cards_) {
-        job.group_offsets = view_offsets_;
-        job.group_songs = view_songs_;
-    } else {
-        job.group_offsets = group_offsets_;
-        job.group_songs = group_songs_;
-    }
-    job.group_ids = group_ids_;
-    job.group_names = group_names_;
-    job.order = order_;
-    job.today = today;
-    job.scope = scope_;
+    job.data = view_data_;
+    job.query = query_;
     if (view_dirty_) {
         view_floor_serial_ = job.serial;
         view_pending_ = true;
     }
     view_in_flight_ = true;
     view_dirty_ = false;
-    edited_ = false;
-    browsed_at_s_ = now_s;
-    if (need_rank) {
-        ranked_at_s_ = now_s;
-    }
-    submitted_songs_serial_ = songs_dirty_serial_;
     view_worker_->request(std::move(job));
 }
 
@@ -77,13 +96,22 @@ bool LibraryCatalogue::take_view_result() {
         view_in_flight_ = false;
         view_pending_ = false;
     }
-    if (res->songs_version != songs_version_ || res->serial < view_floor_serial_) {
+    // Older than the last change of the view, of the search text or of the list of songs (which
+    // moves the indices): dropped.
+    if (res->serial < view_floor_serial_) {
         if (!view_in_flight_ && !view_dirty_) {
             mark_songs_dirty();
         }
         return false;
     }
+    if (res->updated != nullptr && res->from == view_data_) {
+        view_data_ = std::move(res->updated);
+    }
     browser_.adopt(std::move(res->order), std::move(res->sections));
+    searching_ = res->searching;
+    shown_query_ = std::move(res->query);
+    near_ = std::move(res->near);
+    offered_ = res->offered;
     shelves_ = std::move(res->shelves);
     shelf_order_ = std::move(res->shelf_order);
     shown_group_ = res->group;
@@ -120,31 +148,27 @@ bool LibraryCatalogue::take_view_result() {
 
 bool LibraryCatalogue::update_view(std::int32_t today, double now_s) {
     const bool updated = take_view_result();
-    const bool search = !query_.empty() && index_.query_words(query_) > 0;
     // While songs keep arriving (still being read, or read and not built here yet) the names are
     // put in order and the list made again now and then, not on every one.
     const bool filling = (pending_ > 0 || !caught_up()) && !edited_;
-    if (view_worker_ != nullptr && !search && size() > 0) {
-        if (searching_) {
-            searching_ = false;
-            near_.clear();
-            view_dirty_ = true;
-        }
-        const bool need_rank =
-            ranks_dirty_ && (!filling || view_dirty_ || now_s - ranked_at_s_ >= kRankEveryS);
+    if (view_worker_ != nullptr && size() > 0) {
+        const bool retyped = view_data_ != nullptr && view_data_built_for_ == view_data_serial_;
+        const bool need_rank = ranks_dirty_ && (!filling || (view_dirty_ && !retyped) ||
+                                                now_s - ranked_at_s_ >= kRankEveryS);
         const bool background = songs_dirty_ && !view_dirty_ && !need_rank;
         const bool due = view_dirty_ || need_rank ||
                          (background && (!filling || now_s - browsed_at_s_ >= kRankEveryS));
         if (!due || (view_in_flight_ && !view_dirty_ && !edited_)) {
             return updated;
         }
-        submit_view_job(today, now_s, need_rank);
+        submit_view_job(today, now_s, need_rank, filling);
         return updated;
     }
     if (view_worker_ != nullptr) {
         view_floor_serial_ = ++view_request_serial_;
         view_in_flight_ = false;
         view_pending_ = false;
+        view_data_ = nullptr;
     }
     if (ranks_dirty_ && (!filling || view_dirty_ || now_s - ranked_at_s_ >= kRankEveryS)) {
         rank();

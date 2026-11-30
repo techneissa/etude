@@ -16,6 +16,7 @@
 #include "etude/session_restore.hpp"
 #include "etude/song_key.hpp"
 #include "etude/song_prefs.hpp"
+#include "etude/song_versions.hpp"
 #include "library_row.hpp"
 #include "smf_builder.hpp"
 #include "song_opener.hpp"
@@ -269,10 +270,6 @@ TEST_CASE("library view: songs that move when others come and go are found by se
     f.library.items = {song(1, "Aria", 3, false, 8), song(2, "Berceuse", 3, false, 8), song(3, "Cradle", 3, false, 8)};
     f.cat.library_changed();
     f.cat.sync(f.library, f.runs, f.prefs);
-    f.library.items.erase(f.library.items.begin() + 1);
-    f.library.items.insert(f.library.items.begin(), song(4, "Allemande", 3, false, 8));
-    f.cat.library_changed();
-    f.cat.sync(f.library, f.runs, f.prefs);
     const auto found = [&](std::string_view query) {
         f.cat.set_query(query);
         f.cat.update_view(20000, 1.0);
@@ -282,10 +279,39 @@ TEST_CASE("library view: songs that move when others come and go are found by se
         }
         return out;
     };
+    CHECK(found("berceuse") == "Berceuse 2;"); // the search has its index before the move
+    f.library.items.erase(f.library.items.begin() + 1);
+    f.library.items.insert(f.library.items.begin(), song(4, "Allemande", 3, false, 8));
+    f.cat.library_changed();
+    f.cat.sync(f.library, f.runs, f.prefs);
     CHECK(found("cradle") == "Cradle 3;");
     CHECK(found("aria") == "Aria 1;");
     CHECK(found("allemande") == "Allemande 4;");
     CHECK(found("") == "Allemande 4;Aria 1;Cradle 3;");
+}
+
+TEST_CASE("library view: a search on the view worker shows what a search without one shows") {
+    Fixture f;
+    f.library.items = {song(1, "Sonata in C", 3, false, 8), song(2, "Cradle Song", 3, false, 8),
+                       song(3, "Moonlight Sonata", 3, false, 8)};
+    LibraryViewWorker worker;
+    LibraryCatalogue threaded;
+    threaded.set_view_worker(&worker);
+    for (LibraryCatalogue* cat : {&f.cat, &threaded}) {
+        cat->library_changed();
+        REQUIRE(cat->sync(f.library, f.runs, f.prefs));
+    }
+    for (const char* query : {"sonata", "moonlite"}) { // two hits to rank; one typo
+        f.cat.set_query(query);
+        f.cat.update_view(20000, 1.0);
+        threaded.set_query(query);
+        threaded.update_view(20000, 1.0); // hands the search over
+        worker.wait_idle();
+        threaded.update_view(20000, 1.0); // takes the result
+        CHECK_FALSE(threaded.view_stale());
+        CHECK_FALSE(threaded.shown().empty());
+        CHECK(threaded.shown() == f.cat.shown());
+    }
 }
 
 TEST_CASE("search: category words filter, and a title that says the word comes first") {
@@ -298,6 +324,9 @@ TEST_CASE("search: category words filter, and a title that says the word comes f
                                         SongLength::Medium, SongHandCount::Two};
     const SongCategories hard_jazz{category_bit(SongStyle::Jazz), SongEra::Modern, 4,
                                    SongLength::Unknown, SongHandCount::Unknown};
+    const SongCategories folk{category_bit(SongStyle::Folk), SongEra::Unknown, 0,
+                              SongLength::Unknown, SongHandCount::Unknown};
+    const SongCategories plain{};
     const std::vector<SearchDoc> docs{
         doc("Blue Monday", "A. Writer", "", easy_jazz),            // 0
         doc("Invention", "J. S. Bach", "easy jazz", hard_baroque), // 1: the folder says it too
@@ -305,6 +334,9 @@ TEST_CASE("search: category words filter, and a title that says the word comes f
         doc("The Easy Winners", "S. Joplin", "", hard_jazz),       // 3
         doc("Short Prelude", "A. Writer", "", hard_baroque),       // 4
         {"Easy Romance", "A. Writer", {}, {}, {}},                 // 5: no categories: text
+        doc("Waltzing Matilda", "Traditional", "", folk),          // 6: title begins with a style
+        doc("Etude", "A. Waltzer", "", plain),                     // 7: composer begins with one
+        doc("Baroquish Air", "A. Writer", "", plain),              // 8: era stays exact
     };
     SearchIndex index;
     index.build(docs);
@@ -320,6 +352,8 @@ TEST_CASE("search: category words filter, and a title that says the word comes f
     // A folder the player named for the word counts besides the category, after it.
     CHECK(found("easy jazz") == V{3, 0, 1});
     CHECK(found("romantic waltz") == V{2});
+    CHECK(found("waltz") == V{2, 6, 7});
+    CHECK(found("waltz matilda") == V{6});
     CHECK(found("short") == V{4, 0});
     CHECK(found("baroque") == V{1, 4});
     CHECK(found("one hand bach") == V{1});
@@ -331,6 +365,7 @@ TEST_CASE("search: category words filter, and a title that says the word comes f
     CHECK(found("grande val") == V{2});
     // The nearest songs rank the same way.
     CHECK(songs(index.closest("easy zzzzzz", 10)) == V{3, 5, 0, 1});
+    CHECK(songs(index.closest("waltz zzzzzz", 10)) == V{2, 6, 7});
 }
 
 TEST_CASE("library: a rescan keeps what was read, the tunes of an ABC file too, and lists what came and went in order") {
@@ -535,6 +570,53 @@ TEST_CASE("the file mover runs its jobs off the caller's thread and reports each
     REQUIRE(same.has_value());
     CHECK(same->moved == 0);
     CHECK(same->skipped == 1);
+}
+
+TEST_CASE("versions: look-alike tunes stay apart; arrangements, keys and formats of one piece join") {
+    const std::string tunes = std::string(ETUDE_SOURCE_DIR) + "/app/assets/melodies/";
+    const std::string data = std::string(ETUDE_TEST_DATA_DIR) + "/";
+    // A file as grouping sees one of the player's own (not marked as bundled).
+    const auto own = [](const std::string& path) {
+        const std::string text = read_file(path);
+        const std::string name = fs::path(path).filename().string();
+        const SongEntry e = entry_of(Bytes(text.begin(), text.end()), name);
+        VersionSong s;
+        s.title = e.title;
+        s.composer = e.composer;
+        s.file_name = name;
+        s.half_stars = e.half_stars;
+        s.melody = e.melody;
+        return s;
+    };
+    struct Pair {
+        std::string a, b;
+        bool one_piece;
+    };
+    const Pair pairs[] = {
+        {tunes + "sinterklaas-goed-heilig-man.abc", tunes + "stille-nacht.abc", false},
+        {tunes + "oranges-and-lemons.abc", tunes + "wat-zeg-je-van-mijn-kippen.abc", false},
+        {tunes + "lang-zal-hij-leven.abc", tunes + "lavenders-blue.abc", false},
+        {tunes + "haenschen-klein.abc", tunes + "summ-summ-summ.abc", false},
+        {tunes + "il-est-ne-le-divin-enfant.abc", tunes + "ein-maennlein-steht-im-walde.abc", false},
+        {tunes + "juanita.abc", tunes + "o-moisikos.abc", false},
+        // Every note of Twinkle falls on the beat: only the melody likeness, 0.84 under
+        // kVersionClose, keeps this pair apart.
+        {tunes + "twinkle-twinkle-little-star.mid", tunes + "alle-voegel-sind-schon-da.abc", false},
+        // One tune, the second in note values half as far apart (and in another key).
+        {tunes + "twinkle-twinkle-little-star.mid", tunes + "altijd-is-kortjakje-ziek.abc", true},
+        {tunes + "brahms-lullaby-easy.mid", tunes + "brahms-lullaby.mid", true},
+        {data + "lantern-waltz-easy.mid", data + "lantern-waltz.mid", true},
+        {data + "lantern-waltz-easy.mid", data + "lantern-waltz-in-d.mid", true},
+        {data + "lantern-waltz.mid", data + "lantern-waltz-in-d.mid", true},
+        {data + "beethoven-op48-4-ehre-gottes.mxl",
+         data + "beethoven-op48-4-ehre-gottes-musescore-export.mid", true},
+    };
+    for (const Pair& p : pairs) {
+        CAPTURE(p.a);
+        CAPTURE(p.b);
+        const std::vector<VersionSong> songs{own(p.a), own(p.b)};
+        CHECK(group_versions(songs).size() == (p.one_piece ? 1u : 0u));
+    }
 }
 
 TEST_CASE("song key: a rename or a move is the same song, edited bytes are another") {

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Worker thread that runs compute_library_view on snapshots of per-song keys and plain arrays,
-// latest request wins. No SDL, no files: std only, so tests can run it directly.
+// Worker thread that runs compute_library_view (sort or search) on shared, immutable per-song
+// data, latest request wins. No SDL, no files: std only, so tests can run it directly.
 #pragma once
 
 #include "library_view_compute.hpp"
@@ -19,7 +19,7 @@ class LibraryViewWorker {
     LibraryViewWorker(const LibraryViewWorker&) = delete;
     LibraryViewWorker& operator=(const LibraryViewWorker&) = delete;
 
-    // Queues a sort pass; a queued pass not yet started is replaced. Never waits.
+    // Queues a pass; a queued pass not yet started is replaced. Never waits.
     void request(LibraryViewJob job);
     // Takes the latest finished pass, once; null when none finished since. Never waits.
     std::unique_ptr<LibraryViewResult> take();

@@ -32,12 +32,57 @@ constexpr LabelWord kLabelWords[] = {
     {"virtuoso", VersionLabel::Expert},     {"professional", VersionLabel::Expert},
     {"original", VersionLabel::Original},   {"urtext", VersionLabel::Original},
 };
+// The same words in French, Italian, German, Spanish, Portuguese and Dutch, as folded. Many are
+// also plain words of a title ("Sonata facile", "Mein Herz ist schwer"), so one counts only set
+// apart (set_apart).
+constexpr LabelWord kForeignLabelWords[] = {
+    {"debutant", VersionLabel::Beginner},
+    {"debutants", VersionLabel::Beginner},
+    {"anfanger", VersionLabel::Beginner},
+    {"principiante", VersionLabel::Beginner},
+    {"principiantes", VersionLabel::Beginner},
+    {"principianti", VersionLabel::Beginner},
+    {"facile", VersionLabel::Easy},
+    {"facil", VersionLabel::Easy},
+    {"facilitato", VersionLabel::Easy},
+    {"semplificato", VersionLabel::Easy},
+    {"simplifie", VersionLabel::Easy},
+    {"simplifiee", VersionLabel::Easy},
+    {"simplificado", VersionLabel::Easy},
+    {"simplificada", VersionLabel::Easy},
+    {"leicht", VersionLabel::Easy},
+    {"einfach", VersionLabel::Easy},
+    {"vereinfacht", VersionLabel::Easy},
+    {"makkelijk", VersionLabel::Easy},
+    {"gemakkelijk", VersionLabel::Easy},
+    {"eenvoudig", VersionLabel::Easy},
+    {"mittel", VersionLabel::Medium},
+    {"mittelschwer", VersionLabel::Medium},
+    {"intermediaire", VersionLabel::Medium},
+    {"intermedio", VersionLabel::Medium},
+    {"intermediario", VersionLabel::Medium},
+    {"schwer", VersionLabel::Hard},
+    {"schwierig", VersionLabel::Hard},
+    {"difficile", VersionLabel::Hard},
+    {"dificil", VersionLabel::Hard},
+    {"avanzado", VersionLabel::Hard},
+    {"avancado", VersionLabel::Hard},
+    {"moeilijk", VersionLabel::Hard},
+};
 // Words that sit beside a level word and say nothing of the piece: "easy version", "for beginners".
-constexpr std::string_view kFillers[] = {"version",  "ver",     "arrangement", "arr",
-                                         "arranged", "edition", "level",       "for"};
+constexpr std::string_view kFillers[] = {"version", "ver",   "arrangement", "arr", "arranged",
+                                         "edition", "level", "for",         "lvl"};
+// "for" in other languages ("für Anfänger"): taken out only before a level word, since "Für
+// Elise" keeps its own.
+constexpr std::string_view kForeignFor[] = {"fur", "pour", "para", "per", "voor"};
 // A title that names no piece.
 constexpr std::string_view kGenericTitles[] = {"untitled", "song",  "track",
                                                "midi",     "music", "unknown"};
+
+bool is_level_word(std::string_view w) { return w == "level" || w == "lvl"; }
+
+// An en or em dash standing by itself: not a word, though its bytes read as one.
+bool is_long_dash(std::string_view w) { return w == "\xE2\x80\x93" || w == "\xE2\x80\x94"; }
 
 bool is_alnum(unsigned char c) {
     return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || c >= 0x80;
@@ -75,8 +120,8 @@ std::vector<std::string> words_of(std::string_view text) {
     return out;
 }
 
-VersionLabel label_of_word(const std::string& w) {
-    for (const LabelWord& l : kLabelWords) {
+VersionLabel label_in(std::span<const LabelWord> words, std::string_view w) {
+    for (const LabelWord& l : words) {
         if (l.word == w) {
             return l.label;
         }
@@ -104,14 +149,34 @@ VersionLabel label_of_level(const std::string& digits) {
     }
 }
 
+// The level of "lvl2" or "level3", the level word and its number as one word.
+VersionLabel label_of_joined_level(std::string_view w) {
+    for (const std::string_view prefix : {"level", "lvl"}) {
+        if (w.size() == prefix.size() + 1 && w.starts_with(prefix)) {
+            return label_of_level(std::string(1, w.back()));
+        }
+    }
+    return VersionLabel::None;
+}
+
 } // namespace
 
 TitleFacts facts_of_title(std::string_view title) {
     TitleFacts out;
     const std::vector<std::string> w = words_of(title);
+    const std::vector<TitleToken> written = tokens_of(title);
+    // The level a word names here: an English one anywhere, another language's where set apart.
+    const auto level_of = [&](const std::string& word) {
+        for (const TitleToken& t : written) {
+            if (t.word == word && t.level != VersionLabel::None) {
+                return t.level;
+            }
+        }
+        return label_in(kLabelWords, word);
+    };
     std::vector<char> gone(w.size(), 0);
     for (std::size_t i = 0; i < w.size(); ++i) {
-        if (w[i] == "level" && i + 1 < w.size() && all_digits(w[i + 1])) {
+        if (is_level_word(w[i]) && i + 1 < w.size() && all_digits(w[i + 1])) {
             const VersionLabel l = label_of_level(w[i + 1]);
             if (l != VersionLabel::None) {
                 if (out.label == VersionLabel::None) {
@@ -121,7 +186,7 @@ TitleFacts facts_of_title(std::string_view title) {
                 continue;
             }
         }
-        const VersionLabel l = label_of_word(w[i]);
+        const VersionLabel l = level_of(w[i]);
         if (l != VersionLabel::None) {
             if (out.label == VersionLabel::None) {
                 out.label = l;
@@ -132,8 +197,10 @@ TitleFacts facts_of_title(std::string_view title) {
     // "easy version", "for beginners": the words beside a level word go with it.
     for (int pass = 0; pass < 2; ++pass) {
         for (std::size_t i = 0; i < w.size(); ++i) {
-            if (gone[i] == 0 && in_list(w[i], kFillers) &&
-                ((i > 0 && gone[i - 1] != 0) || (i + 1 < w.size() && gone[i + 1] != 0))) {
+            const bool after = i > 0 && gone[i - 1] != 0;
+            const bool before = i + 1 < w.size() && gone[i + 1] != 0;
+            if (gone[i] == 0 && ((in_list(w[i], kFillers) && (after || before)) ||
+                                 (in_list(w[i], kForeignFor) && before))) {
                 gone[i] = 1;
             }
         }
@@ -163,7 +230,7 @@ TitleFacts facts_of_title(std::string_view title) {
         }
     }
     for (std::size_t i = 0; i < w.size(); ++i) {
-        if (gone[i] == 0 && !in_list(w[i], kStopWords)) {
+        if (gone[i] == 0 && !in_list(w[i], kStopWords) && !is_long_dash(w[i])) {
             out.core.push_back(w[i]);
         }
     }
@@ -185,7 +252,21 @@ VersionLabel version_label(std::string_view title, std::string_view file_name) {
     if (const std::size_t dot = base.find_last_of('.'); dot != std::string_view::npos && dot > 0) {
         base = base.substr(0, dot);
     }
-    return facts_of_title(base).label;
+    const VersionLabel named = facts_of_title(base).label;
+    if (named != VersionLabel::None) {
+        return named;
+    }
+    // "minuet_simple", "minuet-simple": "simple" set apart at the end of a file name. Anywhere
+    // else it is part of the piece's name ("Simple Gifts").
+    const std::vector<TitleToken> t = tokens_of(base);
+    if (t.size() > 1 && t.back().word == "simple") {
+        const std::size_t mark = base.find_last_not_of(' ', t.back().begin - 1);
+        if (mark != std::string_view::npos &&
+            std::string_view("-_([").find(base[mark]) != std::string_view::npos) {
+            return VersionLabel::Easy;
+        }
+    }
+    return VersionLabel::None;
 }
 
 std::string_view version_label_name(VersionLabel label) {
@@ -221,6 +302,40 @@ bool is_word_byte(char c) {
     return is_alnum(u) || (u >= 'A' && u <= 'Z');
 }
 
+// Whether the word at `k` stands by itself: after "for" in its language ("pour débutants"), or
+// alone with other level words between the ends of the text, brackets, dashes, commas or
+// underscores ("(facile)", "Elise - version facile", "elise_leicht").
+bool set_apart(std::string_view text, const std::vector<TitleToken>& t, std::size_t k) {
+    if (k > 0 && in_list(t[k - 1].word, kForeignFor)) {
+        return true;
+    }
+    const auto beside = [&](const TitleToken& n) {
+        return in_list(n.word, kFillers) || label_in(kLabelWords, n.word) != VersionLabel::None ||
+               label_in(kForeignLabelWords, n.word) != VersionLabel::None;
+    };
+    const auto parted = [&](std::size_t from, std::size_t to) {
+        return text.substr(from, to - from).find_first_of("-_,:;|()[]{}/") !=
+               std::string_view::npos;
+    };
+    for (std::size_t i = k; i > 0 && !parted(t[i - 1].end, t[i].begin); --i) {
+        if (is_long_dash(t[i - 1].word)) {
+            break;
+        }
+        if (!beside(t[i - 1])) {
+            return false;
+        }
+    }
+    for (std::size_t i = k; i + 1 < t.size() && !parted(t[i].end, t[i + 1].begin); ++i) {
+        if (is_long_dash(t[i + 1].word)) {
+            break;
+        }
+        if (!beside(t[i + 1])) {
+            return false;
+        }
+    }
+    return true;
+}
+
 } // namespace
 
 std::vector<TitleToken> tokens_of(std::string_view text) {
@@ -242,6 +357,17 @@ std::vector<TitleToken> tokens_of(std::string_view text) {
         }
         out.push_back({begin, i, fold_for_search(text.substr(begin, i - begin))});
     }
+    for (std::size_t k = 0; k < out.size(); ++k) {
+        out[k].level = label_in(kLabelWords, out[k].word);
+        if (out[k].level == VersionLabel::None) {
+            out[k].level = label_of_joined_level(out[k].word);
+            out[k].anywhere = out[k].level != VersionLabel::None;
+        }
+        if (out[k].level == VersionLabel::None && set_apart(text, out, k)) {
+            out[k].level = label_in(kForeignLabelWords, out[k].word);
+            out[k].anywhere = out[k].level != VersionLabel::None;
+        }
+    }
     return out;
 }
 
@@ -250,17 +376,19 @@ std::vector<TitleToken> tokens_of(std::string_view text) {
 std::vector<char> level_tokens(const std::vector<TitleToken>& t) {
     std::vector<char> gone(t.size(), 0);
     for (std::size_t i = 0; i < t.size(); ++i) {
-        if (t[i].word == "level" && i + 1 < t.size() && all_digits(t[i + 1].word) &&
+        if (is_level_word(t[i].word) && i + 1 < t.size() && all_digits(t[i + 1].word) &&
             label_of_level(t[i + 1].word) != VersionLabel::None) {
             gone[i] = gone[i + 1] = 1;
-        } else if (label_of_word(t[i].word) != VersionLabel::None) {
+        } else if (t[i].level != VersionLabel::None) {
             gone[i] = 1;
         }
     }
     for (int pass = 0; pass < 2; ++pass) {
         for (std::size_t i = 0; i < t.size(); ++i) {
-            if (gone[i] == 0 && in_list(t[i].word, kFillers) &&
-                ((i > 0 && gone[i - 1] != 0) || (i + 1 < t.size() && gone[i + 1] != 0))) {
+            const bool after = i > 0 && gone[i - 1] != 0;
+            const bool before = i + 1 < t.size() && gone[i + 1] != 0;
+            if (gone[i] == 0 && ((in_list(t[i].word, kFillers) && (after || before)) ||
+                                 (in_list(t[i].word, kForeignFor) && before))) {
                 gone[i] = 1;
             }
         }
@@ -270,7 +398,25 @@ std::vector<char> level_tokens(const std::vector<TitleToken>& t) {
 
 namespace {
 
-bool is_separator_byte(char c) { return c == '-' || c == ',' || c == ':' || c == ';' || c == '_'; }
+// What parts a level word from a name, a long dash too.
+constexpr std::string_view kSeparators[] = {" ",           "-", ",", ":", ";", "_", "\xE2\x80\x93",
+                                            "\xE2\x80\x94"};
+
+bool starts_with_separator(std::string_view text) {
+    return std::any_of(std::begin(kSeparators), std::end(kSeparators),
+                       [&](std::string_view s) { return text.starts_with(s); });
+}
+
+void trim_separators_end(std::string& text) {
+    for (std::size_t i = 0; i < std::size(kSeparators);) {
+        if (text.ends_with(kSeparators[i])) {
+            text.erase(text.size() - kSeparators[i].size());
+            i = 0;
+        } else {
+            ++i;
+        }
+    }
+}
 
 // Takes out what a removed word leaves behind: empty brackets, dashes with nothing beside them,
 // spaces in a row.
@@ -300,12 +446,10 @@ std::string tidy_title(std::string text) {
         replace_all("- - ", "- ");
     }
     // Neither end is left with a dash or a space.
-    while (!text.empty() && (text.back() == ' ' || is_separator_byte(text.back()))) {
-        text.pop_back();
-    }
+    trim_separators_end(text);
     std::size_t front = 0;
-    while (front < text.size() && (text[front] == ' ' || is_separator_byte(text[front]))) {
-        ++front;
+    while (front < text.size() && starts_with_separator(std::string_view(text).substr(front))) {
+        front += static_cast<unsigned char>(text[front]) < 0x80 ? 1u : 3u; // a long dash
     }
     return text.substr(front);
 }
@@ -321,6 +465,20 @@ std::string piece_name(std::string_view title) {
         if (gone[i] != 0) {
             out.append(title.substr(at, t[i].begin - at));
             at = t[i].end;
+            // The separator before the word goes with it, unless words follow that it parts.
+            const std::size_t next = title.find_first_not_of(' ', at);
+            const std::string_view rest =
+                next == std::string_view::npos ? std::string_view() : title.substr(next);
+            if (rest.empty() || starts_with_separator(rest) ||
+                std::string_view("()[]{}").find(rest.front()) != std::string_view::npos) {
+                trim_separators_end(out);
+                // A bracket after it keeps its space.
+                if (!rest.empty() &&
+                    std::string_view("([{").find(rest.front()) != std::string_view::npos) {
+                    out += ' ';
+                    at = next;
+                }
+            }
         }
     }
     out.append(title.substr(at));

@@ -60,7 +60,8 @@ int TuneParser::pitch_of(Voice& v, int letter, int octave, bool has_accidental, 
     return 12 * (octave + 1) + kLetterPitchClass[letter] + acc + v.key.shift;
 }
 
-int TuneParser::add_note(Voice& v, int pitch, std::int64_t offset, std::int64_t length) {
+int TuneParser::add_note(Voice& v, int pitch, std::int64_t offset, std::int64_t length,
+                         int spelled_letter, int spelled_alter) {
     if (pitch < 0 || pitch > 127) {
         ++out_of_range_;
         ++raw_.stats.unreadable_notes;
@@ -89,6 +90,10 @@ int TuneParser::add_note(Voice& v, int pitch, std::int64_t offset, std::int64_t 
     n.pitch = static_cast<std::uint8_t>(pitch);
     n.velocity = static_cast<std::uint8_t>(v.velocity);
     n.track = v.track;
+    if (spelled_letter >= 0 && spelled_letter < 7 && spelled_alter >= -2 && spelled_alter <= 2) {
+        n.spelled_letter = static_cast<std::int8_t>(spelled_letter);
+        n.spelled_alter = static_cast<std::int8_t>(spelled_alter);
+    }
     raw_.notes.push_back(n);
     ++v.notes;
     return static_cast<int>(raw_.notes.size()) - 1;
@@ -240,7 +245,8 @@ bool TuneParser::note_or_chord(Voice& v, std::string_view s, std::size_t& i) {
         if (k == 0) {
             element_length = len;
         }
-        const int idx = add_note(v, h.pitch, v.pos, len);
+        const bool keep_spelling = v.key.shift % 12 == 0;
+        const int idx = add_note(v, h.pitch, v.pos, len, keep_spelling ? h.letter : -1, h.accidental);
         if (idx < 0) {
             continue;
         }

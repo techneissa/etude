@@ -15,6 +15,7 @@
 #include "settings_catalogue.hpp"
 #include "tokens.hpp"
 #include "tokens_osk.hpp"
+#include "tokens_popup.hpp"
 
 #include "etude/level_stars.hpp"
 #include "etude/tap_rule.hpp"
@@ -309,9 +310,10 @@ void LibraryScreen::draw(Kit& k, UiModel& model, LibraryPort& port, const Frame&
     query_.reserve(static_cast<std::size_t>(osk_tok::kTextMax) + 8);
     cat.set_order(model.app.library);
     cat.set_query(query_);
-    // What a move or a delete did.
+    // What a move or a delete did, long enough to read where a song went.
     while (const std::optional<std::string> notice = port.take_files_notice()) {
         k.say_free(*notice);
+        k.toast.state.set_action(ToastAction::Read);
     }
     // Songs that fill in while a finger is down on the cards wait until it lifts, so the card
     // under it stays the one it pressed.
@@ -399,8 +401,12 @@ void LibraryScreen::draw(Kit& k, UiModel& model, LibraryPort& port, const Frame&
     }
     catalogue_sweep::set_library(false);
     ImGui::PopStyleVar();
-    // A toast keeps off the screen's controls; the results are where it may stand.
+    // A toast keeps off the screen's controls. Its slot under the top row is the search field's row,
+    // so it stands in a strip at the foot of the results.
     k.toast_avoid({lay.search.x0, lay.search.y0, lay.view.x1 - lay.search.x0, lay.search.h()});
+    const float toast_h = k.s(tok::kHit) * tok::popup_grow(tok::wide_step(f.display.x));
+    k.toast_regions.strip = {lay.results.x0, lay.results.y1 - toast_h - k.s(tok::kS2),
+                             lay.results.w(), toast_h};
     if (open_ && over_ != Over::None) {
         draw_over(k, model, port, area);
     }

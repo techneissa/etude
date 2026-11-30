@@ -107,7 +107,7 @@ void LibraryScreen::draw_melody_step(Kit& k, UiModel& model, LibraryPort& port, 
     float sx = std::floor(x + (w - steps_w) * 0.5f);
     for (int step = kMelodyFirstStep; step <= kMelodyLastStep; ++step) {
         ImGui::PushID(step);
-        char number[4];
+        char number[16];
         std::snprintf(number, sizeof number, "%d", step);
         ChipOpts o;
         o.on = step == melody_pick_;

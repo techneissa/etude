@@ -193,6 +193,7 @@ bool CatalogueService::poll() {
     }
     if (files_serial_ != taken_files_) {
         taken_files_ = files_serial_;
+        view_unreadable_ = unreadable_;
         for (std::size_t i = 0; i < kSlots; ++i) {
             Slot& v = view_slots_[i];
             const Slot& s = slots_[i];
@@ -249,6 +250,11 @@ void CatalogueService::queue(std::uint32_t entry, bool keep) {
     }
     {
         std::lock_guard lock(mutex_);
+        const auto& marked =
+            unreadable_[static_cast<std::size_t>(snapshot_->entries[entry].source)];
+        if (std::find(marked.begin(), marked.end(), key) != marked.end()) {
+            return;
+        }
         Slot* s = slot_of(key);
         if (s) {
             s->used = ++use_clock_;
@@ -325,12 +331,28 @@ void CatalogueService::cancel(std::uint32_t entry) {
     }
 }
 
+bool CatalogueService::view_unreadable(std::uint32_t entry) const {
+    const std::uint64_t key = key_of(entry);
+    if (key == 0) {
+        return false;
+    }
+    const auto& marked =
+        view_unreadable_[static_cast<std::size_t>(snapshot_->entries[entry].source)];
+    return std::find(marked.begin(), marked.end(), key) != marked.end();
+}
+
 CatalogueFile CatalogueService::file(std::uint32_t entry) const {
+    if (view_unreadable(entry)) {
+        return {CatalogueFile::State::Failed, -1.0f, false, true};
+    }
     const Slot* s = slot_of(key_of(entry));
     return s ? s->file : CatalogueFile{};
 }
 
 std::string_view CatalogueService::file_reason(std::uint32_t entry) const {
+    if (view_unreadable(entry)) {
+        return kOlderScoreReason;
+    }
     const Slot* s = slot_of(key_of(entry));
     return s && s->file.state == CatalogueFile::State::Failed ? std::string_view(s->reason)
                                                               : std::string_view();
@@ -379,6 +401,10 @@ bool CatalogueService::wait_idle(std::chrono::milliseconds timeout) {
 
 fs::path CatalogueService::index_file(CatalogueId id) const {
     return options_.cache_dir / "indexes" / (std::string(catalogue_info(id).key) + ".tsv");
+}
+
+fs::path CatalogueService::unreadable_file(CatalogueId id) const {
+    return index_file(id).replace_extension(".unreadable");
 }
 
 fs::path CatalogueService::cache_file(const CatalogueEntry& e) const {

@@ -5,10 +5,12 @@
 #include "library_files.hpp"
 
 #include "etude/content_hash.hpp"
+#include "etude/musicxml.hpp"
 
 #include <algorithm>
 #include <fstream>
 #include <iterator>
+#include <sstream>
 #include <system_error>
 
 namespace etude::app {
@@ -76,6 +78,13 @@ void CatalogueService::read_caches() {
             continue;
         }
         std::string text;
+        if (read_file(unreadable_file(info.id), text)) {
+            std::istringstream lines(text);
+            std::lock_guard lock(mutex_);
+            for (std::uint64_t key = 0; lines >> key;) {
+                unreadable_[static_cast<std::size_t>(info.id)].push_back(key);
+            }
+        }
         std::vector<CatalogueEntry> entries;
         std::int64_t fetched = 0;
         if (read_file(index_file(info.id), text) &&
@@ -144,6 +153,33 @@ bool CatalogueService::pop_file(std::size_t& at) {
     return false;
 }
 
+void CatalogueService::save_unreadable(CatalogueId id) const {
+    if (!options_.keeps_cache) {
+        return;
+    }
+    std::string lines;
+    for (const std::uint64_t key : unreadable_[static_cast<std::size_t>(id)]) {
+        lines += std::to_string(key) + '\n';
+    }
+    write_file(unreadable_file(id), lines);
+}
+
+void CatalogueService::mark_unreadable(std::size_t at, std::uint64_t key, CatalogueId id) {
+    {
+        std::lock_guard lock(mutex_);
+        unreadable_[static_cast<std::size_t>(id)].push_back(key);
+        Slot& s = slots_[at];
+        if (s.key == key) {
+            s.file = {};
+            s.key = 0;
+            s.cancel = false;
+        }
+        ++files_serial_;
+    }
+    save_unreadable(id);
+    wake_loop(WakeSource::Catalogue);
+}
+
 bool CatalogueService::run_file(std::size_t at) {
     CatalogueEntry entry;
     std::uint64_t key = 0;
@@ -210,6 +246,13 @@ bool CatalogueService::run_file(std::size_t at) {
             cancelled = r.cancelled;
             reason = r.reason;
         }
+    }
+    // A score the app cannot open yet is not kept, in the cache either.
+    if (ok && load_score(reinterpret_cast<const std::uint8_t*>(bytes.data()), bytes.size()).error ==
+                  ScoreFileError::OldVersion) {
+        fs::remove(cached, ec);
+        mark_unreadable(at, key, entry.source);
+        return false;
     }
     fs::path kept;
     if (ok) {
@@ -368,7 +411,19 @@ void CatalogueService::net_main() {
         lock.unlock();
         std::vector<CatalogueEntry> entries;
         std::string reason;
+        // A fresh listing may hold new files under old ids: the marks made before it go. Those the
+        // files served during the fetch add stay.
+        const std::size_t old_marks = unreadable_[i].size();
         if (fetch_index(id, entries, reason)) {
+            if (old_marks > 0) {
+                {
+                    std::lock_guard held(mutex_);
+                    auto& marked = unreadable_[i];
+                    marked.erase(marked.begin(),
+                                 marked.begin() + static_cast<std::ptrdiff_t>(old_marks));
+                }
+                save_unreadable(id);
+            }
             const std::int64_t fetched = options_.now_utc_s();
             if (options_.keeps_cache) {
                 write_file(index_file(id), write_catalogue_cache(id, fetched, entries));

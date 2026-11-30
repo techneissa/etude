@@ -105,7 +105,7 @@ int LearnScreen::draw_stepper(Kit& k, const Box& b, const char* minus_id, const 
 void LearnScreen::draw_drill_rows(Kit& k, AppSettings& app, const DrillBoxes& d, bool kinds) {
     // The tempo.
     if (!empty(d.tempo)) {
-        char number[8];
+        char number[16];
         std::snprintf(number, sizeof number, "%d", app.learn_tempo);
         const int step = draw_stepper(k, d.tempo, "##learn-tempo-minus", "##learn-tempo-plus",
                                       app.learn_tempo > kDrillMinBpm, app.learn_tempo < kDrillMaxBpm,

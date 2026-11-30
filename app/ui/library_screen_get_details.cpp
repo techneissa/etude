@@ -258,7 +258,7 @@ void LibraryScreen::draw_get_details(Kit& k, UiModel& model, LibraryPort& port, 
                                            chip_width(k, glyph_text, words.view(), nullptr) +
                                                2.0f * k.s(tok::kS3)));
         if (action_button(k, "##get-download", glyph_text, words.c_str(), {tx, by}, {bw, hit},
-                          !adding, !busy)) {
+                          !adding && (have || !file.unreadable), !busy)) {
             if (have) {
                 port.open(*have);
                 over_ = Over::None;
@@ -297,7 +297,8 @@ void LibraryScreen::draw_get_details(Kit& k, UiModel& model, LibraryPort& port, 
             long_press_tip(k, "Credits");
             bx += cw + gap;
         }
-        if (failed && bx < controls_right) {
+        // An unreadable score's reason already stands where its preview would.
+        if (failed && !file.unreadable && bx < controls_right) {
             const FitText why = fit(k.regular, caption, port.catalogue_file_reason(get_entry_),
                                     controls_right - bx);
             label_at(k, dl, k.regular, caption, {bx, by, controls_right, by + hit},

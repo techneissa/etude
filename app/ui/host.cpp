@@ -415,6 +415,11 @@ void Ui::close_library() { impl_->library.close(); }
 
 bool Ui::library_open() const { return impl_->library.is_open(); }
 
+bool Ui::library_behind() const {
+    return impl_->library_port != nullptr &&
+           impl_->library.behind(impl_->library_port->catalogue());
+}
+
 RectF Ui::toast_slot() const { return impl_->toast_slot; }
 
 float Ui::hanging_band_bottom() const { return impl_->hanging_band_bottom; }

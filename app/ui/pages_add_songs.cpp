@@ -196,23 +196,23 @@ void page_add_songs(Kit& k, UiModel& model, int columns) {
     }
     const UploadView& v = port.view();
     // What the Phone row says under its name.
-    char detail[64];
+    std::string detail;
     ImVec4 ink = col::kAccent;
     if (!v.on) {
-        std::snprintf(detail, sizeof detail, "%s", v.note.empty() ? "Off" : v.note.c_str());
+        detail = v.note.empty() ? "Off" : v.note;
         ink = v.note.empty() ? col::kText2 : col::kWarning;
     } else if (!v.ready) {
-        std::snprintf(detail, sizeof detail, "Starting");
+        detail = "Starting";
     } else if (v.url.empty()) {
-        std::snprintf(detail, sizeof detail, "Not on a network yet");
+        detail = "Not on a network yet";
         ink = col::kWarning;
     } else if (v.receiving) {
-        std::snprintf(detail, sizeof detail, "Receiving");
+        detail = "Receiving";
     } else if (v.received > 0) {
-        std::snprintf(detail, sizeof detail, "Last: %d song%s added", v.received,
-                      v.received == 1 ? "" : "s");
+        detail = "Last: " + std::to_string(v.received) +
+                 (v.received == 1 ? " song added" : " songs added");
     } else {
-        std::snprintf(detail, sizeof detail, "Ready");
+        detail = "Ready";
     }
     const ImVec2 origin = ImGui::GetCursorScreenPos();
     const float w = ImGui::GetContentRegionAvail().x;
@@ -230,7 +230,7 @@ void page_add_songs(Kit& k, UiModel& model, int columns) {
     const AddSongsGeometry g = add_songs_geometry(w, body_h, k.u, with_card,
                                                   hint_h > 0.0f ? hint_h + k.s(tok::kS2) : 0.0f);
     bool on = v.on;
-    if (switch_row_detail(k, icon::kPhone, "Phone", detail, ink, &on, g.head)) {
+    if (switch_row_detail(k, icon::kPhone, "Phone", detail.c_str(), ink, &on, g.head)) {
         port.set_on(on);
     }
     if (with_card) {

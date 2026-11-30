@@ -7,6 +7,7 @@
 #include "etude/abc.hpp"
 #include "etude/content_hash.hpp"
 #include "etude/musicxml.hpp"
+#include "etude/sheet_source.hpp"
 #include "etude/song_builder.hpp"
 #include "etude/song_key.hpp"
 
@@ -550,4 +551,25 @@ TEST_CASE("abc: the real tunes play like their MusicXML twins") {
     const ScoreLoadResult dorian = load_abc(read_data("abc-dorian.abc"));
     CHECK(dorian.song.measures[0].number == 0); // the pickup
     CHECK(dorian.stats.ties_merged == 1);
+}
+
+TEST_CASE("abc: sheet music keeps written flats and sharps in the same key") {
+    const auto sheet = [](const std::string& body, const std::string& key) {
+        const std::string text = "X:1\nT:t\nM:4/4\nL:1/4\nK:" + key + "\n" + body + "\n";
+        const Bytes bytes(text.begin(), text.end());
+        const SheetSource src = sheet_source_for_score(bytes);
+        REQUIRE(src.status == SheetSourceStatus::Ok);
+        return src.musicxml;
+    };
+    const std::string in_c = sheet("A _A A ^G |]", "C");
+    const std::string ab = "<step>A</step><alter>-1</alter><octave>4</octave>";
+    const std::string gs = "<step>G</step><alter>1</alter><octave>4</octave>";
+    const std::size_t first_ab = in_c.find(ab);
+    REQUIRE(first_ab != std::string::npos);
+    CHECK(in_c.find(ab, first_ab + ab.size()) != std::string::npos);
+    CHECK(in_c.find(gs) != std::string::npos);
+
+    const std::string in_eb = sheet("^G _A |]", "Eb");
+    CHECK(in_eb.find(gs) != std::string::npos);
+    CHECK(in_eb.find(ab) != std::string::npos);
 }

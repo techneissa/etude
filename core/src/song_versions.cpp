@@ -29,7 +29,8 @@ struct Prep {
     VersionLabel label = VersionLabel::None;
     bool usable = false;
     bool bundled = false;
-    std::vector<int> pitch; // the melody as pitches from the first note, when usable
+    std::vector<int> pitch;                // the melody as pitches from the first note, when usable
+    const MelodyContour* melody = nullptr; // the song's own, for its starts
 };
 
 Prep prep_of(const VersionSong& s) {
@@ -43,6 +44,7 @@ Prep prep_of(const VersionSong& s) {
     p.label = f.label != VersionLabel::None ? f.label : version_label(s.title, s.file_name);
     p.usable = s.melody.usable();
     p.bundled = s.bundled;
+    p.melody = &s.melody;
     if (p.usable) {
         p.pitch = pitches_of(s.melody);
     }
@@ -73,6 +75,23 @@ bool catalogues_differ(const std::string& a, const std::string& b) {
     return !part_of(a, b) && !part_of(b, a);
 }
 
+// Titles that differ: the melody has to carry it. Under one composer a close melody is enough;
+// otherwise the notes have to fall on the same beats, and the melody be close unless one title
+// holds all the other's words ("Waltz in D" and "Waltz").
+bool same_by_melody(const Prep& a, const Prep& b, double sim) {
+    if (sim < kVersionMelody) {
+        return false;
+    }
+    const bool one_composer = !a.composer.empty() && a.composer == b.composer;
+    const bool close = sim >= kVersionClose;
+    if (one_composer && close) {
+        return true;
+    }
+    const bool related = !a.core.empty() && !b.core.empty() &&
+                         (contains_all(a.core, b.core) || contains_all(b.core, a.core));
+    return (one_composer || close || related) && timing_of(*a.melody, *b.melody) >= kVersionTiming;
+}
+
 // `sim` is the melodies' similarity, or negative when one of them says too little to compare.
 Verdict judge(const Prep& a, const Prep& b, double sim) {
     const bool both_composers = !a.composer.empty() && !b.composer.empty();
@@ -100,9 +119,11 @@ Verdict judge(const Prep& a, const Prep& b, double sim) {
     }
     if (same_title) {
         // One composer unknown: the melody confirms it, or says nothing when a file is too short.
-        return {sim < 0.0 || sim >= kVersionConfirm, Strength::Title};
+        return {sim < 0.0 || (sim >= kVersionConfirm &&
+                              timing_of(*a.melody, *b.melody) >= kVersionTitleTiming),
+                Strength::Title};
     }
-    return {sim >= kVersionMelody, Strength::Melody};
+    return {same_by_melody(a, b, sim), Strength::Melody};
 }
 
 // Sorting key of a level for the order of versions: the file's own word, in the order of the words.

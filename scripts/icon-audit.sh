@@ -37,8 +37,11 @@
 #   scripts/icon-audit.sh [--out FILE.tsv] [--sizes "800x480 1366x768"] [--scales "1.0 1.5"]
 #                         [--only SCENARIOS] [--keep-png DIR] [--jobs N] [--timing]
 #                         [--panels "1920x1080=344x194 800x480=154x86"]
-#     --only     the scenarios to run, one name or several separated by spaces or commas; a name
-#                that is not a scenario fails the audit
+#     --sizes    window sizes (WxH, at least 100x100), separated by spaces or commas (one argument
+#                or several); a malformed size fails the audit
+#     --scales   UI scales (1.0 to 4.0), separated by spaces or commas (one argument or several)
+#     --only     the scenarios to run, one name or several separated by spaces or commas (one
+#                argument or several); a name that is not a scenario fails the audit
 #     --timing   also print where the time went: per scenario and per size and scale
 #     --panels   the physical size of the panel each window size stands for, SIZE=WIDTHxHEIGHT in
 #                millimetres (a headless window is the whole panel), optionally @S1,S2 the UI scales
@@ -65,19 +68,83 @@ TIMING=0
 ORIG_ARGS=("$@")
 while [ $# -gt 0 ]; do
     case "$1" in
-        --out) OUT=$2; shift 2 ;;
-        --sizes) SIZES=$2; shift 2 ;;
-        --scales) SCALES=$2; SCALES_ASKED=1; shift 2 ;;
-        --only) ONLY=$2; shift 2 ;;
-        --panels) PANELS=$2; shift 2 ;;
-        --keep-png) PNGS=$2; shift 2 ;;
-        --jobs) JOBS=$2; shift 2 ;;
+        --out) [ $# -ge 2 ] || { echo "icon audit: --out wants a path" >&2; exit 2; }; OUT=$2; shift 2 ;;
+        --sizes)
+            shift
+            SIZES=""
+            seen=0
+            while [ $# -gt 0 ] && [[ "$1" != --* ]]; do
+                [ -n "$1" ] || { echo "icon audit: bad size '' (want WxH of at least 100x100, e.g. 1366x768)" >&2; exit 2; }
+                SIZES="${SIZES:+$SIZES }$1"
+                seen=1
+                shift
+            done
+            [ "$seen" = 1 ] || { echo "icon audit: --sizes wants at least one WxH size" >&2; exit 2; }
+            ;;
+        --scales)
+            shift
+            SCALES=""
+            SCALES_ASKED=1
+            seen=0
+            while [ $# -gt 0 ] && [[ "$1" != --* ]]; do
+                [ -n "$1" ] || { echo "icon audit: bad scale '' (want a number from 1.0 to 4.0, e.g. 1.0)" >&2; exit 2; }
+                SCALES="${SCALES:+$SCALES }$1"
+                seen=1
+                shift
+            done
+            [ "$seen" = 1 ] || { echo "icon audit: --scales wants at least one scale" >&2; exit 2; }
+            ;;
+        --only)
+            shift
+            ONLY=""
+            seen=0
+            while [ $# -gt 0 ] && [[ "$1" != --* ]]; do
+                ONLY="${ONLY:+$ONLY }$1"
+                seen=1
+                shift
+            done
+            [ "$seen" = 1 ] || { echo "icon audit: --only wants at least one scenario" >&2; exit 2; }
+            ;;
+        --panels) [ $# -ge 2 ] || { echo "icon audit: --panels wants a value" >&2; exit 2; }; PANELS=$2; shift 2 ;;
+        --keep-png) [ $# -ge 2 ] || { echo "icon audit: --keep-png wants a folder" >&2; exit 2; }; PNGS=$2; shift 2 ;;
+        --jobs) [ $# -ge 2 ] || { echo "icon audit: --jobs wants a number" >&2; exit 2; }; JOBS=$2; shift 2 ;;
         --timing) TIMING=1; shift ;;
         *) echo "unknown option: $1" >&2; exit 2 ;;
     esac
 done
-[ -x "$BIN" ] || { echo "no $BIN: run just build first" >&2; exit 2; }
+# Split a space- or comma-separated list into LIST without globbing, rejecting empty comma items.
+split_list() {
+    local opt=$1 raw=$2 norm
+    LIST=()
+    if [[ "$raw" =~ ^[[:space:]]*, ]] || [[ "$raw" =~ ,[[:space:]]*$ ]] || [[ "$raw" =~ ,[[:space:]]*, ]]; then
+        echo "icon audit: $opt has an empty item in '$raw'" >&2
+        exit 2
+    fi
+    norm=$(printf '%s' "$raw" | tr ',\n\r\t' '    ')
+    IFS=' ' read -r -a LIST <<< "$norm" || true
+}
+split_list --sizes "$SIZES"
+SIZE_LIST=(${LIST[@]+"${LIST[@]}"})
+[ "${#SIZE_LIST[@]}" -gt 0 ] || { echo "icon audit: --sizes wants at least one WxH size" >&2; exit 2; }
+for size in "${SIZE_LIST[@]}"; do
+    if ! [[ "$size" =~ ^[1-9][0-9]{2,}x[1-9][0-9]{2,}$ ]]; then
+        echo "icon audit: bad size '$size' (want WxH of at least 100x100, e.g. 1366x768)" >&2
+        exit 2
+    fi
+done
+split_list --scales "$SCALES"
+SCALE_LIST=(${LIST[@]+"${LIST[@]}"})
+[ "${#SCALE_LIST[@]}" -gt 0 ] || { echo "icon audit: --scales wants at least one scale" >&2; exit 2; }
+for scale in "${SCALE_LIST[@]}"; do
+    if ! [[ "$scale" =~ ^[0-9]+(\.[0-9]+)?$ ]] || ! awk -v s="$scale" 'BEGIN { exit !(s + 0 >= 1 && s + 0 <= 4) }'; then
+        echo "icon audit: bad scale '$scale' (want a number from 1.0 to 4.0, e.g. 1.0)" >&2
+        exit 2
+    fi
+done
+split_list --only "$ONLY"
+ONLY_LIST=(${LIST[@]+"${LIST[@]}"})
 case "$JOBS" in '' | *[!0-9]* | 0) echo "--jobs wants a number of at least 1, got '$JOBS'" >&2; exit 2 ;; esac
+[ -x "$BIN" ] || { echo "no $BIN: run just build first" >&2; exit 2; }
 # One heavy check at a time on this machine: run again from here holding the lock.
 if [ -z "${ETUDE_HEAVY_HELD:-}" ]; then
     exec scripts/heavy-lock.sh icon-audit scripts/icon-audit.sh ${ORIG_ARGS[@]+"${ORIG_ARGS[@]}"}
@@ -505,12 +572,11 @@ SCENARIOS=(
     "scrolled-practice-accomp|strip|false|--panel practice --audit-wheel -4"
     "scrolled-practice-sound|strip|false|--panel practice --audit-wheel -6"
 )
-# --only takes names separated by spaces or commas; every one must be a scenario.
-ONLY_LIST=$(printf '%s' "$ONLY" | tr ',' ' ' | xargs)
-if [ -n "$ONLY_LIST" ]; then
+# Every --only name must be a scenario.
+if [ "${#ONLY_LIST[@]}" -gt 0 ]; then
     names=$(printf '%s\n' "${SCENARIOS[@]}" | cut -d'|' -f1)
     unknown=""
-    for want in $ONLY_LIST; do
+    for want in "${ONLY_LIST[@]}"; do
         printf '%s\n' "$names" | grep -qx -- "$want" || unknown="$unknown $want"
     done
     if [ -n "$unknown" ]; then
@@ -581,15 +647,15 @@ scales_for() {
             fi
         done
     fi
-    echo "$SCALES"
+    echo "${SCALE_LIST[*]}"
 }
 runs=0
 : > "$WORK/ran"
 STARTED=$(now)
 for entry in "${SCENARIOS[@]}"; do
     IFS='|' read -r name style pinned extra app session only_sizes look <<< "$entry"
-    [ -z "$ONLY" ] || [[ " $ONLY_LIST " == *" $name "* ]] || continue
-    for size in $SIZES; do
+    [ "${#ONLY_LIST[@]}" -eq 0 ] || [[ " ${ONLY_LIST[*]} " == *" $name "* ]] || continue
+    for size in "${SIZE_LIST[@]}"; do
         [ -z "${only_sizes:-}" ] || [[ " $only_sizes " == *" $size "* ]] || continue # a scenario for some sizes only
         for scale in $(scales_for "$size"); do
             while [ "$(jobs -rp | wc -l | tr -d ' ')" -ge "$JOBS" ]; do sleep 0.1; done
@@ -629,7 +695,7 @@ if [ "$runs" -gt 0 ]; then
     fi
 fi
 if [ "$runs" -eq 0 ]; then
-    echo "icon audit: no scenario ran (--only '$ONLY', sizes '$SIZES', scales '$SCALES')" >&2
+    echo "icon audit: no scenario ran (--only '${ONLY_LIST[*]:-}', sizes '${SIZE_LIST[*]}', scales '${SCALE_LIST[*]}')" >&2
     exit 2
 fi
 scenarios=$(sort -u "$WORK/ran" | wc -l | tr -d ' ')
@@ -727,9 +793,9 @@ fi
 # The crash screen has no icon button (words and chips): a run of only its scenarios (crash-screen*)
 # measures labels and hit areas, and no icon is expected. Any other run, scoped or not, needs one.
 only_crash_screens=0
-if [ -n "$ONLY_LIST" ]; then
+if [ "${#ONLY_LIST[@]}" -gt 0 ]; then
     only_crash_screens=1
-    for want in $ONLY_LIST; do
+    for want in "${ONLY_LIST[@]}"; do
         case "$want" in crash-screen*) ;; *) only_crash_screens=0 ;; esac
     done
 fi

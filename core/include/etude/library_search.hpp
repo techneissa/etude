@@ -53,13 +53,15 @@ namespace etude {
 // Categories. In a song given with its categories (SearchDoc::categories), a query word that names
 // one ("jazz", "easy", "short", "baroque", "two hands": category_words) is a filter, not text: the
 // song must be in that category, or have the word itself in its title, its tags or its folder (a
-// folder the player named "Classical" counts, whatever the composer's era is). Its composer and
-// file name are not matched against such a word (what the categories were read from, a composer's
-// era or a folder's genre, still counts through them), and it never matches with a typo, a
-// beginning or the initials. A title match ranks as any title word does; a match by category alone
-// costs kCategoryCost (inside the TitleWord rank; in closest() too), so the songs that say the word
-// in their title come first. A tag or folder match ranks as other text there does. A song given
-// without categories matches these words as text.
+// folder the player named "Classical" counts, whatever the composer's era is). A style word
+// ("waltz", "jazz", "march") also matches the word or its beginning in the title or the composer,
+// ranked after the style matches (title before composer, exact word before beginning). Other
+// category words never match a composer or a beginning, and no category word matches the file
+// name, a typo or the initials. For a non-style category word, or a style word on a song in that
+// style, an exact title match ranks as any title word does; a match by category alone costs
+// kCategoryCost (inside the TitleWord rank; in closest() too), ahead of style-word text matches.
+// A tag or folder match ranks as other text there does. A song given without categories matches
+// these words as text.
 //
 // Speed. The words of all songs are kept once each (a vocabulary), so a keystroke compares the
 // query with each distinct word once and then reads every song's word list. Nothing is allocated
@@ -181,11 +183,22 @@ class SearchIndex {
     std::uint32_t intern(std::string_view word);
     void add_field(std::string_view text, Field field, Song& song, bool title);
     std::size_t read_query(std::string_view query);
-    // Whether query word `t` is a filter for `song`, and when it is, how the song meets it: Exact
-    // for the word in its title, Category for its category, Tags or Folder for the word there
-    // alone, None for none of these.
-    enum class Met : std::uint8_t { Text, None, Title, Category, Tags, Folder };
-    Met meet(const Song& song, std::size_t t, std::size_t vocab) const;
+    // Whether query word `t` is a filter for `song`, and when it is, how the song meets it: Title
+    // for the exact word in its title, Category for its category, Style* for a style word matching
+    // title or composer outside that style, Tags or Folder for the word there alone, None for none.
+    enum class Met : std::uint8_t {
+        Text,
+        None,
+        Title,
+        Category,
+        StyleTitleExact,
+        StyleTitlePrefix,
+        StyleComposerExact,
+        StyleComposerPrefix,
+        Tags,
+        Folder,
+    };
+    Met meet(const Song& song, std::size_t t, std::size_t vocab, bool for_closest) const;
     void sort_hits(const SearchTies& ties);
     void compact();
 

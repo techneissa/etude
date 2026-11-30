@@ -22,12 +22,13 @@ bool slider_row(Kit& k, const char* icon, const char* label, float* value, float
 bool slider_row_int(Kit& k, const char* icon, const char* label, int* value, int lo, int hi,
                     Unit unit, const char* info = nullptr,
                     std::optional<ResetTo<int>> reset_to = std::nullopt);
-// A number with a minus and a plus button beside the label, one per tap or repeating while held
-// (`held_step`), kept in `lo`..`hi`;
-// `unit` follows the number. Never stacks. `skip_dir` -1 or 1 draws a skip arrow (back or forward)
-// with the value inside instead of `icon`; its number morphs as the value changes.
+// A number with a minus and a plus button beside the label, moving by `step` per tap or repeating
+// while held (`held_step`), kept in `lo`..`hi`; `unit` follows the number. Never stacks.
+// `skip_dir` -1 or 1 draws a skip arrow (back or forward) with the value inside instead of `icon`;
+// its number morphs as the value changes.
 bool stepper_row(Kit& k, const char* icon, const char* label, int* value, int lo, int hi,
-                 Unit unit, int skip_dir = 0, std::optional<ResetTo<int>> reset_to = std::nullopt);
+                 Unit unit, int skip_dir = 0, std::optional<ResetTo<int>> reset_to = std::nullopt,
+                 int step = 1);
 // The same with a value that is words (a key's name): the text between the buttons, each button
 // greyed when its direction is shut. Returns -1 or 1 for the button tapped, else 0.
 int stepper_text_row(Kit& k, const char* icon, const char* label, const char* text, bool can_minus,

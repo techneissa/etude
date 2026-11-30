@@ -192,7 +192,7 @@ void bar_detail(const CardBar& bar, FitText& out) {
 // One trouble bar: a toggle. A chosen bar shows a check and the selected state; one left out an
 // empty ring. The bar and how it went are the words.
 bool bar_chip(Kit& k, int index, const CardBar& bar, const RectF& cell, bool chosen) {
-    char id[24];
+    char id[32];
     std::snprintf(id, sizeof(id), "##results-bar%d", index);
     ImGui::SetCursorScreenPos(to_vec(cell.x, cell.y));
     const bool pressed = ImGui::InvisibleButton(id, to_vec(cell.w, cell.h));

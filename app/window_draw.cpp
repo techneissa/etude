@@ -543,7 +543,7 @@ void WindowState::after_draw(bool live) {
     // A live redraw from inside the OS's resize loop is not one of the loop's frames: the
     // scripted steps, shots and audits keyed to frame numbers wait for the next real one.
     if (!live) {
-        if (opt.script.after_draw(renderer, frame_index) ||
+        if (opt.script.after_draw(renderer, frame_index, ui.library_behind()) ||
             opt.audit.after_draw(renderer, frame_index)) {
             running = false;
         }

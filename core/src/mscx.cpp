@@ -461,10 +461,15 @@ ScoreLoadResult score_from_mscx(const pugi::xml_document& doc) {
                                                         ">, not a MuseScore file (museScore)");
     }
     double version = 0.0;
-    parse_double(root.attribute("version").as_string(), version);
+    if (!parse_double(root.attribute("version").as_string(), version)) {
+        return unreadable("no readable file version");
+    }
     if (version < 3.0) {
-        return unreadable(std::string("file version ") + root.attribute("version").as_string() +
-                          " is older than MuseScore 3");
+        ScoreLoadResult r =
+            unreadable(std::string("file version ") + root.attribute("version").as_string() +
+                       " is older than MuseScore 3");
+        r.error = ScoreFileError::OldVersion;
+        return r;
     }
     const pugi::xml_node score = root.child("Score");
     if (!score) {

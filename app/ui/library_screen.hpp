@@ -144,6 +144,10 @@ class LibraryScreen {
     void page(int direction) { page_ += direction; }
     // The search's text (a developer's start: --library-query).
     void set_query(std::string_view text) { query_.assign(text); }
+    // Open, with a list not yet worked out for the text typed or the order chosen.
+    bool behind(const LibraryCatalogue& cat) const {
+        return open_ && (cat.view_stale() || cat.query() != query_);
+    }
 
   private:
     enum class Edit : std::uint8_t { None, Search, Rename, Composer, NewGroup, GroupName, NewFolder };

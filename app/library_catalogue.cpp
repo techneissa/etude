@@ -18,7 +18,6 @@ std::int64_t clock_ns() {
         .count();
 }
 
-constexpr std::size_t kNearMatches = 6;
 constexpr std::size_t kQueryReserve = 128;
 
 const std::string kEmptyString;
@@ -46,6 +45,7 @@ void LibraryCatalogue::set_query(std::string_view query) {
     query_.reserve(kQueryReserve); // once: a keystroke allocates nothing
     query_.assign(query);
     view_dirty_ = true;
+    view_floor_serial_ = ++view_request_serial_; // a pass for the older text is dropped
 }
 
 void LibraryCatalogue::set_order(const BrowseOrder& order) {
@@ -53,8 +53,7 @@ void LibraryCatalogue::set_order(const BrowseOrder& order) {
         return;
     }
     order_ = order;
-    view_dirty_ = true;
-    view_floor_serial_ = ++view_request_serial_;
+    view_changed();
 }
 
 void LibraryCatalogue::set_scope(const LibraryScope& scope) {
@@ -62,8 +61,7 @@ void LibraryCatalogue::set_scope(const LibraryScope& scope) {
         return;
     }
     scope_ = scope;
-    view_dirty_ = true;
-    view_floor_serial_ = ++view_request_serial_;
+    view_changed();
     members_dirty_ = true; // a group's mask
     mark_collections_dirty();
 }
@@ -79,8 +77,7 @@ void LibraryCatalogue::set_groups(const LibraryGroups& groups) {
         group_hashes_.emplace_back(songs.begin(), songs.end());
     }
     members_dirty_ = true;
-    view_dirty_ = true;
-    view_floor_serial_ = ++view_request_serial_;
+    view_changed();
 }
 
 std::optional<std::size_t> LibraryCatalogue::group_index(std::uint64_t id) const {
@@ -339,7 +336,6 @@ void LibraryCatalogue::rearrange(const LibraryState& library) {
     move_rows(include_, from, std::uint8_t{1});
     move_rows(facts_, from, BrowseSong{});
     move_rows(alpha_slots_, from, static_cast<std::uint8_t>(kAlphaSlots - 1));
-    index_.reorder(from);
     if (old_n > 0) {
         remap_view_indices(to);
     } else {
@@ -380,8 +376,8 @@ void LibraryCatalogue::rearrange(const LibraryState& library) {
     mark_collections_dirty();
     mark_ranks_dirty();
     mark_songs_dirty();
-    view_dirty_ = true;
-    view_floor_serial_ = ++view_request_serial_;
+    search_texts_dirty_ = true;
+    view_changed();
 }
 
 void LibraryCatalogue::remap(const LibraryState& library) {
@@ -527,37 +523,34 @@ void LibraryCatalogue::build_song(std::size_t i, const LibraryItem& item, const 
     if (s.hash != old_hash) {
         members_dirty_ = true; // its groups are found by hash
     }
-    const bool folder_changed = r.rank_key == nullptr || old_folder != s.folder;
-    if (folder_changed) {
+    if (r.rank_key == nullptr || old_folder != s.folder) {
         mark_collections_dirty();
     }
-    std::string new_title_key = fold_for_search(s.title);
-    std::string new_composer_key =
-        s.composer.empty() ? std::string() : composer_sort_key(s.composer);
-    std::string new_genre_key = fold_for_search(s.genre);
-    if (r.rank_key == nullptr || r.rank_key->title_key != new_title_key ||
-        r.rank_key->composer_key != new_composer_key || r.rank_key->genre_key != new_genre_key ||
-        r.rank_key->relative != s.relative) {
+    const auto origin = s.hash != 0 ? origins.find(s.hash) : origins.end();
+    s.categories = song_categories(s, item, origin != origins.end() ? &origin->second : nullptr);
+    LibraryRankKey key{fold_for_search(s.title),
+                       s.relative,
+                       s.composer,
+                       s.composer.empty() ? std::string() : composer_sort_key(s.composer),
+                       s.genre,
+                       fold_for_search(s.genre),
+                       s.folder,
+                       s.title,
+                       s.file_name,
+                       s.categories};
+    if (r.rank_key == nullptr || r.rank_key->title_key != key.title_key ||
+        r.rank_key->composer_key != key.composer_key || r.rank_key->genre_key != key.genre_key ||
+        r.rank_key->relative != key.relative) {
         rank_changed = true;
     }
     if (rank_changed) {
         mark_ranks_dirty();
     }
-    if (r.rank_key == nullptr || rank_changed || folder_changed) {
-        auto rk = std::make_shared<LibraryRankKey>();
-        rk->title_key = std::move(new_title_key);
-        rk->relative = s.relative;
-        rk->composer = s.composer;
-        rk->composer_key = std::move(new_composer_key);
-        rk->genre = s.genre;
-        rk->genre_key = std::move(new_genre_key);
-        rk->folder = s.folder;
-        alpha_slots_[i] = static_cast<std::uint8_t>(alpha_slot(rk->title_key));
-        r.rank_key = std::move(rk);
+    if (r.rank_key == nullptr || *r.rank_key != key) {
+        alpha_slots_[i] = static_cast<std::uint8_t>(alpha_slot(key.title_key));
+        r.rank_key = std::make_shared<const LibraryRankKey>(std::move(key));
+        search_texts_dirty_ = true;
     }
-    const auto origin = s.hash != 0 ? origins.find(s.hash) : origins.end();
-    s.categories = song_categories(s, item, origin != origins.end() ? &origin->second : nullptr);
-    index_.set(i, {s.title, s.composer, s.genre, s.folder, s.file_name, s.categories});
     if (s.state == EntryState::Loaded && s.hash != 0) {
         r.version_input = std::make_shared<const VersionInput>(
             VersionInput{s.hash,
@@ -715,7 +708,7 @@ void LibraryCatalogue::rebuild_collections() {
     compute_library_collections(rank_keys_scratch_, parent, collections_, song_collection_);
 }
 
-void LibraryCatalogue::prepare_browse(std::int32_t today, bool search) {
+void LibraryCatalogue::prepare_browse(std::int32_t today) {
     const std::size_t n = size();
     if (members_dirty_) {
         members_dirty_ = false;
@@ -748,10 +741,8 @@ void LibraryCatalogue::prepare_browse(std::int32_t today, bool search) {
     in_here_flags_.resize(n);
     const bool by_folder =
         scope_.kind == LibraryScope::Kind::All || scope_.kind == LibraryScope::Kind::Folder;
-    offered_ = {};
-    const CategoryFilter chosen = category_filter(order_);
     base_.resize(n);
-    faceted_.reserve(n);
+    failed_.resize(n);
     for (std::size_t i = 0; i < n; ++i) {
         CatalogueSong& s = song_mut(i);
         s.inbox = s.state == EntryState::Loaded && !s.bundled &&
@@ -785,14 +776,10 @@ void LibraryCatalogue::prepare_browse(std::int32_t today, bool search) {
             break;
         }
         // A file that cannot be read is not shown.
-        const bool base =
-            s.state != EntryState::Failed && in_scope && passes_filter(f, order_.filter, today);
+        failed_[i] = s.state == EntryState::Failed ? 1 : 0;
+        const bool base = failed_[i] == 0 && in_scope && passes_filter(f, order_.filter, today);
         base_[i] = base ? 1 : 0;
         include_[i] = base && passes_facets(f, order_) ? 1 : 0;
-        // A search offers the values of its hits instead (browse).
-        if (base && !search) {
-            offer_facets(f, chosen, order_.hands, offered_);
-        }
     }
     if (version_words_dirty_) {
         rebuild_version_words();
@@ -801,7 +788,7 @@ void LibraryCatalogue::prepare_browse(std::int32_t today, bool search) {
     // own groups list songs, so they keep every file.
     const bool collapse = has_versions_;
     if (collapse) {
-        pick_cards(!search); // a search finds every version, then shows each piece once
+        pick_cards(); // a search finds every version, then shows each piece once
         card_groups();
     }
     view_groups_cards_ = collapse;
@@ -812,44 +799,31 @@ void LibraryCatalogue::browse(std::int32_t today) {
         collections_dirty_ = false;
         rebuild_collections();
     }
-    // A query with no word in it (a dash, an apostrophe) is no search: everything shows.
-    const bool search = !query_.empty() && index_.query_words(query_) > 0;
-    prepare_browse(today, search);
+    prepare_browse(today);
+    if (search_texts_dirty_ && !query_.empty()) {
+        search_texts_dirty_ = false;
+        collect_rank_keys(rank_keys_scratch_);
+        search_.sync(rank_keys_scratch_);
+    }
     near_.clear();
-    near_.reserve(kNearMatches);
-    searching_ = false;
-    if (search) {
-        // The facets go over the hits, which also say what the filter rows may offer.
-        faceted_.clear();
-        const CategoryFilter chosen = category_filter(order_);
-        for (const SearchHit& h : index_.search(query_, {recency_, favourite_}, base_)) {
-            offer_facets(facts_[h.song], chosen, order_.hands, offered_);
-            if (include_[h.song] != 0) {
-                faceted_.push_back(h);
-            }
-        }
-        const std::vector<SearchHit>& hits = faceted_;
-        searching_ = true;
-        if (view_groups_cards_) {
-            collapse_hits(hits);
-            browser_.ranked(collapsed_);
-        } else {
-            browser_.ranked(hits);
-        }
-        if (hits.empty()) {
-            for (const SearchHit& h :
-                 index_.closest(query_, kNearMatches, {recency_, favourite_})) {
-                if (song(h.song).state != EntryState::Failed) {
-                    near_.push_back(h.song);
-                }
-            }
-        }
-    } else {
+    offered_ = {};
+    const std::span<const std::uint32_t> pieces = view_groups_cards_
+                                                      ? std::span<const std::uint32_t>(ver_group_)
+                                                      : std::span<const std::uint32_t>();
+    // A query with no word in it (a dash, an apostrophe) is no search: everything shows.
+    searching_ = search_.run(
+        query_, {facts_, base_, include_, recency_, favourite_, failed_, pieces, ver_card_}, order_,
+        browser_, near_, offered_);
+    if (!searching_) {
+        offer_library_facets(facts_, base_, order_, offered_);
+        prune_versions(include_, pieces, ver_card_);
         browser_.browse(facts_, order_, today, include_,
                         view_groups_cards_
                             ? LibraryBrowser::GroupLists{view_offsets_, view_songs_}
                             : LibraryBrowser::GroupLists{group_offsets_, group_songs_});
     }
+    shown_query_.reserve(kQueryReserve);
+    shown_query_.assign(query_);
     has_alpha_ = view_has_alpha(order_, searching_, browser_.order().size());
     if (has_alpha_) {
         compute_alpha_from_slots(browser_.order(), alpha_slots_, alpha_);

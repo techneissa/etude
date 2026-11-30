@@ -9,7 +9,8 @@
 // thousands of songs listed at start-up fills in over a few frames instead of stalling one; a run
 // added to the history updates its song alone, and the whole history is summarised only when it is
 // another one. The order is worked out again only when the view asks for it after something changed
-// (`update_view`), and a keystroke allocates nothing.
+// (`update_view`). With a view worker that is done off the frame thread, and a new search text
+// hands over the text alone; without one a repeated keystroke allocates nothing.
 #pragma once
 
 #include "bundled_songs.hpp"
@@ -128,6 +129,8 @@ class LibraryCatalogue {
     // The view: the search text, the sort, grouping and filter.
     void set_query(std::string_view query);
     const std::string& query() const { return query_; }
+    // The search text the shown list is for: behind query() until the worker's result lands.
+    const std::string& shown_query() const { return shown_query_; }
     void set_order(const BrowseOrder& order);
     const BrowseOrder& order() const { return order_; }
     // Works the shown list out again when the songs, the query or the order changed since the
@@ -255,9 +258,10 @@ class LibraryCatalogue {
     void apply_plays(std::size_t i);
     void collect_rank_keys(std::vector<std::shared_ptr<const LibraryRankKey>>& out) const;
     void rank();
-    void prepare_browse(std::int32_t today, bool search);
+    void prepare_browse(std::int32_t today);
     void browse(std::int32_t today);
-    void submit_view_job(std::int32_t today, double now_s, bool need_rank);
+    std::shared_ptr<const LibraryViewData> make_view_data(std::int32_t today) const;
+    void submit_view_job(std::int32_t today, double now_s, bool need_rank, bool filling);
     bool take_view_result();
     void mark_ranks_dirty() {
         ranks_dirty_ = true;
@@ -271,17 +275,23 @@ class LibraryCatalogue {
         songs_dirty_ = true;
         ++songs_dirty_serial_;
     }
+    // The order, the scope, the groups, the versions or the list of songs changed: the list is
+    // made again, and a pass still out for the old one is dropped.
+    void view_changed() {
+        view_dirty_ = true;
+        view_floor_serial_ = ++view_request_serial_;
+        ++view_data_serial_;
+    }
     void rebuild_members();
     void build_shelves();
     // The collections inside the scope's folder, and which of them each song is in.
     void rebuild_collections();
     void rebuild_versions();
     void rebuild_version_words();
-    void pick_cards(bool prune);
+    void pick_cards();
     // The player's groups as the list shows them: each piece (a card) once in a group that holds
     // any of its versions.
     void card_groups();
-    void collapse_hits(const std::vector<SearchHit>& hits);
 
     // Song storage indexed via row_of_: index shifts on rearrange never move existing songs unless
     // pool_ grows for newly added songs (reserved once per rearrange).
@@ -305,12 +315,13 @@ class LibraryCatalogue {
     std::vector<std::uint64_t> plays_touched_;
     std::vector<std::uint64_t> unseen_;
 
-    SearchIndex index_;
+    LibrarySearch search_; // searches without a worker
+    bool search_texts_dirty_ = true;
     std::vector<std::int32_t> recency_; // by song, for the search's ties
     std::vector<std::uint8_t> favourite_;
     std::vector<std::uint8_t> include_; // by song: passes the filter
     std::vector<std::uint8_t> base_;    // by song: passes it, the five facets aside
-    std::vector<SearchHit> faceted_;    // a search's hits that pass the facets
+    std::vector<std::uint8_t> failed_;  // by song: its file cannot be read
     FacetValues offered_;
     std::vector<std::uint8_t> alpha_slots_;   // by song: alpha_slot(title_key)
     std::vector<std::uint8_t> inbox_flags_;   // by song: s.inbox
@@ -348,9 +359,8 @@ class LibraryCatalogue {
     AlphaIndex alpha_{};
 
     // Versions: by song, its group (kNoGroup for none) and place in it; the groups' songs in CSR,
-    // easiest first; each group's card; and the scratch the search uses (sized once, so a keystroke
-    // allocates nothing).
-    static constexpr std::uint32_t kNoGroup = ~std::uint32_t{0};
+    // easiest first; and each group's card.
+    static constexpr std::uint32_t kNoGroup = kNoLibraryPiece;
     bool group_versions_ = true;
     std::shared_ptr<const VersionIndex> versions_;
     bool versions_dirty_ = true;
@@ -366,13 +376,10 @@ class LibraryCatalogue {
     std::vector<std::string> ver_piece_;    // by group: the piece's name
     bool version_words_dirty_ = true;
     std::uint64_t version_words_version_ = 0;
-    std::vector<std::uint8_t> ver_mark_;    // by song: a hit of this search
-    std::vector<std::uint8_t> ver_emitted_; // by group: its card is in the hits already
     std::vector<std::uint32_t> ver_stamp_; // by song: the last of the player's groups it was put in
     std::vector<std::uint32_t> view_offsets_; // the player's groups as the list shows them (CSR)
     std::vector<std::uint32_t> view_songs_;
     bool view_groups_cards_ = false; // view_* hold them by card, not by file
-    std::vector<SearchHit> collapsed_;
     std::uint64_t facts_version_ = 0;
     std::uint64_t versions_serial_ = 0;
 
@@ -384,8 +391,12 @@ class LibraryCatalogue {
     std::uint64_t submitted_songs_serial_ = 0;
     bool view_in_flight_ = false;
     bool view_pending_ = false;
+    std::shared_ptr<const LibraryViewData> view_data_; // what the worker's passes read
+    std::uint64_t view_data_serial_ = 0;               // view_changed()
+    std::uint64_t view_data_built_for_ = 0;
 
     std::string query_;
+    std::string shown_query_;
     BrowseOrder order_;
     BrowseGroup shown_group_ = BrowseGroup::None;
     LibraryScope shown_scope_;

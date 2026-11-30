@@ -348,7 +348,7 @@ namespace {
 
 // The practice list's length, a badge in the corner of its button's face.
 void list_badge(Kit& k, std::size_t count, const RectF& slot, float drawn) {
-    char n[8];
+    char n[24];
     std::snprintf(n, sizeof n, "%zu", std::min<std::size_t>(count, 99));
     const float d = k.s(kBandBadgePt);
     const ImVec2 c{slot.x + slot.w * 0.5f + drawn * 0.5f - d * 0.5f,

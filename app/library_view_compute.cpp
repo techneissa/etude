@@ -13,6 +13,7 @@ namespace etude::app {
 namespace {
 
 constexpr std::uint32_t kNoPlace = ~std::uint32_t{0};
+constexpr std::size_t kNearMatches = 6;
 
 std::string_view key_title(const std::shared_ptr<const LibraryRankKey>& k) {
     return k ? std::string_view(k->title_key) : std::string_view{};
@@ -37,6 +38,118 @@ std::string_view key_folder(const std::shared_ptr<const LibraryRankKey>& k) {
 }
 
 } // namespace
+
+void LibrarySearch::sync(std::span<const std::shared_ptr<const LibraryRankKey>> keys) {
+    if (std::equal(keys.begin(), keys.end(), held_.begin(), held_.end())) {
+        return;
+    }
+    std::unordered_map<const LibraryRankKey*, std::uint32_t> was;
+    was.reserve(held_.size());
+    for (std::uint32_t i = 0; i < held_.size(); ++i) {
+        if (held_[i] != nullptr) {
+            was.emplace(held_[i].get(), i);
+        }
+    }
+    std::vector<std::uint32_t> from(keys.size(), kNoSearchSong);
+    for (std::size_t i = 0; i < keys.size(); ++i) {
+        if (const auto it = was.find(keys[i].get()); it != was.end()) {
+            from[i] = it->second;
+        }
+    }
+    index_.reorder(from);
+    for (std::size_t i = 0; i < keys.size(); ++i) {
+        if (from[i] == kNoSearchSong && keys[i] != nullptr) {
+            const LibraryRankKey& k = *keys[i];
+            index_.set(i, {k.title, k.composer, k.genre, k.folder, k.file_name, k.categories});
+        }
+    }
+    held_.assign(keys.begin(), keys.end());
+}
+
+// A search's hits with each piece once, at the place of its best hit: its card when that is a hit
+// too, else the best-ranked version that is.
+void LibrarySearch::collapse(const LibrarySearchInput& in) {
+    collapsed_.clear();
+    collapsed_.reserve(in.facts.size());
+    mark_.resize(in.facts.size(), 0);
+    emitted_.resize(in.card.size(), 0);
+    for (const SearchHit& h : faceted_) {
+        mark_[h.song] = 1;
+    }
+    for (const SearchHit& h : faceted_) {
+        const std::uint32_t g = in.piece[h.song];
+        if (g == kNoLibraryPiece) {
+            collapsed_.push_back(h);
+        } else if (emitted_[g] == 0) {
+            emitted_[g] = 1;
+            SearchHit hit = h;
+            const std::uint32_t card = in.card[g];
+            if (card != kNoLibraryPiece && mark_[card] != 0) {
+                hit.song = card;
+            }
+            collapsed_.push_back(hit);
+        }
+    }
+    for (const SearchHit& h : faceted_) {
+        mark_[h.song] = 0;
+        if (in.piece[h.song] != kNoLibraryPiece) {
+            emitted_[in.piece[h.song]] = 0;
+        }
+    }
+}
+
+bool LibrarySearch::run(std::string_view query, const LibrarySearchInput& in,
+                        const BrowseOrder& order, LibraryBrowser& browser,
+                        std::vector<std::uint32_t>& near, FacetValues& offered) {
+    if (query.empty() || index_.query_words(query) == 0) {
+        return false;
+    }
+    // The facets go over the hits, which also say what the filter rows may offer.
+    faceted_.clear();
+    faceted_.reserve(in.facts.size());
+    const CategoryFilter chosen = category_filter(order);
+    const SearchTies ties{in.recency, in.favourite};
+    for (const SearchHit& h : index_.search(query, ties, in.base)) {
+        offer_facets(in.facts[h.song], chosen, order.hands, offered);
+        if (in.include[h.song] != 0) {
+            faceted_.push_back(h);
+        }
+    }
+    if (in.piece.empty()) {
+        browser.ranked(faceted_);
+    } else {
+        collapse(in);
+        browser.ranked(collapsed_);
+    }
+    near.reserve(kNearMatches);
+    if (faceted_.empty()) {
+        for (const SearchHit& h : index_.closest(query, kNearMatches, ties)) {
+            if (in.failed[h.song] == 0) {
+                near.push_back(h.song);
+            }
+        }
+    }
+    return true;
+}
+
+void offer_library_facets(std::span<const BrowseSong> facts, std::span<const std::uint8_t> base,
+                          const BrowseOrder& order, FacetValues& offered) {
+    const CategoryFilter chosen = category_filter(order);
+    for (std::size_t i = 0; i < facts.size() && i < base.size(); ++i) {
+        if (base[i] != 0) {
+            offer_facets(facts[i], chosen, order.hands, offered);
+        }
+    }
+}
+
+void prune_versions(std::span<std::uint8_t> include, std::span<const std::uint32_t> piece,
+                    std::span<const std::uint32_t> card) {
+    for (std::uint32_t i = 0; i < include.size() && i < piece.size(); ++i) {
+        if (piece[i] != kNoLibraryPiece && card[piece[i]] != i) {
+            include[i] = 0;
+        }
+    }
+}
 
 void compute_library_ranks(std::span<const std::shared_ptr<const LibraryRankKey>> keys,
                            std::vector<std::uint32_t>& name_rank,
@@ -296,51 +409,66 @@ void compute_library_shelves(std::span<const std::uint32_t> shown,
     }
 }
 
-LibraryViewResult compute_library_view(LibraryViewJob job) {
+LibraryViewResult compute_library_view(LibraryViewJob job, LibrarySearch& search) {
     LibraryViewResult out;
-    out.songs_version = job.songs_version;
     out.serial = job.serial;
     out.rank_serial = job.rank_serial;
     out.collections_serial = job.collections_serial;
-    if (job.need_rank) {
-        compute_library_ranks(job.rank_keys, out.name_rank, out.composer_rank, out.genre_rank,
-                              out.composer_names, out.genre_names);
-        for (std::size_t i = 0; i < job.facts.size() && i < out.name_rank.size(); ++i) {
-            job.facts[i].name_rank = out.name_rank[i];
-            job.facts[i].composer_rank = out.composer_rank[i];
-            job.facts[i].genre_rank = out.genre_rank[i];
+    std::shared_ptr<const LibraryViewData> data = job.data;
+    if (job.need_rank || job.need_collections) {
+        auto next = std::make_shared<LibraryViewData>(*data);
+        if (job.need_rank) {
+            compute_library_ranks(next->keys, out.name_rank, out.composer_rank, out.genre_rank,
+                                  out.composer_names, out.genre_names);
+            for (std::size_t i = 0; i < next->facts.size() && i < out.name_rank.size(); ++i) {
+                next->facts[i].name_rank = out.name_rank[i];
+                next->facts[i].composer_rank = out.composer_rank[i];
+                next->facts[i].genre_rank = out.genre_rank[i];
+            }
+            out.ranked = true;
         }
-        out.ranked = true;
+        if (job.need_collections) {
+            const std::string_view parent = next->scope.kind == LibraryScope::Kind::Folder
+                                                ? std::string_view(next->scope.path)
+                                                : std::string_view();
+            compute_library_collections(next->keys, parent, out.collections, out.song_collection);
+            next->song_collection = out.song_collection;
+            next->collection_count = out.collections.size();
+            out.has_collections = true;
+        }
+        out.from = std::move(data);
+        out.updated = next;
+        data = std::move(next);
     }
-    if (job.need_collections) {
-        const std::string_view parent = job.scope.kind == LibraryScope::Kind::Folder
-                                            ? std::string_view(job.scope.path)
-                                            : std::string_view();
-        compute_library_collections(job.rank_keys, parent, out.collections, out.song_collection);
-        out.has_collections = true;
-    }
+    const LibraryViewData& d = *data;
+    // Kept up to date on every pass, so the first key typed does not wait for the whole index.
+    search.sync(d.keys);
     LibraryBrowser browser;
-    browser.browse(job.facts, job.order, job.today, job.include,
-                   LibraryBrowser::GroupLists{job.group_offsets, job.group_songs});
+    out.searching = search.run(
+        job.query, {d.facts, d.base, d.include, d.recency, d.favourite, d.failed, d.piece, d.card},
+        d.order, browser, out.near, out.offered);
+    if (!out.searching) {
+        offer_library_facets(d.facts, d.base, d.order, out.offered);
+        std::vector<std::uint8_t> include = d.include;
+        prune_versions(include, d.piece, d.card);
+        browser.browse(d.facts, d.order, d.today, include,
+                       LibraryBrowser::GroupLists{d.group_offsets, d.group_songs});
+    }
     out.order = browser.order();
     out.sections = browser.sections();
-    out.has_alpha = view_has_alpha(job.order, false, out.order.size());
+    out.has_alpha = view_has_alpha(d.order, out.searching, out.order.size());
     if (out.has_alpha) {
-        compute_alpha_from_slots(out.order, job.alpha_slots, out.alpha);
+        compute_alpha_from_slots(out.order, d.alpha_slots, out.alpha);
     }
-    const std::span<const std::uint32_t> song_col =
-        out.has_collections ? std::span<const std::uint32_t>(out.song_collection)
-                            : std::span<const std::uint32_t>(job.song_collection);
-    const std::size_t col_count =
-        out.has_collections ? out.collections.size() : job.collection_count;
     ShelfScratch scratch;
-    compute_library_shelves(out.order, out.sections, job.facts, job.inbox, job.in_here, song_col,
-                            col_count, job.group_offsets, job.group_songs, job.order, job.scope,
-                            false, out.shelves, out.shelf_order, scratch);
-    out.group = job.order.group;
-    out.scope = std::move(job.scope);
-    out.group_ids = std::move(job.group_ids);
-    out.group_names = std::move(job.group_names);
+    compute_library_shelves(out.order, out.sections, d.facts, d.inbox, d.in_here, d.song_collection,
+                            d.collection_count, d.group_offsets, d.group_songs, d.order, d.scope,
+                            out.searching, out.shelves, out.shelf_order, scratch);
+    out.group = d.order.group;
+    out.scope = d.scope;
+    out.group_ids = d.group_ids;
+    out.group_names = d.group_names;
+    out.query = std::move(job.query);
     return out;
 }
 

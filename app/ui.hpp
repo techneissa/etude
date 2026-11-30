@@ -197,6 +197,8 @@ class Ui {
     void open_medals(int ladder_of);
     void close_library();
     bool library_open() const;
+    // The library is up and its list is not yet the one for what was typed or chosen.
+    bool library_behind() const;
     // The Learn screen (ui/learn_screen.hpp), its sound played through `port`, which the frame loop
     // keeps alive; null leaves the Learn button out.
     void set_learn(ui::LearnPort* port);

@@ -527,7 +527,7 @@ void TempoControls::popover(Kit& k, UiModel& model, SongPort& song, const Frame&
                 bpm_keys_ = false;
                 bpm_text_.clear();
             }
-            char current[8];
+            char current[16];
             std::snprintf(current, sizeof current, "%d", tempo_shown(song.view()));
             // Until a digit is typed the tempo shown is the field's hint (the typed digits replace
             // it); a field not being typed in shows it as its value.

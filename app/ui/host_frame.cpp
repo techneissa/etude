@@ -374,6 +374,7 @@ void Ui::draw(UiModel& model, SongPort& song, SectionsPort& sections, InputPort&
     im.draw_crash(d);
     im.place_toasts(d);
     im.end_frame(d);
+    im.editor->free_closed_tile();
 }
 
 } // namespace etude::app

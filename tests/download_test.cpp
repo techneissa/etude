@@ -383,6 +383,50 @@ TEST_CASE("catalogue service: a download lands in the catalogue's folder and nev
     REQUIRE(until([&] { return s.file(fake).state == CatalogueFile::State::Failed; }));
 }
 
+TEST_CASE("catalogue service: a MuseScore 2 score is not kept, and its entry stays marked") {
+    TempDir temp;
+    const fs::path root = temp.path;
+    const fs::path lieder = root / "sites/raw.githubusercontent.com/OpenScore/Lieder/main";
+    write_file(lieder / "data/scores.yaml",
+               "6583477:\n  path: Abbott,_Jane_Bingham/_/Just_for_Today\n");
+    const fs::path score = lieder / "scores/Abbott,_Jane_Bingham/_/Just_for_Today/lc6583477.mscx";
+    write_file(score, "<museScore version=\"2.06\"><Score/></museScore>\n");
+    // A new service on the same cache folder each time, which downloads the one song.
+    const auto run = [&] {
+        CatalogueService::Options o;
+        o.cache_dir = root / "cache";
+        o.songs_dir = root / "songs";
+        o.fetcher = std::make_unique<FolderFetcher>((root / "sites").string());
+        o.debounce = std::chrono::milliseconds(0);
+        o.now_utc_s = [] { return std::int64_t{1'760'000'000}; };
+        CatalogueService s(std::move(o));
+        s.start();
+        s.set_online(true);
+        for (int i = 0; i < 3000 && (!s.snapshot() || s.snapshot()->entries.empty()); ++i) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            s.poll();
+        }
+        REQUIRE(s.snapshot());
+        REQUIRE(s.snapshot()->entries.size() == 1);
+        REQUIRE(s.wait_idle(std::chrono::seconds(30)));
+        s.download(0);
+        REQUIRE(s.wait_idle(std::chrono::seconds(30)));
+        s.poll();
+        CHECK(s.file(0).state == CatalogueFile::State::Failed);
+        CHECK(s.file(0).unreadable);
+        CHECK(s.file_reason(0) == kOlderScoreReason);
+        CHECK_FALSE(s.take_download());
+    };
+    run();
+    for (const auto& left : fs::recursive_directory_iterator(root / "cache/files")) {
+        CHECK_FALSE(left.is_regular_file()); // no preview copy either
+    }
+    // A file that would be kept now stands at the address: the remembered entry never asks for it.
+    write_file(score, "<museScore version=\"3.02\"><Score/></museScore>\n");
+    run();
+    CHECK_FALSE(fs::exists(root / "songs"));
+}
+
 TEST_CASE("melody manifest: a file with no licence line is refused") {
     const std::string tail = "path | one | Path one | sprout\ngoal | one | a.mid | First goal\n";
     CHECK(parse_melody_manifest("file | a.mid | Piece A | Someone | 1 | Own transcription | CC0-1.0\n" + tail).ok());

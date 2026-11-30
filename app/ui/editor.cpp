@@ -38,7 +38,7 @@ bool same_colour(const ImVec4& a, const ImVec4& b) {
 
 SectionEditor::SectionEditor(SDL_Renderer* renderer) : renderer_(renderer) {}
 
-void SectionEditor::drop_renderer() {
+void SectionEditor::free_tile() {
     if (tile_tex_ != nullptr) {
         gfx::destroy_texture(tile_tex_);
         tile_tex_ = nullptr;
@@ -47,11 +47,7 @@ void SectionEditor::drop_renderer() {
     tile_ = RollTile{};
 }
 
-SectionEditor::~SectionEditor() {
-    if (tile_tex_ != nullptr) {
-        gfx::destroy_texture(tile_tex_);
-    }
-}
+SectionEditor::~SectionEditor() { free_tile(); }
 
 void SectionEditor::open(Kit& k) {
     open_ = true;

@@ -248,7 +248,7 @@ bool slider_row_int(Kit& k, const char* icon, const char* label, int* value, int
 }
 
 bool stepper_row(Kit& k, const char* icon, const char* label, int* value, int lo, int hi,
-                 Unit unit, int skip_dir, std::optional<ResetTo<int>> reset_to) {
+                 Unit unit, int skip_dir, std::optional<ResetTo<int>> reset_to, int step) {
     float w = 0;
     const ImVec2 pos = row_start(&w);
     const float h = k.s(tok::kHit);
@@ -301,8 +301,9 @@ bool stepper_row(Kit& k, const char* icon, const char* label, int* value, int lo
             changed = true;
         }
     };
-    button("##minus", icon::kMinus, x0, -1);
-    button("##plus", icon::kPlus, x0 + cell + value_w, 1);
+    const int stride = std::max(1, step);
+    button("##minus", icon::kMinus, x0, -stride);
+    button("##plus", icon::kPlus, x0 + cell + value_w, stride);
     const UnitText text = format_unit(*value, unit, 0, false);
     const float vsize = k.s(tok::kLabel);
     label_at(k, dl, k.bold, vsize, {x0 + cell, ta.y, x0 + cell + value_w, ta.y + ch},

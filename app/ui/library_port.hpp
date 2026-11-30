@@ -103,6 +103,8 @@ class LibraryPort {
     // move are passed over.
     virtual void move_songs(std::span<const std::size_t> songs, std::string_view folder) = 0;
     virtual void remove_songs(std::span<const std::size_t> songs) = 0;
+    // A developer run: Delete only copies, into the run's temporary folder, and the song stays.
+    virtual bool delete_keeps_songs() const { return false; }
     // A move or a delete is still under way.
     virtual bool files_busy() const = 0;
     // The Songs folder has not been listed yet (the first moments of a run).

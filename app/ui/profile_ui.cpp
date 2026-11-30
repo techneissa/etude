@@ -299,7 +299,7 @@ void ProfileUi::draw_tile(Kit& k, const ProfileInfo& info, const ProfilePanelPla
     const Profile* p = is_add ? nullptr : &info.set->all()[i];
     const bool active = p != nullptr && p->id == info.active;
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    char id[32];
+    char id[40];
     if (is_add) {
         std::snprintf(id, sizeof id, "##profile-add");
     } else {
@@ -480,7 +480,7 @@ void ProfileUi::draw_swatches(Kit& k, ImDrawList* dl, const ProfileSheetPlan& pl
     }
     for (std::size_t i = 0; i < plan.swatch.size(); ++i) {
         const Box cell = plan.swatch[i];
-        char id[24];
+        char id[40];
         std::snprintf(id, sizeof id, "##profile-colour-%zu", i);
         const bool pressed = press_area(k, id, cell);
         const State st = item_state(k, false);

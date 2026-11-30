@@ -24,6 +24,8 @@ namespace etude {
 // The bars of a song the fingerprint reads, from the first note's bar, and the most notes it keeps.
 inline constexpr int kMelodyBars = 8;
 inline constexpr std::size_t kMelodyMaxNotes = 96;
+// The parts of a quarter note a start is counted in (triplets and 32nds are whole numbers).
+inline constexpr int kMelodyTick = 24;
 // A fingerprint of fewer notes, or of fewer than this many different pitches, says too little to
 // tell one melody from another (a drone, a trill, a scale).
 inline constexpr std::size_t kMelodyMinNotes = 8;
@@ -36,6 +38,8 @@ inline constexpr std::size_t kMelodyMinPitches = 4;
 // rhythm) changes nothing.
 struct MelodyContour {
     std::vector<std::int8_t> steps; // between consecutive notes; one fewer than the notes
+    // When each note starts, from the first one, in kMelodyTick parts of a quarter; one per note.
+    std::vector<std::uint16_t> at;
 
     std::size_t notes() const { return steps.empty() ? 0 : steps.size() + 1; }
     // Enough notes and enough different pitches to compare.
@@ -108,10 +112,18 @@ inline constexpr std::size_t kMaxVersions = 8;
 
 // Thresholds of the melody check. A title and composer that match say the songs are one piece; the
 // melody confirms it, or vetoes it when it is too unlike. With a title that differs, or no composer
-// to tell, the melody has to carry it alone.
+// to tell, the melody has to carry it alone. Short tunes in one key often share their pitches, so
+// where the files say little the notes also have to fall on the same beats (the share of notes
+// that start together, at one pitch).
 inline constexpr double kVersionVeto = 0.3; // a catalogue number matched: below this, not one piece
 inline constexpr double kVersionConfirm = 0.5; // a title matched: at least this, one piece
-inline constexpr double kVersionMelody = 0.65; // the melody alone: at least this, one piece
+inline constexpr double kVersionMelody = 0.65; // titles differ: at least this, with more besides
+// A melody this alike needs no timing under one composer; where the timing agrees, it needs no
+// shared title words.
+inline constexpr double kVersionClose = 0.9;
+inline constexpr double kVersionTiming = 0.9; // titles differ: this share of notes on the beat
+// A title matched but a composer is not named: this share of notes on the beat.
+inline constexpr double kVersionTitleTiming = 0.7;
 
 // ---- The player's corrections
 

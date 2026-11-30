@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Pure view algorithms shared by synchronous LibraryCatalogue and LibraryViewWorker: ranking,
-// collection building, A to Z indexing, shelf building and full view computation. No threads, no
-// SDL, no files.
+// search, collection building, A to Z indexing, shelf building and full view computation. No
+// threads, no SDL, no files.
 #pragma once
 
 #include "etude/library_browse.hpp"
 #include "etude/library_collections.hpp"
+#include "etude/library_search.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -50,9 +51,10 @@ struct LibraryShelf {
 
 inline constexpr std::uint32_t kLibraryShelfSongs = 40;
 inline constexpr std::uint32_t kNoLibraryCollection = ~std::uint32_t{0};
+inline constexpr std::uint32_t kNoLibraryPiece = ~std::uint32_t{0};
 
-// Immutable per-song text facts read by ranking and collection building, made once when a song is
-// built and shared read-only with the worker thread.
+// Immutable per-song text facts read by ranking, search and collection building, made once when a
+// song is built and shared read-only with the worker thread.
 struct LibraryRankKey {
     std::string title_key;
     std::string relative;
@@ -61,18 +63,69 @@ struct LibraryRankKey {
     std::string genre;
     std::string genre_key;
     std::string folder;
+    std::string title;
+    std::string file_name;
+    SongCategories categories;
+
+    friend bool operator==(const LibraryRankKey&, const LibraryRankKey&) = default;
 };
 
-struct LibraryViewJob {
-    std::uint64_t songs_version = 0;
-    std::uint64_t serial = 0;
-    std::uint64_t rank_serial = 0;
-    std::uint64_t collections_serial = 0;
-    bool need_rank = false;
-    bool need_collections = false;
-    std::vector<std::shared_ptr<const LibraryRankKey>> rank_keys;
+// What a search reads besides the index, by song.
+struct LibrarySearchInput {
+    std::span<const BrowseSong> facts;
+    std::span<const std::uint8_t> base;    // passes the scope and the quick filter
+    std::span<const std::uint8_t> include; // and the facets
+    std::span<const std::int32_t> recency;
+    std::span<const std::uint8_t> favourite;
+    std::span<const std::uint8_t> failed; // the file cannot be read: never shown
+    // Pieces with versions: each song's (kNoLibraryPiece for none) and each piece's card. Empty
+    // when every song is a card of its own.
+    std::span<const std::uint32_t> piece;
+    std::span<const std::uint32_t> card;
+};
+
+// The search index over the songs' texts and the buffers a search reuses. One per thread that
+// searches. A repeated search over unchanged songs allocates nothing.
+class LibrarySearch {
+  public:
+    // Brings the index in line with `keys` (null: a song not built yet). A song that only moved
+    // keeps its words; a new text is read.
+    void sync(std::span<const std::shared_ptr<const LibraryRankKey>> keys);
+    // The songs matching `query`, ranked, each piece once, into `browser`; with none, the nearest
+    // into `near`. False for a query with no word (a dash): nothing is touched.
+    bool run(std::string_view query, const LibrarySearchInput& in, const BrowseOrder& order,
+             LibraryBrowser& browser, std::vector<std::uint32_t>& near, FacetValues& offered);
+
+  private:
+    void collapse(const LibrarySearchInput& in);
+
+    SearchIndex index_;
+    std::vector<std::shared_ptr<const LibraryRankKey>> held_; // what each song was indexed from
+    std::vector<SearchHit> faceted_;
+    std::vector<SearchHit> collapsed_;
+    std::vector<std::uint8_t> mark_;    // by song: a hit of this search
+    std::vector<std::uint8_t> emitted_; // by piece: its card is in the hits already
+};
+
+// What the filter rows offer without a search: the values of every song in `base`.
+void offer_library_facets(std::span<const BrowseSong> facts, std::span<const std::uint8_t> base,
+                          const BrowseOrder& order, FacetValues& offered);
+// Leaves every version of a piece but its card out of the list.
+void prune_versions(std::span<std::uint8_t> include, std::span<const std::uint32_t> piece,
+                    std::span<const std::uint32_t> card);
+
+// Everything a pass reads, by song: made on the frame thread when the songs or the view changed,
+// then shared with the worker and never written again, so a new search text costs no copy.
+struct LibraryViewData {
+    std::vector<std::shared_ptr<const LibraryRankKey>> keys;
     std::vector<BrowseSong> facts;
+    std::vector<std::uint8_t> base;
     std::vector<std::uint8_t> include;
+    std::vector<std::int32_t> recency;
+    std::vector<std::uint8_t> favourite;
+    std::vector<std::uint8_t> failed;
+    std::vector<std::uint32_t> piece;
+    std::vector<std::uint32_t> card;
     std::vector<std::uint8_t> alpha_slots;
     std::vector<std::uint8_t> inbox;
     std::vector<std::uint8_t> in_here;
@@ -87,8 +140,17 @@ struct LibraryViewJob {
     LibraryScope scope;
 };
 
+struct LibraryViewJob {
+    std::uint64_t serial = 0;
+    std::uint64_t rank_serial = 0;
+    std::uint64_t collections_serial = 0;
+    bool need_rank = false;
+    bool need_collections = false;
+    std::shared_ptr<const LibraryViewData> data;
+    std::string query;
+};
+
 struct LibraryViewResult {
-    std::uint64_t songs_version = 0;
     std::uint64_t serial = 0;
     std::uint64_t rank_serial = 0;
     std::uint64_t collections_serial = 0;
@@ -111,6 +173,14 @@ struct LibraryViewResult {
     std::vector<std::string> group_names;
     bool has_alpha = false;
     AlphaIndex alpha{};
+    bool searching = false;
+    std::string query; // what was searched for
+    std::vector<std::uint32_t> near;
+    FacetValues offered;
+    // A pass that ranked or built collections: the data it was given, and that data with them in,
+    // to be read by the passes after it.
+    std::shared_ptr<const LibraryViewData> from;
+    std::shared_ptr<const LibraryViewData> updated;
 };
 
 inline bool view_has_alpha(const BrowseOrder& order, bool searching, std::size_t shown_count) {
@@ -152,6 +222,6 @@ void compute_library_shelves(std::span<const std::uint32_t> shown,
                              std::vector<LibraryShelf>& shelves,
                              std::vector<std::uint32_t>& shelf_order, ShelfScratch& scratch);
 
-LibraryViewResult compute_library_view(LibraryViewJob job);
+LibraryViewResult compute_library_view(LibraryViewJob job, LibrarySearch& search);
 
 } // namespace etude::app

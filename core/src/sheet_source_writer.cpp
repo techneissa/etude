@@ -266,7 +266,7 @@ void Writer::write_events(const std::vector<Event>& events, int staff, int voice
                 out_ += "<rest/>";
             } else {
                 const RawNote& n = *e.chord->notes[i];
-                const Spelled sp = spell(n.pitch, fifths_[bar]);
+                const Spelled sp = spell(n.pitch, fifths_[bar], n.spelled_letter, n.spelled_alter);
                 out_ += "<pitch><step>";
                 out_ += kSteps[sp.letter];
                 out_ += "</step>";

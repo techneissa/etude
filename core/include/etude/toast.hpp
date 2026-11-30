@@ -22,7 +22,8 @@ namespace etude {
 // not miss (a settings file that could not be read, a failed save) stays `kToastWarnShowS`.
 inline constexpr double kToastShowS = 1.5;
 inline constexpr double kToastWarnShowS = 4.0;
-// A toast that offers an action (Undo after an edit) stays until a finger has had time to reach it.
+// A toast that offers an action (Undo after an edit) stays until a finger has had time to reach it,
+// and one that is `Read` (where a deleted song can be taken back from) until it has been read.
 inline constexpr double kToastActionShowS = 5.0;
 inline constexpr double kToastFadeS = 0.35;
 
@@ -36,6 +37,7 @@ inline constexpr std::uint32_t kUndoOwnBit = 0x80000000u;
 enum class ToastAction : std::uint8_t {
     None,
     Undo,
+    Read, // nothing to press: it only stays as long as an action's toast
 };
 
 // How long a toast stays: a warning its own time, an action's toast the time to reach it (the
