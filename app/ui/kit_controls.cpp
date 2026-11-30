@@ -3,7 +3,6 @@
 #include "kit_colour.hpp"
 #include "kit_core.hpp"
 #include "kit_face.hpp"
-#include "kit_fit.hpp"
 #include "kit_icon.hpp"
 #include "kit_icon_toggle.hpp"
 #include "kit_motion.hpp"
@@ -20,6 +19,7 @@
 #include "clef_icon.hpp"
 #include "etude/accidental_text.hpp"
 #include "etude/note_style.hpp"
+#include "fit_text.hpp"
 #include "font_ink.hpp"
 #include "icon_audit.hpp"
 #include "icons.hpp"
@@ -75,19 +75,22 @@ namespace {
 float words_width(const Kit& k, std::string_view text, float label_pt = tok::kLabel) {
     text = screen_text(text);
     return k.regular
-        ->CalcTextSizeA(k.s(label_pt), FLT_MAX, 0.0f, text.data(), text.data() + text.size())
+        ->CalcTextSizeA(label_size(k.s(label_pt)), FLT_MAX, 0.0f, text.data(),
+                        text.data() + text.size())
         .x;
 }
 
-// Two lines of words, one in each half of the face; true (so a caller can return its tap).
-bool two_lines(const Kit& k, ImDrawList* dl, ImFont* font, float size, const Box& face, float room,
-               ImVec4 ink, std::string_view first, std::string_view second) {
-    const FitText line1 = fit(font, size, first, room);
-    const FitText line2 = fit(font, size, second, room);
+// Two lines of words the caller broke to fit, one in each half of the face; true (so a caller can
+// return its tap).
+bool two_lines(const Kit& k, ImDrawList* dl, ImFont* font, float size, const Box& face, ImVec4 ink,
+               std::string_view first, std::string_view second) {
+    FitText line; // a fixed buffer: nothing is allocated in a frame
+    line.assign(first);
     label_at(k, dl, font, size, {face.x0, face.y0, face.x1, face.cy()}, LabelAlign::Centre, ink,
-             line1.c_str());
+             line.c_str());
+    line.assign(second);
     label_at(k, dl, font, size, {face.x0, face.cy(), face.x1, face.y1}, LabelAlign::Centre, ink,
-             line2.c_str());
+             line.c_str());
     return true;
 }
 
@@ -266,11 +269,12 @@ bool chip(Kit& k, const char* id, std::string_view text, ImVec2 pos, const ChipO
     const float size = k.s(o.label_pt > 0.0f ? o.label_pt : (o.large ? tok::kBody : tok::kLabel));
     ImFont* const font = o.large ? k.bold : k.regular;
     if (!o.second.empty()) {
-        return two_lines(k, dl, font, size, face, w - 2.0f * pad, ink, text, o.second) &&
-               o.live && tapped(pressed);
+        return two_lines(k, dl, font, size, face, ink, text, o.second) && o.live && tapped(pressed);
     }
-    const FitText shown = fit(font, size, text, w - 2.0f * pad - lead - tail);
-    const float shown_w = text_size(font, size, shown.c_str()).x;
+    // A chip held to a width (`fixed`) breaks words too long for it into lines.
+    const SteppedLines shown =
+        face_lines(font, size, k.s(tok::kCaption), text, w - 2.0f * pad - lead - tail, face.h());
+    const float shown_w = widest_line(font, shown.size, *shown.lines);
     float x = face.cx() - (lead + shown_w + tail) * 0.5f;
     if (o.icon != nullptr) {
         draw_icon(o.icon, {x + icon_size * 0.5f, cy}, solid ? icon_ink : state_ink(st, o.tint != nullptr ? base : col::kText2));
@@ -279,8 +283,8 @@ bool chip(Kit& k, const char* id, std::string_view text, ImVec2 pos, const ChipO
     // Words alone are centred in the face itself, so the audit holds the chip to it; with an icon
     // the group is what is centred, and the words keep their own slot.
     const Box words{x, face.y0, x + shown_w, face.y1};
-    label_at(k, dl, font, size, o.icon == nullptr && o.trail == nullptr ? face : words,
-             LabelAlign::Centre, ink, shown.c_str());
+    label_lines(k, dl, font, shown.size, o.icon == nullptr && o.trail == nullptr ? face : words,
+                LabelAlign::Centre, ink, *shown.lines);
     if (o.trail != nullptr) {
         glyph(k, dl, o.trail, {x + shown_w + k.s(tok::kS1) + icon_size * 0.5f, cy}, icon_size,
               state_ink(st, col::kText2));
@@ -302,15 +306,15 @@ void section(Kit& k, const char* text) {
 bool cycle_row(Kit& k, const char* icon, const char* label, const char* value, const char* info) {
     float w = 0;
     const ImVec2 pos = row_start(&w);
-    const float h = k.s(tok::kHit);
     ImGui::PushID(label);
-    const Box row{pos.x, pos.y, pos.x + w, pos.y + h};
     const float size = k.s(tok::kBody);
     const float pill_w = k.s(68.0f);
     const float pill_h = k.s(tok::kFace);
     float x = pos.x + k.s(tok::kS3) + k.s(tok::kIcon) + k.s(tok::kS3);
     const float room = pos.x + w - k.s(tok::kS3) - pill_w - x - (info ? k.s(kInfoReserve) : 0.0f);
-    const RowLabel shown = row_label(k.regular, size, label, room);
+    const WrappedLabel shown = wrap_label(k.regular, size, label, room);
+    const float h = row_height(k, shown);
+    const Box row{pos.x, pos.y, pos.x + w, pos.y + h};
     const float label_w = shown.width;
     // The row's tap area leaves the info button's hit square (and a gap) out.
     const float ix = x + label_w + k.s(kInfoOffset);
@@ -326,7 +330,8 @@ bool cycle_row(Kit& k, const char* icon, const char* label, const char* value, c
               col::kText2);
     }
     x += k.s(tok::kIcon) + k.s(tok::kS3);
-    draw_row_label(k, dl, k.regular, size, {x, pos.y, pos.x + w, pos.y + h}, col::kText, shown);
+    label_lines(k, dl, k.regular, size, {x, pos.y, pos.x + w, pos.y + h}, LabelAlign::Left,
+                col::kText, *shown.lines);
     note_compact(k, pos, w, pill_w);
     const ImVec2 pa{pos.x + w - k.s(tok::kS3) - pill_w, pos.y + (h - pill_h) * 0.5f};
     // The current choice on a plain face: a tap moves it on, so it is not drawn as selected.
@@ -398,14 +403,14 @@ bool radio_row(Kit& k, const char* label, const char* detail, bool on, bool dim)
 bool switch_row(Kit& k, const char* icon, const char* label, bool* value, const char* info) {
     float w = 0;
     const ImVec2 pos = row_start(&w);
-    const float h = k.s(tok::kHit);
     ImGui::PushID(label);
-    const Box row{pos.x, pos.y, pos.x + w, pos.y + h};
     const float size = k.s(tok::kBody);
     const float sw = k.s(tok::kSwitchW);
     float x = pos.x + k.s(tok::kS3) + k.s(tok::kIcon) + k.s(tok::kS3);
     const float room = pos.x + w - k.s(tok::kS3) - sw - x - (info ? k.s(kInfoReserve) : 0.0f);
-    const RowLabel shown = row_label(k.regular, size, label, room);
+    const WrappedLabel shown = wrap_label(k.regular, size, label, room);
+    const float h = row_height(k, shown);
+    const Box row{pos.x, pos.y, pos.x + w, pos.y + h};
     const float label_w = shown.width;
     const float ix = x + label_w + k.s(kInfoOffset);
     const Box info_hit{ix - k.s(tok::kHit) * 0.5f, pos.y, ix + k.s(tok::kHit) * 0.5f, pos.y + h};
@@ -421,7 +426,8 @@ bool switch_row(Kit& k, const char* icon, const char* label, bool* value, const 
               col::kText2);
     }
     x += k.s(tok::kIcon) + k.s(tok::kS3);
-    draw_row_label(k, dl, k.regular, size, {x, pos.y, pos.x + w, pos.y + h}, col::kText, shown);
+    label_lines(k, dl, k.regular, size, {x, pos.y, pos.x + w, pos.y + h}, LabelAlign::Left,
+                col::kText, *shown.lines);
     note_compact(k, pos, w, sw);
     switch_knob(k, dl, {pos.x + w - k.s(tok::kS3) - sw, pos.y + (h - k.s(tok::kSwitchH)) * 0.5f},
                 *value, id);

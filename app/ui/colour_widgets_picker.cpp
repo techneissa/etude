@@ -8,7 +8,6 @@
 #include "icons.hpp"
 #include "kit_colour.hpp"
 #include "kit_core.hpp"
-#include "kit_fit.hpp"
 #include "kit_icon.hpp"
 #include "kit_state.hpp"
 #include "kit_text.hpp"
@@ -253,9 +252,9 @@ bool picker_heading(Kit& k, LookSettings& look, ImDrawList* dl, ImVec2 pos, floa
         header_button("##picker-reset", "Reset", icon::kReset, done_x - k.s(tok::kHitGap),
                       reset_ink, reset_ink, can_reset ? Idle::Fill : Idle::None);
     const float tx = pos.x + k.s(tok::kS1) + r * 2.0f + k.s(tok::kS2);
-    const FitText title = fit(k.bold, tsize, name.data(), std::max(0.0f, reset_x - k.s(tok::kS1) - tx));
-    label_at(k, dl, k.bold, tsize, {tx, pos.y, reset_x, pos.y + hit}, LabelAlign::Left, col::kText,
-             title.c_str());
+    face_label(k, dl, k.bold, tsize,
+               {tx, pos.y, std::max(tx, reset_x - k.s(tok::kS1)), pos.y + hit}, LabelAlign::Left,
+               col::kText, name.data());
     if (tapped(reset_pressed)) {
         if (can_reset) {
             const std::string base = palette_base_name(look, scheme);

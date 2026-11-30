@@ -2,7 +2,6 @@
 #include "kit_segmented.hpp"
 #include "kit_colour.hpp"
 #include "kit_core.hpp"
-#include "kit_fit.hpp"
 #include "kit_icon.hpp"
 #include "kit_press.hpp"
 #include "kit_state.hpp"
@@ -60,13 +59,12 @@ void segment_content(Kit& k, ImDrawList* dl, const Seg& s, const Box& c, float c
     const bool show_label =
         s.label != nullptr &&
         (s.icon == nullptr ||
-         text_size(k.regular, csize, s.label).x + k.s(tok::kIconSm) + gap + k.s(tok::kS2) <=
-             cell);
+         label_width(k.regular, csize, s.label) + k.s(tok::kIconSm) + gap + k.s(tok::kS2) <= cell);
     if (s.icon != nullptr) {
         cw += k.s(tok::kIconSm);
     }
     if (show_label) {
-        cw += (cw > 0 ? gap : 0.0f) + text_size(k.regular, csize, s.label).x;
+        cw += (cw > 0 ? gap : 0.0f) + label_width(k.regular, csize, s.label);
     }
     float x = c.x0 + (cell - cw) * 0.5f;
     const float cy = c.cy();
@@ -76,13 +74,18 @@ void segment_content(Kit& k, ImDrawList* dl, const Seg& s, const Box& c, float c
         x += k.s(tok::kIconSm) + gap;
     }
     if (show_label) {
-        const FitText shown = fit(k.regular, csize, s.label, cell - k.s(tok::kS1));
-        const float shown_w = text_size(bold ? k.bold : k.regular, csize, shown.c_str()).x;
-        if (s.icon == nullptr) {
-            x = c.x0 + (cell - shown_w) * 0.5f;
+        // One line, or two in a cell too narrow for the word.
+        const SteppedLines shown =
+            face_lines(k.regular, csize, k.s(tok::kCaption), s.label, cell - k.s(tok::kS1), c.h());
+        const float line_h = lines_height(shown.size, 1);
+        float y = c.cy() - lines_height(shown.size, shown.lines->size()) * 0.5f;
+        for (const std::string& line : *shown.lines) {
+            const float shown_w = text_size(bold ? k.bold : k.regular, shown.size, line.c_str()).x;
+            const float lx = s.icon == nullptr ? c.x0 + (cell - shown_w) * 0.5f : x;
+            fade_label(k, dl, shown.size, {lx, y, lx + shown_w, y + line_h}, LabelAlign::Centre,
+                       line.c_str(), bold, weight, ink_off, ink_on);
+            y += line_h;
         }
-        fade_label(k, dl, csize, {x, c.y0, x + shown_w, c.y1}, LabelAlign::Centre, shown.c_str(),
-                   bold, weight, ink_off, ink_on);
     }
     if (s.label != nullptr && !show_label) {
         long_press_tip(k, s.label);
@@ -101,7 +104,7 @@ void segment_needs(const Kit& k, std::span<const Seg> items, float csize, float 
             cw += k.s(tok::kIconSm);
         }
         if (s.label != nullptr) {
-            cw += (cw > 0 ? gap : 0.0f) + text_size(k.regular, csize, s.label).x;
+            cw += (cw > 0 ? gap : 0.0f) + label_width(k.regular, csize, s.label);
         }
         *min_cell = std::max(*min_cell, cw + k.s(tok::kS4));
         *need = std::max(*need, cw + k.s(tok::kS1)); // the room a label is cut to (cell - kS1)
@@ -120,19 +123,27 @@ int segment_bold_cell(const Box& pill, float x0, float cell, int first, int coun
                                   std::span<const float>(centres.data(), static_cast<std::size_t>(n)));
 }
 
-// The icon and label left of the track (above it when `stacked`); returns how far the row moves down.
+// The icon and label left of the track (above it when `stacked`); returns the label line's height.
 struct LeadSize {
-    float w, h, text_pt;
+    float w, text_pt;
 };
 float segment_lead(Kit& k, ImDrawList* dl, const char* id, Icon icon, const char* label,
                    const char* info, ImVec2 pos, const LeadSize& size, bool stacked,
                    float track_x0) {
     const bool has_icon = icon.glyph != nullptr || icon.morph != MorphGlyph::Count;
     // An (i) button's hit square sits in the label's line, so a stacked line holding one is taller.
-    const float lh = stacked ? k.s(info != nullptr ? kStackedInfoLabelH : kStackedLabelH) : size.h;
-    const float cy = stacked ? stacked_label_cy(k, pos.y, info != nullptr) : pos.y + lh * 0.5f;
     const float info_w = info != nullptr && label != nullptr ? k.s(kInfoReserve) : 0.0f;
     float x = pos.x + k.s(tok::kS3);
+    WrappedLabel shown;
+    if (label != nullptr) {
+        const float words_x = x + k.s(tok::kIcon) + k.s(tok::kS3);
+        const float room =
+            label_room(k, stacked ? pos.x + size.w - k.s(tok::kS3) : track_x0, words_x) - info_w;
+        shown = wrap_label(k.regular, size.text_pt, label, room);
+    }
+    const RowLine line = row_line(k, pos.y, shown, stacked, info != nullptr);
+    const float lh = line.h;
+    const float cy = line.cy;
     const ImVec2 at{x + k.s(tok::kIcon) * 0.5f, cy};
     if (icon.glyph != nullptr) {
         glyph(k, dl, icon.glyph, at, k.s(tok::kIcon), col::kText2);
@@ -143,17 +154,15 @@ float segment_lead(Kit& k, ImDrawList* dl, const char* id, Icon icon, const char
     }
     x += k.s(tok::kIcon) + k.s(tok::kS3);
     if (label != nullptr) {
-        const float room =
-            label_room(k, stacked ? pos.x + size.w - k.s(tok::kS3) : track_x0, x) - info_w;
-        const RowLabel shown = row_label(k.regular, size.text_pt, label, room);
-        draw_row_label(k, dl, k.regular, size.text_pt, {x, cy - lh * 0.5f, pos.x + size.w, cy + lh * 0.5f},
-                       col::kText, shown);
+        label_lines(k, dl, k.regular, size.text_pt,
+                    {x, cy - lh * 0.5f, pos.x + size.w, cy + lh * 0.5f}, LabelAlign::Left,
+                    col::kText, *shown.lines);
         if (info != nullptr) {
             info_button(k, info, {x + shown.width + k.s(kInfoOffset), cy}, nullptr, nullptr, 0.0f,
-                    stacked ? (k.s(tok::kHit) - k.s(tok::kChip)) * 0.5f : 0.0f);
+                        line.info_up);
         }
     }
-    return stacked ? lh : 0.0f;
+    return lh;
 }
 
 // Where a segmented track's cells sit: from `x0`, `cell` wide, in rows that wrap when the cells
@@ -321,18 +330,26 @@ bool segmented(Kit& k, const char* id, Icon icon, const char* label, std::span<c
     const bool labelled = label != nullptr || has_icon;
     const RowFrame frame = row_frame(pos.x, w, k.u);
     const float label_x = pos.x + k.s(tok::kS3) + k.s(tok::kIcon) + k.s(tok::kS3);
-    const ImVec2 ls = label != nullptr ? text_size(k.regular, lsize, label) : ImVec2{0.0f, 0.0f};
+    const float words_w = label != nullptr ? label_width(k.regular, lsize, label) : 0.0f;
     const float info_w = info != nullptr && label != nullptr ? k.s(kInfoReserve) : 0.0f;
     if (labelled) {
-        row_report(frame, label_x + ls.x + info_w - pos.x);
+        row_report(frame, label_x + words_w + info_w - pos.x);
     }
     const SegmentPlan plan =
         segment_plan(k, frame, label != nullptr, has_icon, n, min_cell, label_x);
     const bool stacked = plan.stacked;
     const Span track = plan.track;
     const ImVec2 start = pos;
+    float below = 0.0f; // what a label taller than the track leaves under it, beside it
     if (labelled) {
-        pos.y += segment_lead(k, dl, id, icon, label, info, pos, {w, h, lsize}, stacked, track.x0);
+        const float lead =
+            segment_lead(k, dl, id, icon, label, info, pos, {w, lsize}, stacked, track.x0);
+        if (stacked) {
+            pos.y += lead;
+        } else {
+            below = (lead - h) * 0.5f;
+            pos.y += below;
+        }
     }
     const SegmentTrack t = segment_track(k, track, n, need, pos.y, h);
     const float x0 = t.x0;
@@ -367,7 +384,7 @@ bool segmented(Kit& k, const char* id, Icon icon, const char* label, std::span<c
                              bold_cell};
     const bool changed = segment_cells(k, dl, t, cells);
     ImGui::PopID();
-    end_row(start, {w, pos.y - start.y + pitch * static_cast<float>(rows.rows) - gap_hit});
+    end_row(start, {w, pos.y - start.y + pitch * static_cast<float>(rows.rows) - gap_hit + below});
     return changed;
 }
 

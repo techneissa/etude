@@ -7,7 +7,6 @@
 #include "kit_card.hpp"
 #include "kit_colour.hpp"
 #include "kit_core.hpp"
-#include "kit_fit.hpp"
 #include "kit_icon.hpp"
 #include "kit_press.hpp"
 #include "kit_state.hpp"
@@ -65,12 +64,11 @@ bool draw_item(Kit& k, ImDrawList* dl, const Item& item, const Box& area) {
         glyph(k, dl, item.glyph, at, icon_size, state_ink(st, base));
     }
     const float x = area.x0 + k.s(tok::kS3) + icon_size + k.s(tok::kS3);
-    // The card is as wide as its longest words need, which they fill exactly: a pixel of slack keeps
-    // rounding from cutting them.
-    const FitText shown =
-        fit(k.regular, k.s(tok::kBody), item.words, area.x1 - k.s(tok::kS3) - x + 1.0f);
-    label_at(k, dl, k.regular, k.s(tok::kBody), {x, face.y0, area.x1 - k.s(tok::kS3), face.y1},
-             LabelAlign::Left, state_ink(st, base), shown.c_str());
+    // The card is as wide as its longest words need, which they fill exactly: a pixel of slack
+    // keeps rounding from breaking them.
+    face_label(k, dl, k.regular, k.s(tok::kBody),
+               {x, face.y0, area.x1 - k.s(tok::kS3) + 1.0f, face.y1}, LabelAlign::Left,
+               state_ink(st, base), item.words);
     return tapped(pressed);
 }
 

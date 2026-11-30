@@ -37,8 +37,6 @@ inline constexpr float kNearMaxW = 260.0f;    // one card of the strip, as wide 
 inline constexpr float kNearMedal = 36.0f;    // the small medal in one
 inline constexpr float kNameH = 22.0f;        // a medal's name line (bold, body size)
 inline constexpr float kCaptionH = 18.0f;     // ... and the line under it (caption size)
-inline constexpr float kCaptionMin = 9.0f;    // the least size, in pixels, a line under a medal shrinks to before it
-                                              // wraps (the least a label is read at: `kMinLabelFontPx`)
 inline constexpr float kLargeMax = 148.0f;    // a large medal's disc, at most
 inline constexpr float kLargeMin = 40.0f;
 inline constexpr int kShortColumns = 3;       // medals to a row on a body too short for one row of them
@@ -82,6 +80,12 @@ struct WallSlot {
 struct WallLines {
     int name = 1;
     int caption = 1;
+    // The rows view: how tall the names under the small medals are (0: one line's own), and false
+    // where a word of one is wider than its medal's cell, so the rows show no names.
+    float row_name_h = 0.0f;
+    bool row_names_fit = true;
+    // The "closest to the next tier" cards: how tall a card's wrapped words are (0: one line each).
+    float near_words_h = 0.0f;
     bool operator==(const WallLines& o) const { return name == o.name && caption == o.caption; }
 };
 
@@ -132,6 +136,11 @@ inline bool wall_short(const Box& body, float u) {
     namespace w = wall_tok;
     const float least = (w::kLargeMin * w::kLargeH + w::kNameH + w::kCaptionH + w::kGap) * u;
     return body.h() - (tok::kHit + w::kGap) * u < least;
+}
+
+// A "closest to the next tier" card's width in a strip `strip_w` wide.
+inline float wall_near_w(float strip_w, float u) {
+    return std::min(wall_tok::kNearMaxW * u, (strip_w - wall_tok::kGap * u * 2.0f) / 3.0f);
 }
 
 // The width of a cell the medals of one category share, and the room a line has in it: the medal's hit
@@ -233,12 +242,13 @@ inline WallSlot large_slot(const Box& cell, float u, WallLines under = {}) {
     return s;
 }
 
-// A small medal's slot in `cell`: the disc centred in the upper part, the name under it (when `named`).
-inline WallSlot small_slot(const Box& cell, float u, bool named) {
+// A small medal's slot in `cell`: the disc centred in the upper part, the names' `line` under it
+// (0: no name).
+inline WallSlot small_slot(const Box& cell, float u, float line) {
     namespace w = wall_tok;
     WallSlot s;
     s.cell = cell;
-    const float line = named ? w::kRowNameH * u : 0.0f;
+    const bool named = line > 0.0f;
     const float by_h = (cell.h() - line - (named ? w::kGap * u * 0.5f : 0.0f)) / w::kSmallFrame;
     const float by_w = cell.w() * 0.9f / w::kSmallFrame;
     s.d = std::max(0.0f, std::min({by_h, by_w, w::kSmallMax * u}));
@@ -252,15 +262,27 @@ inline WallSlot small_slot(const Box& cell, float u, bool named) {
     return s;
 }
 
+// A medal's cell in the rows view: six across the body less the category at the left.
+inline float row_cell_w(const Box& body, float u) {
+    const float head =
+        (body.w() < wall_tok::kRowHeadNarrow * u ? wall_tok::kRowHeadIconW : wall_tok::kRowHeadW) *
+        u;
+    return (body.w() - head - wall_tok::kGap * u) / wall_tok::kMaxPerCategory;
+}
+
 // The rows view: five rows share `body`, each a category at the left and its medals small along the row.
-inline void plan_rows(WallLayout& l, const Box& body, float u, const std::array<int, 5>& per_category) {
+inline void plan_rows(WallLayout& l, const Box& body, float u,
+                      const std::array<int, 5>& per_category, const WallLines& under) {
     namespace w = wall_tok;
     const float gap = w::kGap * u;
     const float row_gap = gap;
     const float rows_top = body.y0;
     const float row_h = (body.y1 - rows_top - row_gap * 4.0f) / 5.0f;
     l.row_stacked = row_h >= w::kRowStackedH * u;
-    l.row_names = row_h >= (w::kSmallMin * w::kSmallFrame + w::kRowNameH + w::kGap * 0.5f) * u;
+    const float line = under.row_name_h > 0.0f ? under.row_name_h : w::kRowNameH * u;
+    // The medal gives the name its lines, down to its least size; past that there is no name.
+    l.row_names =
+        under.row_names_fit && row_h >= (w::kSmallMin * w::kSmallFrame + w::kGap * 0.5f) * u + line;
     l.row_head_icon = body.w() < w::kRowHeadNarrow * u;
     l.rows = 5;
     for (std::size_t r = 0; r < 5; ++r) {
@@ -269,12 +291,12 @@ inline void plan_rows(WallLayout& l, const Box& body, float u, const std::array<
         out.row = {body.x0, y, body.x1, y + row_h};
         out.head = {out.row.x0, y, out.row.x0 + (l.row_head_icon ? w::kRowHeadIconW : w::kRowHeadW) * u, y + row_h};
         const int n = std::clamp(per_category[r], 0, 6);
-        const float room = out.row.x1 - out.head.x1 - gap;
-        const float cell_w = room / w::kMaxPerCategory;
+        const float cell_w = row_cell_w(body, u);
         out.slots = n;
         for (int i = 0; i < n; ++i) {
             const float x = out.head.x1 + gap + cell_w * static_cast<float>(i);
-            out.slot[static_cast<std::size_t>(i)] = wall_detail::small_slot({x, y, x + cell_w, y + row_h}, u, l.row_names);
+            out.slot[static_cast<std::size_t>(i)] = wall_detail::small_slot(
+                {x, y, x + cell_w, y + row_h}, u, l.row_names ? line : 0.0f);
         }
     }
 }
@@ -287,8 +309,7 @@ inline void plan_rows(WallLayout& l, const Box& body, float u, const std::array<
 // toggle there.
 inline bool wall_rows_fit(const Box& body, float u) {
     const float gap = wall_tok::kGap * u;
-    const float head = (body.w() < wall_tok::kRowHeadNarrow * u ? wall_tok::kRowHeadIconW : wall_tok::kRowHeadW) * u;
-    const float cell_w = (body.w() - head - gap) / wall_tok::kMaxPerCategory;
+    const float cell_w = wall_detail::row_cell_w(body, u);
     return (body.h() - 4.0f * gap) / 5.0f >= tok::kHit * u - 1e-3f && cell_w >= tok::kCell * u - 1e-3f;
 }
 
@@ -322,7 +343,10 @@ inline WallLayout plan_wall(const Box& body, float u, BadgeWallView view,
         float below = body.y0 + top_h + gap;
         const int n = std::clamp(per_category[static_cast<std::size_t>(std::clamp(chosen, 0, 4))], 0, 6);
         // The strip goes first when the medals would get too little.
-        const float strip_h = std::min(near_wanted, 3) > 0 ? w::kStripH * u + gap : 0.0f;
+        // Its cards grow with wrapped words.
+        const float strip_own = std::max(w::kStripH * u, (w::kCaptionH + tok::kS2) * u +
+                                                             gap * 0.5f + under.near_words_h);
+        const float strip_h = std::min(near_wanted, 3) > 0 ? strip_own + gap : 0.0f;
         float cells_bottom = body.y1;
         const float least_h = (w::kLargeMin * w::kLargeH + w::kNameH * static_cast<float>(under.name) +
                                w::kCaptionH * static_cast<float>(under.caption)) * u + gap;
@@ -342,12 +366,12 @@ inline WallLayout plan_wall(const Box& body, float u, BadgeWallView view,
             return l;
         }
         if (strip_h > 0.0f && body.y1 - below - strip_h >= least_h) {
-            l.strip = {body.x0, body.y1 - w::kStripH * u, body.x1, body.y1};
+            l.strip = {body.x0, body.y1 - strip_own, body.x1, body.y1};
             cells_bottom = l.strip.y0 - gap;
             l.nears = std::min(near_wanted, 3);
             const float title_h = w::kCaptionH * u;
             l.strip_title = {l.strip.x0, l.strip.y0, l.strip.x1, l.strip.y0 + title_h};
-            const float card_w = std::min(w::kNearMaxW * u, (l.strip.w() - gap * 2.0f) / 3.0f);
+            const float card_w = wall_near_w(l.strip.w(), u);
             const float card_top = l.strip_title.y1 + gap * 0.5f;
             for (int i = 0; i < l.nears; ++i) {
                 const float x = l.strip.x0 + static_cast<float>(i) * (card_w + gap);
@@ -369,7 +393,7 @@ inline WallLayout plan_wall(const Box& body, float u, BadgeWallView view,
         }
         return l;
     }
-    wall_detail::plan_rows(l, body, u, per_category);
+    wall_detail::plan_rows(l, body, u, per_category, under);
     return l;
 }
 

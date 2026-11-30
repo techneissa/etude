@@ -3,11 +3,11 @@
 
 #include "etude/unit_format.hpp"
 
+#include "fit_text.hpp"
 #include "icon_audit.hpp"
 #include "icons.hpp"
 #include "kit_colour.hpp"
 #include "kit_core.hpp"
-#include "kit_fit.hpp"
 #include "kit_icon.hpp"
 #include "kit_icon_toggle.hpp"
 #include "kit_state.hpp"
@@ -96,10 +96,15 @@ bool card_button(Kit& k, const char* id, const ButtonIcon& icon, const char* lab
     ImFont* font = primary ? k.bold : k.regular;
     const float tsize = k.s(tok::kLabel);
     const float gap = k.s(tok::kS2);
-    const float iw = button_icon_width(k, icon);
+    // A button too narrow for its word beside the icon shows the word alone, unbroken.
+    const float own = button_icon_width(k, icon);
+    const bool beside = widest_word(font, label_size(k.s(tok::kCaption)), label) <=
+                        cell.w - k.s(tok::kS3) - own - gap;
+    const float iw = beside ? own : 0.0f;
     const float avail = cell.w - k.s(tok::kS3) - (iw > 0.0f ? iw + gap : 0.0f);
-    const FitText shown = fit(font, tsize, label, avail);
-    const ImVec2 ts = text_size(font, tsize, shown.c_str());
+    const SteppedLines shown =
+        face_lines(font, tsize, k.s(tok::kCaption), label, avail, face.y1 - face.y0);
+    const ImVec2 ts{widest_line(font, shown.size, *shown.lines), 0.0f};
     float x = cell.x + (cell.w - (ts.x + (iw > 0.0f ? iw + gap : 0.0f))) * 0.5f;
     float cy = (face.y0 + face.y1) * 0.5f;
     if (iw > 0.0f) {
@@ -115,8 +120,8 @@ bool card_button(Kit& k, const char* id, const ButtonIcon& icon, const char* lab
                     play ? InkKind::PlayTriangle : InkKind::Centred);
         x += iw + gap;
     }
-    label_at(k, dl, font, tsize, {x, face.y0, x + ts.x, face.y1}, LabelAlign::Centre, ink,
-             shown.c_str());
+    label_lines(k, dl, font, shown.size, {x, face.y0, x + ts.x, face.y1}, LabelAlign::Centre, ink,
+                *shown.lines);
     return enabled && tapped(pressed);
 }
 
@@ -146,15 +151,25 @@ void grade_counts_row(Kit& k, ImDrawList* dl, const RectF& r, const FigureCell* 
     }
     const float vs = k.s(tok::kBody);
     const float cs = k.s(tok::kCaption);
-    const float cell_w = r.w / static_cast<float>(count);
+    // Cells are even, unless a word is wider than its share: then each takes its word's width and
+    // an even part of what is left, so no word is broken.
+    const float even = r.w / static_cast<float>(count);
+    float words = 0.0f;
+    bool uneven = false;
     for (int i = 0; i < count; ++i) {
+        const float w = label_width(k.regular, cs, cells[i].caption);
+        words += w;
+        uneven = uneven || w > even;
+    }
+    const float spare = (r.w - words) / static_cast<float>(count);
+    float x0 = r.x;
+    for (int i = 0; i < count; ++i) {
+        const float cell_w = uneven ? label_width(k.regular, cs, cells[i].caption) + spare : even;
         FitText value;
         value.format("%d", cells[i].value);
         const ImVec2 vz = text_size(k.bold, vs, value.c_str());
-        const FitText caption = fit(k.regular, cs, cells[i].caption, cell_w);
-        const ImVec2 cz = text_size(k.regular, cs, caption.c_str());
+        const ImVec2 cz = text_size(k.regular, cs, cells[i].caption);
         const float block = vz.y + cz.y;
-        const float x0 = r.x + static_cast<float>(i) * cell_w;
         const float y = r.y + (r.h - block) * 0.5f;
         // The number over its word, each centred in its line's box by its ink.
         const Box value_slot{x0, y, x0 + cell_w, y + vz.y};
@@ -167,7 +182,9 @@ void grade_counts_row(Kit& k, ImDrawList* dl, const RectF& r, const FigureCell* 
         } else {
             label_at(k, dl, k.bold, vs, value_slot, LabelAlign::Centre, col::kText2, value.c_str());
         }
-        label_at(k, dl, k.regular, cs, word_slot, LabelAlign::Centre, col::kText2, caption.c_str());
+        face_label(k, dl, k.regular, cs, word_slot, LabelAlign::Centre, col::kText2,
+                   cells[i].caption);
+        x0 += cell_w;
     }
 }
 

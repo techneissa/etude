@@ -52,8 +52,6 @@ class SummaryPageView {
     int tab_ = 0; // 0 Timing, 1 Board, 2 Runs
     Period period_ = Period::Month;
     SummaryChart chart_;
-    SegmentFit tab_fit_;    // the header's tab words, cut to their cells
-    SegmentFit period_fit_; // the same for the Board's Week | Month | All
 };
 
 } // namespace etude::app::ui

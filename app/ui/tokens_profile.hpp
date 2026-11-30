@@ -11,7 +11,8 @@ namespace etude::app::ui {
 namespace profile_tok {
 inline constexpr float kChipAvatar = 24.0f; // the avatar disc inside the top row's chip
 inline constexpr float kChipMinW = 104.0f;  // the chip's least width (a short name)
-inline constexpr float kChipTextMax = 112.0f; // the name's room in the chip; a longer one is cut
+inline constexpr float kChipTextMax =
+    112.0f; // the name's room in the chip, wider where two lines do not hold it
 inline constexpr float kPanelW = 580.0f;    // "Who's playing", at most
 inline constexpr float kPanelPad = tok::kS3;
 inline constexpr float kHeadH = tok::kHit;  // the panel's title row, with the Edit button

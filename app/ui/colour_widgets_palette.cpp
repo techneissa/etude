@@ -8,7 +8,6 @@
 #include "icons.hpp"
 #include "kit_colour.hpp"
 #include "kit_core.hpp"
-#include "kit_fit.hpp"
 #include "kit_hands.hpp"
 #include "kit_icon.hpp"
 #include "kit_text.hpp"
@@ -171,10 +170,10 @@ Press draw_palette_cell(Kit& k, ImDrawList* dl, const PaletteCell& c, ColorSchem
     ImFont* font = c.on ? k.bold : k.regular;
     const float isize = k.s(tok::kIconSm);
     const float sw = c.strip != nullptr ? strip_width(k, scheme) : isize;
-    const FitText name = fit(font, size, c.name, std::max(0.0f, c.width - sw - pad * 3.0f));
+    const float name_w = std::max(0.0f, c.width - sw - pad * 3.0f);
     const float cy = (fa.y + fb.y) * 0.5f;
-    label_at(k, dl, font, size, {fa.x + pad, fa.y, fb.x, fb.y}, LabelAlign::Left,
-             c.on ? col::kText : col::kText2, name.c_str());
+    face_label(k, dl, font, size, {fa.x + pad, fa.y, fa.x + pad + name_w, fb.y}, LabelAlign::Left,
+               c.on ? col::kText : col::kText2, c.name);
     if (c.strip != nullptr) {
         audit::note(c.id, c.a, {c.a.x + c.width, c.a.y + h}, InkKind::Target);
         strip_dots(k, dl, *c.strip, scheme, fb.x - pad, cy);
@@ -303,11 +302,14 @@ void scheme_chips(Kit& k, LookSettings& look, float width) {
         if (!audit::icons_hidden()) {
             scheme_icon(k, dl, look, chip.scheme, icon_c, isize);
         }
-        const FitText shown = fit(on ? k.bold : k.regular, csize, chip.caption, cw);
-        const ImVec2 ts = text_size(on ? k.bold : k.regular, csize, shown.c_str());
-        label_at(k, dl, on ? k.bold : k.regular, csize,
-                 {a.x, b.y - ts.y - k.s(tok::kS2), b.x, b.y - k.s(tok::kS2)}, LabelAlign::Centre,
-                 on ? col::kAccent : col::kText2, shown.c_str());
+        // The caption sits at the chip's foot; one of two words in a narrow chip grows upwards.
+        ImFont* const face_font = on ? k.bold : k.regular;
+        const std::vector<std::string>& shown = wrapped_lines(face_font, csize, chip.caption, cw);
+        const float ty = text_size(face_font, csize, chip.caption).y;
+        const float foot = b.y - k.s(tok::kS2);
+        const float top = foot - ty - lines_height(csize, shown.size() - 1);
+        label_lines(k, dl, face_font, csize, {a.x, top, b.x, foot}, LabelAlign::Centre,
+                    on ? col::kAccent : col::kText2, shown);
         if (tapped(pressed) && !on) {
             look.color_scheme = chip.scheme;
             g_picker.swatch = -1;

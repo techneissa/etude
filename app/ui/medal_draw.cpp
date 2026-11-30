@@ -3,7 +3,6 @@
 
 #include "kit_colour.hpp"
 #include "kit_core.hpp"
-#include "kit_fit.hpp"
 #include "kit_icon.hpp"
 #include "kit_text.hpp"
 #include "medal_atlas.hpp"
@@ -141,14 +140,13 @@ void draw_medal(const Kit& k, ImDrawList* dl, etude::Achievement achievement, in
 
 void name_and_title(const Kit& k, ImDrawList* dl, const Box& slot, float size, const char* name, const char* title,
                     ImVec4 ink) {
-    const float name_w = text_size(k.bold, size, name).x;
+    const float name_w = label_width(k.bold, size, name);
     char tail[192];
     std::snprintf(tail, sizeof tail, "\xC2\xB7 %s", title);
     const float gap = size * progress_tok::kTitleGap;
     const float tail_w = text_size(k.regular, size, tail).x;
     if (title[0] == '\0' || name_w + gap + tail_w > slot.w()) {
-        const FitText cut = fit(k.bold, size, name, slot.w());
-        label_at(k, dl, k.bold, size, slot, LabelAlign::Left, ink, cut.c_str());
+        face_label(k, dl, k.bold, size, slot, LabelAlign::Left, ink, name);
         return;
     }
     label_at(k, dl, k.bold, size, slot, LabelAlign::Left, ink, name);
@@ -158,14 +156,13 @@ void name_and_title(const Kit& k, ImDrawList* dl, const Box& slot, float size, c
 
 void name_title_medal(const Kit& k, ImDrawList* dl, const Box& slot, float size, const char* name, int title,
                       ImVec4 ink) {
-    const float name_w = text_size(k.bold, size, name).x;
+    const float name_w = label_width(k.bold, size, name);
     const char* words = title > 0 ? etude::tier_title(title).data() : ""; // a view of a literal: terminated
     const float gap = size * 0.4f;
     const float d = size * 1.35f;
     const float words_w = text_size(k.regular, size, words).x;
     if (title <= 0 || name_w + gap + d + gap * 0.6f + words_w > slot.w()) {
-        const FitText cut = fit(k.bold, size, name, slot.w());
-        label_at(k, dl, k.bold, size, slot, LabelAlign::Left, ink, cut.c_str());
+        face_label(k, dl, k.bold, size, slot, LabelAlign::Left, ink, name);
         return;
     }
     label_at(k, dl, k.bold, size, slot, LabelAlign::Left, ink, name);

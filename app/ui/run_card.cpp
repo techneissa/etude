@@ -3,17 +3,18 @@
 
 #include "bar.hpp" // begin_layer
 #include "card_kit.hpp"
+#include "fit_text.hpp"
 #include "icon_audit.hpp"
 #include "icons.hpp"
 #include "kit_card.hpp"
 #include "kit_colour.hpp"
 #include "kit_core.hpp"
-#include "kit_fit.hpp"
 #include "kit_icon.hpp"
 #include "kit_label_stack.hpp"
 #include "kit_motion.hpp"
 #include "kit_state.hpp"
 #include "kit_text.hpp"
+#include "progress_charts.hpp" // begin_card_rows
 #include "tokens.hpp"
 
 #include "etude/grade_palette.hpp"
@@ -121,11 +122,9 @@ void check_in_headline(Kit& k, ImDrawList* dl, const TroubleRun& run, const RunC
     }
     const float s1 = k.s(tok::kBody);
     const float s2 = k.s(tok::kLabel);
-    const FitText a = fit(k.bold, s1, first, text_w);
-    const FitText b = fit(k.regular, s2, second, text_w);
-    const StackLine top{k.bold, s1, col::kText, a.c_str()};
-    const StackLine bottom{k.regular, s2, col::kText2, b.c_str()};
-    label_stack(k, dl, {text_x, l.text.y, l.text.right(), l.text.bottom()}, top, &bottom);
+    const StackLine top{k.bold, s1, col::kText, first.c_str()};
+    const StackLine bottom{k.regular, s2, col::kText2, second.c_str()};
+    face_stack(k, dl, {text_x, l.text.y, text_x + text_w, l.text.bottom()}, top, &bottom);
 }
 
 // The top of the check-in: how many of each grade the bar got, the results card's counts row.
@@ -156,8 +155,7 @@ void check_in_stats(Kit& k, ImDrawList* dl, const TroubleRun& run, const RunCard
             value.assign(kDash);
         }
         const ImVec2 vz = text_size(k.bold, vs, value.c_str());
-        const FitText c = fit(k.regular, cs, caption, cell_w);
-        const ImVec2 cz = text_size(k.regular, cs, c.c_str());
+        const ImVec2 cz = text_size(k.regular, cs, caption);
         const float x0 = l.stats.x + static_cast<float>(i) * cell_w;
         const float y = l.stats.y + (l.stats.h - vz.y - cz.y) * 0.5f;
         // The number over its word, each centred in its line's box by its ink.
@@ -174,7 +172,7 @@ void check_in_stats(Kit& k, ImDrawList* dl, const TroubleRun& run, const RunCard
             label_at(k, dl, k.bold, vs, value_slot, LabelAlign::Centre,
                      i == 0 && p.passes > 0 ? col::kText : col::kText2, value.c_str());
         }
-        label_at(k, dl, k.regular, cs, word_slot, LabelAlign::Centre, col::kText2, c.c_str());
+        face_label(k, dl, k.regular, cs, word_slot, LabelAlign::Centre, col::kText2, caption);
     }
 }
 
@@ -205,11 +203,9 @@ void summary_headline(Kit& k, ImDrawList* dl, const TroubleRun& run, const RunCa
     }
     const float s1 = k.s(tok::kBody);
     const float s2 = k.s(tok::kLabel);
-    const FitText a = fit(k.bold, s1, first, text_w);
-    const FitText b = fit(k.regular, s2, second, text_w);
-    const StackLine top{k.bold, s1, col::kText, a.c_str()};
-    const StackLine bottom{k.regular, s2, col::kText2, b.c_str()};
-    label_stack(k, dl, {text_x, l.text.y, l.text.right(), l.text.bottom()}, top, &bottom);
+    const StackLine top{k.bold, s1, col::kText, first.c_str()};
+    const StackLine bottom{k.regular, s2, col::kText2, second.c_str()};
+    face_stack(k, dl, {text_x, l.text.y, text_x + text_w, l.text.bottom()}, top, &bottom);
 }
 
 // The bar's grades that happened, each its number in the grade's colour and its word: "9 Perfect  3
@@ -251,26 +247,56 @@ void summary_row(Kit& k, ImDrawList* dl, const TroubleRun& run, int index, const
     const BarProgress& p = run.progress(index);
     figure_row_face(k, dl, cell);
     const float pad = k.s(tok::kS3);
-    // With the counts line the first line sits in the upper part of the row.
-    const Box line{cell.x, cell.y, cell.right(), cell.y + cell.h * (counts ? 0.66f : 1.0f)};
-    const float cy = line.cy();
     const float s1 = k.s(tok::kLabel);
     const float s2 = k.s(tok::kCaption);
-    // The columns: the name, the change, the ending.
-    const float name_w = (cell.w - 2.0f * pad) * 0.34f;
-    const float change_w = (cell.w - 2.0f * pad) * 0.30f;
+    // The columns: the name, the change, the ending; the first two give up room the ending's words
+    // need and they do not.
     FitText name;
     bar_name(bar, &name);
-    const FitText n = fit(k.bold, s1, name, name_w);
-    label_at(k, dl, k.bold, s1, {cell.x + pad, line.y0, cell.x + pad + name_w, line.y1},
-             LabelAlign::Left, col::kText, n.c_str());
-
-    const float cx = cell.x + pad + name_w;
     const int after = p.passes > 0 ? p.accuracy_pct() : -1;
     const float bw = accuracy_width(k.bold, s1, bar.before_pct);
     const float aw = accuracy_width(k.bold, s1, after);
     const float arrow = k.s(tok::kIconSm);
     const float arrow_w = arrow + 2.0f * k.s(tok::kS1);
+    FitText end;
+    if (p.passes > 0) {
+        end.format("%s %s %d pass%s", end_word(p.end), kDot, p.passes, p.passes == 1 ? "" : "es");
+    } else {
+        end.assign(end_word(p.end));
+    }
+    const float inner = cell.w - 2.0f * pad;
+    const float name_own = label_width(k.bold, s1, name.c_str()) + k.s(tok::kS2);
+    const float change_own = bw + arrow_w + aw + k.s(tok::kS2);
+    const float end_own = label_width(k.regular, s2, end.c_str());
+    float name_w = inner * 0.34f;
+    // The numbers never run into the ending.
+    float change_w = std::max(inner * 0.30f, bw + arrow_w + aw);
+    if (end_own > inner - name_w - change_w) {
+        name_w = std::min(name_w, name_own);
+        change_w = std::min(change_w, change_own);
+    }
+    // With the counts line the first line sits in the upper part of the row.
+    float line_h = cell.h * (counts ? 0.66f : 1.0f);
+    // Where the ending's words cannot wrap beside the numbers, they take the row's second line, in
+    // the counts' place.
+    const float end_room = inner - name_w - change_w;
+    const bool below =
+        end_own > end_room &&
+        (widest_word(k.regular, label_size(s2), end.view()) > end_room ||
+         lines_height(label_size(s2),
+                      wrapped_lines(k.regular, label_size(s2), end.view(), end_room).size()) >
+             line_h);
+    if (below) {
+        line_h = cell.h * 0.5f;
+        change_w = change_own;
+        name_w = std::min(name_own, std::max(0.0f, inner - change_w));
+    }
+    const Box line{cell.x, cell.y, cell.right(), cell.y + line_h};
+    const float cy = line.cy();
+    face_label(k, dl, k.bold, s1, {cell.x + pad, line.y0, cell.x + pad + name_w, line.y1},
+               LabelAlign::Left, col::kText, name.view());
+
+    const float cx = cell.x + pad + name_w;
     float x = cx + std::max(0.0f, (change_w - bw - arrow_w - aw) * 0.5f);
     accuracy_text(k, dl, k.bold, s1, {x, line.y0, x + bw, line.y1}, LabelAlign::Left,
                   bar.before_pct);
@@ -279,17 +305,11 @@ void summary_row(Kit& k, ImDrawList* dl, const TroubleRun& run, int index, const
     x += arrow + k.s(tok::kS1);
     accuracy_text(k, dl, k.bold, s1, {x, line.y0, x + aw, line.y1}, LabelAlign::Left, after);
 
-    FitText end;
-    if (p.passes > 0) {
-        end.format("%s %s %d pass%s", end_word(p.end), kDot, p.passes, p.passes == 1 ? "" : "es");
-    } else {
-        end.assign(end_word(p.end));
-    }
-    const float ex = cx + change_w;
-    const FitText e = fit(k.regular, s2, end, cell.right() - pad - ex);
-    label_at(k, dl, k.regular, s2, {ex, line.y0, cell.right() - pad, line.y1}, LabelAlign::Right,
-             p.end == BarEnd::Cleared ? col::kText : col::kText2, e.c_str());
-    if (counts) {
+    const Box ending = below ? Box{cell.x + pad, line.y1, cell.right() - pad, cell.bottom()}
+                             : Box{cx + change_w, line.y0, cell.right() - pad, line.y1};
+    face_label(k, dl, k.regular, s2, ending, below ? LabelAlign::Left : LabelAlign::Right,
+               p.end == BarEnd::Cleared ? col::kText : col::kText2, end.view());
+    if (counts && !below) {
         row_counts_line(k, dl, p,
                         {cell.x + pad, cell.y + cell.h * 0.5f, cell.right() - pad, cell.bottom()});
     }
@@ -357,9 +377,16 @@ RunCardAction RunCardView::draw(Kit& k, const TroubleRun* run, const RectF& area
             }
         } else {
             summary_headline(k, dl, *run, l);
+            const CardScroll scroll{
+                l.scrolls ? Box{l.list.x, l.list.y, l.list.right(), l.list.bottom()} : Box{},
+                l.rows_end};
+            const CardRows rows = begin_card_rows(dl, "##run-rows", scroll);
             for (int i = 0; i < l.row_count; ++i) {
-                summary_row(k, dl, *run, i, l.rows[static_cast<std::size_t>(i)], l.row_counts);
+                RectF cell = l.rows[static_cast<std::size_t>(i)];
+                cell.y += rows.by;
+                summary_row(k, rows.list, *run, i, cell, l.row_counts);
             }
+            end_card_rows(k, scroll, rows);
             if (card_button(k, "##run-done", {icon::kCheck}, "Done", l.button_cells[0], true)) {
                 action = RunCardAction::Done;
             }

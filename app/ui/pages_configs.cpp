@@ -15,7 +15,6 @@
 #include "kit_buttons.hpp"
 #include "kit_colour.hpp"
 #include "kit_core.hpp"
-#include "kit_fit.hpp"
 #include "kit_icon.hpp"
 #include "kit_press.hpp"
 #include "kit_rows.hpp"
@@ -287,10 +286,10 @@ bool copy_pill(Kit& k, int index, const Profile& p, float w, ImVec2 pos) {
     const float d = k.s(configs_tok::kAvatar);
     profile_avatar(k, dl, {face.x0 + k.s(tok::kS2) + d * 0.5f, face.cy()}, d, p);
     const float tx = face.x0 + k.s(tok::kS2) + d + k.s(tok::kS2);
-    const FitText shown =
-        fit(k.regular, k.s(tok::kBody), p.name, face.x1 - k.s(tok::kS3) - tx + 1.0f);
-    label_at(k, dl, k.regular, k.s(tok::kBody), {tx, face.y0, face.x1 - k.s(tok::kS3), face.y1},
-             LabelAlign::Left, state_ink(st, col::kText), shown.c_str());
+    const SteppedLines shown = face_lines(k.regular, k.s(tok::kBody), k.s(tok::kCaption), p.name,
+                                          face.x1 - k.s(tok::kS3) - tx + 1.0f, face.h());
+    label_lines(k, dl, k.regular, shown.size, {tx, face.y0, face.x1 - k.s(tok::kS3), face.y1},
+                LabelAlign::Left, state_ink(st, col::kText), *shown.lines);
     return tapped(pressed);
 }
 
@@ -320,9 +319,8 @@ void copy_row(Kit& k) {
             continue;
         }
         others[n] = &p;
-        // The name's whole width: a pill never cuts it; pills that do not fit a line go on the
-        // next.
-        const float text_w = text_size(k.regular, k.s(tok::kBody), p.name.c_str()).x;
+        // The name's whole width as it is drawn: pills that do not fit a line go on the next.
+        const float text_w = label_width(k.regular, k.s(tok::kBody), p.name.c_str());
         widths[n] = configs_pill_width(text_w + 1.0f, k.u);
         ++n;
     }

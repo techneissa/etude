@@ -75,10 +75,9 @@ inline std::uint32_t profile_visible_colour(std::uint32_t rgb) {
 
 // ---- The chip in the top row --------------------------------------------------------------------
 
-// The chip's width for a name `text_w` wide: the avatar, the name (cut to `kChipTextMax`), a
-// chevron, and the padding between; never under `kChipMinW`.
-inline float profile_chip_width(float text_w, float u) {
-    const float text = std::min(text_w, profile_tok::kChipTextMax * u);
+// The chip's width for a name given `text` of room: the avatar, the name, a chevron, and the
+// padding between; never under `kChipMinW`.
+inline float profile_chip_width(float text, float u) {
     const float w = (tok::kS3 + profile_tok::kChipAvatar + tok::kS2) * u + text +
                     (tok::kS2 + tok::kIconSm + tok::kS3) * u;
     return std::max(w, profile_tok::kChipMinW * u);
@@ -103,15 +102,18 @@ struct ProfilePanelPlan {
     bool scrolls = false;              // more tiles than the window holds: the grid scrolls
     float content_h = 0.0f;            // the tiles' height together
     Box progress;                      // the "Progress and household" row (empty without it)
+    bool progress_scrolls = false;     // ... scrolling after the tiles, where no tile fits above it
 };
 
 // The panel under the top row. `anchor_x` is the chip's left edge, `top_y` the top row's bottom,
 // `display` the window, `profiles` how many there are. The tiles are big (the avatar over the name
 // over the streak) when they fit, else flat rows; either way every profile and the Add tile show,
 // and where even flat rows are too many for the window (sixteen people on a small one) the grid
-// scrolls. `with_progress`: the "Progress and household" row under the tiles.
-inline ProfilePanelPlan plan_profile_panel(float anchor_x, float top_y, const Box& display,
-                                           float u, std::size_t profiles, bool with_progress) {
+// scrolls. `with_progress`: the "Progress and household" row under the tiles. `more(tile_w,
+// avatar, flat)`: how much taller a tile that wide must be for the household's longest words.
+template <class More>
+ProfilePanelPlan plan_profile_panel(float anchor_x, float top_y, const Box& display, float u,
+                                    std::size_t profiles, bool with_progress, const More& more) {
     namespace pt = profile_tok;
     ProfilePanelPlan p;
     const float margin = tok::kS3 * u;
@@ -141,11 +143,17 @@ inline ProfilePanelPlan plan_profile_panel(float anchor_x, float top_y, const Bo
     const std::array<Fit, 3> fits{{{pt::kTileH, pt::kTileMinW, pt::kAvatarBig, false, false},
                                    {pt::kTileShortH, pt::kTileMinW, pt::kAvatarShort, false, true},
                                    {pt::kTileFlatH, pt::kTileFlatMinW, pt::kAvatarFlat, true, false}}};
+    const auto width_for = [&](std::size_t cols) {
+        return (w - 2.0f * pad - static_cast<float>(cols - 1) * gap) / static_cast<float>(cols);
+    };
+    const auto height_for = [&](const Fit& f, std::size_t cols) {
+        return f.tile_h * u + more(width_for(cols), f.avatar * u, f.flat);
+    };
     Fit chosen = fits.back();
     std::size_t cols = std::min<std::size_t>(cols_for(chosen.min_w), 5);
     for (const Fit& f : fits) {
         const std::size_t c = std::min<std::size_t>(cols_for(f.min_w), 5);
-        const float h = static_cast<float>(rows_for(c)) * (f.tile_h * u + gap) - gap;
+        const float h = static_cast<float>(rows_for(c)) * (height_for(f, c) + gap) - gap;
         if (chrome + h <= room) {
             chosen = f;
             cols = c;
@@ -156,15 +164,21 @@ inline ProfilePanelPlan plan_profile_panel(float anchor_x, float top_y, const Bo
     p.shorter = chosen.shorter;
     p.avatar = chosen.avatar * u;
     const std::size_t rows = rows_for(cols);
-    const float tile_w = (w - 2.0f * pad - static_cast<float>(cols - 1) * gap) / static_cast<float>(cols);
-    const float tile_h = chosen.tile_h * u;
+    const float tile_w = width_for(cols);
+    const float tile_h = height_for(chosen, cols);
     p.content_h = static_cast<float>(rows) * (tile_h + gap) - gap;
     float grid_h = p.content_h;
     if (chrome + grid_h > room) {
-        grid_h = std::max(tile_h, room - chrome); // the grid scrolls
+        grid_h = std::max(tok::kHit * u, room - chrome); // the grid scrolls
         p.scrolls = true;
+        p.progress_scrolls = with_progress && room - chrome < tile_h;
     }
-    const float h = pad + pt::kHeadH * u + gap + grid_h + row + pad;
+    if (p.progress_scrolls) {
+        grid_h = std::max(tok::kHit * u, room - chrome + row);
+        p.content_h += row;
+    }
+    const float below = p.progress_scrolls ? 0.0f : row;
+    const float h = pad + pt::kHeadH * u + gap + grid_h + below + pad;
     p.panel = {x, y, x + w, y + h};
     p.title = {x + pad + tok::kS1 * u, y + pad, x + w - pad - pt::kEditW * u, y + pad + pt::kHeadH * u};
     p.edit = {x + w - pad - pt::kEditW * u, y + pad, x + w - pad, y + pad + pt::kHeadH * u};
@@ -176,9 +190,17 @@ inline ProfilePanelPlan plan_profile_panel(float anchor_x, float top_y, const Bo
         p.tile[i] = {tx, ty, tx + tile_w, ty + tile_h};
     }
     if (with_progress) {
-        p.progress = {x + pad, gy + grid_h + gap, x + w - pad, gy + grid_h + gap + pt::kRowH * u};
+        const float at = p.progress_scrolls ? gy + p.content_h - pt::kRowH * u : gy + grid_h + gap;
+        p.progress = {x + pad, at, x + w - pad, at + pt::kRowH * u};
     }
     return p;
+}
+
+// The same with no words that make a tile taller.
+inline ProfilePanelPlan plan_profile_panel(float anchor_x, float top_y, const Box& display, float u,
+                                           std::size_t profiles, bool with_progress) {
+    return plan_profile_panel(anchor_x, top_y, display, u, profiles, with_progress,
+                              [](float, float, bool) { return 0.0f; });
 }
 
 // ---- The sheet ----------------------------------------------------------------------------------
@@ -294,14 +316,15 @@ inline float profile_confirm_title_down(float pt) {
 // The tight confirm (over the keyboard): the heading with the warning at the right of the same row,
 // the line of what is lost under them when `description`, then one row of Cancel, the field and
 // Delete, each a hit tall. By default the least one: no description, the heading a step down.
-inline float tight_confirm_height(float u, int step, bool description = false, float title_pt = 0.0f,
-                                  int title_lines = 1) {
+inline float tight_confirm_height(float u, int step, bool description = false,
+                                  float title_pt = 0.0f, int title_lines = 1, int said_lines = 1) {
     const float title = title_pt > 0.0f ? title_pt : profile_confirm_title_down(profile_confirm_title(step));
     const float gap = tok::kS2 * u;
     const float heading = static_cast<float>(title_lines) * title * profile_tok::kConfirmLineRatio * u;
     return gap + std::max(heading, profile_confirm_line_h(step) * u) +
-           (description ? profile_confirm_line_h(step) * u : 0.0f) + gap +
-           tok::kHit * tok::popup_grow(step) * u;
+           (description ? static_cast<float>(said_lines) * profile_confirm_line_h(step) * u
+                        : 0.0f) +
+           gap + tok::kHit * tok::popup_grow(step) * u;
 }
 
 // The keyboard under the sheet: the window's whole width, its keys leaving the tight sheet (or the
@@ -497,10 +520,11 @@ struct ConfirmVariant {
     float title_pt;   // Tight only: the heading's size
 };
 
-inline float profile_confirm_height(float u, const ConfirmVariant& v, int step, int title_lines = 1) {
+inline float profile_confirm_height(float u, const ConfirmVariant& v, int step, int title_lines = 1,
+                                    int said_lines = 1) {
     namespace pt = profile_tok;
     if (v.form == ConfirmForm::Tight) {
-        return tight_confirm_height(u, step, v.description, v.title_pt, title_lines);
+        return tight_confirm_height(u, step, v.description, v.title_pt, title_lines, said_lines);
     }
     const float gap = tok::kS2 * u;
     const float hit = tok::kHit * u * tok::popup_grow(step);
@@ -522,8 +546,8 @@ inline std::array<ConfirmVariant, 4> confirm_variants(int step) {
 // The tight card's rows from its top: the heading at the left of the row and the warning (`warning_w`
 // wide, 0: the whole row) at its right, the description when it stays, then Cancel, the field and
 // Delete in one row a hit tall.
-inline void lay_out_tight_confirm(ProfileConfirmPlan& p, const ConfirmVariant& v, float u, int title_lines,
-                                  float warning_w) {
+inline void lay_out_tight_confirm(ProfileConfirmPlan& p, const ConfirmVariant& v, float u,
+                                  int title_lines, float warning_w, int said_lines = 1) {
     namespace pt = profile_tok;
     const float gap = tok::kS2 * u;
     const float line_h = profile_confirm_line_h(p.step) * u;
@@ -539,8 +563,9 @@ inline void lay_out_tight_confirm(ProfileConfirmPlan& p, const ConfirmVariant& v
     p.line[static_cast<std::size_t>(p.lines - 1)] = {warn_x, cy, x1, cy + row_h}; // the warning
     cy += row_h;
     if (v.description) {
-        p.line[0] = {x0, cy, x1, cy + line_h};
-        cy += line_h;
+        const float said_h = static_cast<float>(said_lines) * line_h;
+        p.line[0] = {x0, cy, x1, cy + said_h};
+        cy += said_h;
     }
     cy += gap;
     const float grow = tok::popup_grow(p.step);
@@ -555,9 +580,11 @@ inline void lay_out_tight_confirm(ProfileConfirmPlan& p, const ConfirmVariant& v
 // richest that fits below the top of the window (reaching over the top row, which the host then
 // leaves out), else the least one at the top of the window. The card ends at the keys' top at the
 // lowest: the keys' own pad keeps it 2 mm from their hit areas. `title_lines` lines of heading; the
-// tight card's warning is `warning_w` wide (measured by the caller).
-inline ProfileConfirmPlan plan_profile_confirm(float anchor_x, float top_y, const Box& display, float u,
-                                               float keys_top, int title_lines = 1, float warning_w = 0.0f) {
+// tight card's warning is `warning_w` wide and its line of what is lost takes `said_lines`
+// (measured by the caller).
+inline ProfileConfirmPlan plan_profile_confirm(float anchor_x, float top_y, const Box& display,
+                                               float u, float keys_top, int title_lines = 1,
+                                               float warning_w = 0.0f, int said_lines = 1) {
     namespace pt = profile_tok;
     ProfileConfirmPlan p;
     p.step = tok::wide_step(display.w());
@@ -571,26 +598,27 @@ inline ProfileConfirmPlan plan_profile_confirm(float anchor_x, float top_y, cons
     const float x = std::clamp(anchor_x, margin, std::max(margin, display.x1 - margin - w));
     const std::array<ConfirmVariant, 4> variants = confirm_variants(p.step);
     ConfirmVariant v = variants.back();
-    float y = keys_top - profile_confirm_height(u, v, p.step, title_lines);
+    float y = keys_top - profile_confirm_height(u, v, p.step, title_lines, said_lines);
     bool found = false;
     // Under the top row, then at the top of the window with air above, then with half of it.
     for (const float top : {top_y + gap, display.y0 + gap, display.y0 + gap * 0.5f}) {
         for (const ConfirmVariant& c : variants) {
-            if (!found && top + profile_confirm_height(u, c, p.step, title_lines) <= keys_top) {
+            if (!found &&
+                top + profile_confirm_height(u, c, p.step, title_lines, said_lines) <= keys_top) {
                 v = c;
                 y = top;
                 found = true;
             }
         }
     }
-    const float h = profile_confirm_height(u, v, p.step, title_lines);
+    const float h = profile_confirm_height(u, v, p.step, title_lines, said_lines);
     // A card the window's height can hardly hold reaches the top edge, never the keys.
     y = std::max(display.y0, y);
     p.form = v.form;
     p.title_pt = profile_confirm_title(p.step);
     p.card = {x, y, x + w, y + h};
     if (v.form == ConfirmForm::Tight) {
-        lay_out_tight_confirm(p, v, u, title_lines, warning_w);
+        lay_out_tight_confirm(p, v, u, title_lines, warning_w, said_lines);
         return p;
     }
     const float inner0 = x + pad;

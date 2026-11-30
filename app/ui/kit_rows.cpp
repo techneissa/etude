@@ -6,7 +6,6 @@
 #include "kit_colour.hpp"
 #include "kit_core.hpp"
 #include "kit_detail_rows.hpp"
-#include "kit_fit.hpp"
 #include "kit_icon.hpp"
 #include "kit_label_stack.hpp"
 #include "kit_state.hpp"
@@ -25,16 +24,23 @@ namespace etude::app::ui {
 
 namespace {
 
-// Two lines of words in `box`, the title over the detail, each cut to the box's width.
+// The words in `box`, the title over the detail, each on as many lines as the box's width takes.
 void two_lines(Kit& k, ImDrawList* dl, const Box& box, const char* label, const char* detail,
                ImVec4 label_ink, ImVec4 detail_ink, ImFont* title_font, float title_size,
                float detail_size) {
-    const FitText top = fit(title_font, title_size, label, box.w());
-    const FitText bottom = fit(k.regular, detail_size, detail, box.w());
-    const StackLine title{title_font, title_size, label_ink, top.c_str()};
-    const StackLine sub{k.regular, detail_size, detail_ink, bottom.c_str()};
-    label_stack(k, dl, box, title, &sub);
+    const StackLine title{title_font, title_size, label_ink, label};
+    const StackLine sub{k.regular, detail_size, detail_ink, detail};
+    face_stack(k, dl, box, title, &sub);
 }
+
+float words_height(ImFont* title_font, float title_size, const char* title, ImFont* detail_font,
+                   float detail_size, const char* detail, float width) {
+    return lines_height(title_size, wrapped_lines(title_font, title_size, title, width).size()) +
+           lines_height(detail_size, wrapped_lines(detail_font, detail_size, detail, width).size());
+}
+
+// A tile's words start past its icon.
+float tile_words_x(const Kit& k) { return 2.0f * k.s(tok::kS3) + k.s(tok::kIconLg); }
 
 Box box_of(ImVec2 origin, const Rect& r) {
     return {origin.x + r.x, origin.y + r.y, origin.x + r.right(), origin.y + r.bottom()};
@@ -83,10 +89,19 @@ bool detail_tile(Kit& k, const char* id, const char* icon, const char* title, co
     const float pad = k.s(tok::kS3);
     const float icon_size = k.s(tok::kIconLg);
     glyph(k, dl, icon, {tile.x0 + pad + icon_size * 0.5f, tile.cy()}, icon_size, sub_ink);
-    const float x = tile.x0 + pad + icon_size + pad;
+    const float x = tile.x0 + tile_words_x(k);
     two_lines(k, dl, {x, tile.y0, tile.x1 - pad, tile.y1}, title, detail, ink, sub_ink, k.regular,
               k.s(tok::kBody), k.s(tok::kLabel));
     return tapped(pressed);
+}
+
+float switch_detail_words_height(const Kit& k, const char* label, const char* detail, float width) {
+    return words_height(k.bold, k.s(tok::kTitle), label, k.regular, k.s(tok::kBody), detail, width);
+}
+
+float detail_tile_words_height(const Kit& k, const char* title, const char* detail, float tile_w) {
+    return words_height(k.regular, k.s(tok::kBody), title, k.regular, k.s(tok::kLabel), detail,
+                        tile_w - tile_words_x(k) - k.s(tok::kS3));
 }
 
 namespace {

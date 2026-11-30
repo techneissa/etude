@@ -77,8 +77,9 @@ void Ui::Impl::decide_bar(DrawFrame& d) {
                         !on_profile && !im.scale_pill.contains(m);
     const bool hovering = in_row && !k.touch;
     d.library_up = (im.library.is_open() && im.library_port != nullptr) || im.learn.is_open();
-    const bool modal = d.modal =
-        im.open || im.editor->is_open() || d.library_up || im.crash.sheet_up();
+    const bool modal = d.modal = im.open || im.editor->is_open() || d.library_up ||
+                                 im.crash.sheet_up() || im.key_ring_demo.is_open() ||
+                                 im.medal_demo.is_open();
     // Pinned, unless the window cannot hold the bar and its section band (core BarFit): then the
     // bar hides after a while as usual, the toast says so once, and the setting stays for a bigger
     // window.

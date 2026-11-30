@@ -68,6 +68,7 @@ struct SummaryLayout {
     std::array<SummaryBarCell, summary_tok::kBars> bars{};
     int bar_count = 0;
     bool stacked_bars = false; // the cells are a row, their words two lines
+    RectF bar_strip;           // where that row is wider than the page and scrolls sideways
     RectF actions;             // the row for Watch replay and Practise these bars
     SummaryBoard board;        // the Board tab's parts, when it is the one showing
     SummaryRuns runs;          // the Runs tab's parts, when it is the one showing
@@ -84,6 +85,11 @@ struct SummaryContent {
     int bars = 0;           // worst bars to name (at most `summary_tok::kBars` are placed)
     bool timing = true;     // there is timing to show (Flow Mode, notes kept)
     bool hands = true;      // two hands were practised
+    // Where a bar's words do not fit its place at the smallest type (pixels at the card's scale;
+    // 0 where they do): a wide page's row grows this tall; a narrow page's cells grow this wide,
+    // and their row scrolls sideways.
+    float bar_row_words_h = 0.0f;
+    float bar_cell_w = 0.0f;
 };
 
 namespace summary_detail {
@@ -100,6 +106,8 @@ struct Plan {
     bool ruler = false;
     bool bars = false;
     int bar_count = 0;
+    float bar_row_words_h = 0.0f;
+    float bar_cell_w = 0.0f;
     BoardPlan board;
     bool runs = false;       // the Runs tab: the chart fills the body
     bool runs_label = false; // ... under its label
@@ -117,13 +125,18 @@ struct Plan {
         h += hands ? gap + 2.0f * summary_tok::kHandRowH * sc : 0.0f;
         return h;
     }
+    // A wide page's bar row; a narrow page's cells keep one hit.
+    float bar_row_h() const {
+        return wide ? std::max(hit(), bar_row_words_h + (tok::kHit - summary_tok::kBarFace) * sc)
+                    : hit();
+    }
     float bars_h() const {
         if (!bars) {
             return 0.0f;
         }
-        return wide ? summary_tok::kLabelH * sc + static_cast<float>(bar_count) * hit() +
+        return wide ? summary_tok::kLabelH * sc + static_cast<float>(bar_count) * bar_row_h() +
                           static_cast<float>(bar_count - 1) * dead()
-                    : hit();
+                    : bar_row_h();
     }
     // Wide: the columns side by side. Narrow: the timing and hands, then the bars' row.
     float body_h() const {
@@ -222,6 +235,8 @@ inline Plan fit_plan(const RectF& area, const CardSize& size, const SummaryConte
     p.pad = tok::kS4 * p.sc;
     p.gap = tok::kS2 * p.sc;
     p.bar_count = std::clamp(c.bars, 0, summary_tok::kBars);
+    p.bar_row_words_h = c.bar_row_words_h;
+    p.bar_cell_w = c.bar_cell_w;
     p.wide = p.width - 2.0f * p.pad >= summary_tok::kWideAt * p.sc;
     p.hands = c.hands;
     p.ruler = c.timing;
@@ -260,20 +275,21 @@ inline Plan fit_plan(const RectF& area, const CardSize& size, const SummaryConte
 inline void place_bar_cell(SummaryBarCell& cell, const RectF& row, float sc) {
     const float chip = tok::kHit * sc;
     cell.row = row;
-    const float face_h = std::min(row.h, summary_tok::kBarFace * sc);
+    // A row grown for long words has a face as much taller.
+    const float face_h = row.h - (tok::kHit - summary_tok::kBarFace) * sc;
     cell.face = {row.x, row.y + (row.h - face_h) * 0.5f, row.w, face_h};
     const float dead = tok::kHitGap * sc;
     cell.watch = {row.right() - chip, row.y, chip, row.h};
     cell.practise = {row.right() - 2.0f * chip - dead, row.y, chip, row.h};
-    cell.text = {row.x + tok::kS3 * sc, row.y,
-                 std::max(0.0f, row.w - 2.0f * chip - dead - tok::kS3 * sc), row.h};
+    cell.text = {row.x + tok::kS3 * sc, cell.face.y,
+                 std::max(0.0f, row.w - 2.0f * chip - dead - tok::kS3 * sc), face_h};
 }
 
 // The worst bars: a column of rows at the right (wide), or a row of cells under the timing and
 // hands, which end at `left_bottom`.
 inline void place_bars(SummaryLayout& l, const Plan& p, float x, float inner, float left_w,
                        float body_top, float left_bottom) {
-    const float hit = p.hit();
+    const float row_h = p.bar_row_h();
     if (p.wide) {
         const float rx = x + left_w + tok::kS4 * p.sc;
         const float rw = inner - left_w - tok::kS4 * p.sc;
@@ -282,18 +298,23 @@ inline void place_bars(SummaryLayout& l, const Plan& p, float x, float inner, fl
             place_bar_cell(l.bars[static_cast<std::size_t>(i)],
                            {rx,
                             body_top + summary_tok::kLabelH * p.sc +
-                                static_cast<float>(i) * (hit + p.dead()),
-                            rw, hit},
+                                static_cast<float>(i) * (row_h + p.dead()),
+                            rw, row_h},
                            p.sc);
         }
         return;
     }
-    const float cw =
+    // Cells share the row; where their words need more, they are that wide and the row scrolls.
+    const float share =
         (inner - static_cast<float>(l.bar_count - 1) * p.gap) / static_cast<float>(l.bar_count);
+    const float cw = std::max(share, p.bar_cell_w);
     for (int i = 0; i < l.bar_count; ++i) {
         place_bar_cell(l.bars[static_cast<std::size_t>(i)],
-                       {x + static_cast<float>(i) * (cw + p.gap), left_bottom + p.gap, cw, hit},
+                       {x + static_cast<float>(i) * (cw + p.gap), left_bottom + p.gap, cw, row_h},
                        p.sc);
+    }
+    if (cw > share) {
+        l.bar_strip = {x, left_bottom + p.gap, inner, row_h};
     }
 }
 

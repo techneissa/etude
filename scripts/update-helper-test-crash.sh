@@ -277,7 +277,8 @@ systemctl start "$CC_APP" >/dev/null 2>&1
 expect "the crash screen shows and presses Restart and send report, the app starts again" wait_until 60 cc_launched app 2
 expect "  and says ready" wait_until 90 cc_ready
 expect_contains "  the screen pressed it" "pressing restart-send" "$(cc_screen_log "$mark")"
-expect_contains "  the app opened the report sheet" "the crash report's sheet opens" "$(cc_app_log "$mark")"
+second="$(systemctl show -p InvocationID --value "$CC_APP")"
+expect "  the app opened the report sheet" wait_until 30 cc_start_says "$second" "the crash report's sheet opens"
 expect "  the marker was taken (the sheet opens once)" test ! -e "$DATA/crashes/send-report"
 cc_story "$mark"
 

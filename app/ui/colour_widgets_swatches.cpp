@@ -8,7 +8,6 @@
 #include "icons.hpp"
 #include "kit_colour.hpp"
 #include "kit_core.hpp"
-#include "kit_fit.hpp"
 #include "kit_icon.hpp"
 #include "kit_state.hpp"
 #include "kit_text.hpp"
@@ -132,9 +131,8 @@ void swatch_heading(Kit& k, LookSettings& look, float width) {
              col::kText3, title);
     if (hint != nullptr) {
         const float x = pos.x + k.s(tok::kS1) + ts.x + k.s(tok::kS2);
-        const FitText shown = fit(k.regular, size, hint, std::max(0.0f, ba.x - x - k.s(tok::kS2)));
-        label_at(k, dl, k.regular, size, {x, pos.y, ba.x, pos.y + h}, LabelAlign::Left, col::kText3,
-                 shown.c_str());
+        face_label(k, dl, k.regular, size, {x, pos.y, std::max(x, ba.x - k.s(tok::kS2)), pos.y + h},
+                   LabelAlign::Left, col::kText3, hint);
     }
     ImGui::SetCursorScreenPos(pos);
     ImGui::Dummy({width, h + k.s(tok::kHitGap)}); // and the dead gap under the button
@@ -195,9 +193,8 @@ void swatch_grid(Kit& k, LookSettings& look, float width) {
             const float size = text_size(k.regular, k.s(tok::kLabel), name.data()).x <= room
                                    ? k.s(tok::kLabel)
                                    : k.s(tok::kCaption);
-            const FitText shown = fit(k.regular, size, name.data(), room);
-            label_at(k, dl, k.regular, size, {x, a.y, a.x + cw, a.y + hit}, LabelAlign::Left,
-                     chosen ? col::kText : col::kText2, shown.c_str());
+            face_label(k, dl, k.regular, size, {x, a.y, x + room, a.y + hit}, LabelAlign::Left,
+                       chosen ? col::kText : col::kText2, name.data());
         } else {
             draw_swatch(k, dl, {a.x + cw * 0.5f, a.y + hit * 0.5f}, r, c, inside.data(), chosen);
         }

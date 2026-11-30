@@ -48,8 +48,10 @@ float text_width(ImFont* font, float size, const char* text);
 // were (icon_audit.hpp).
 // `slot` is the control's face (or a row's, or one line's box), in ImGui points.
 LabelMetrics label_metrics(ImFont* font, float size, const char* text);
-// The width `label_at` draws `text` at: a size under 40 pt is rounded to a whole point there, so
-// anything placed against the end of a label (an info button) measures with this, not `text_size`.
+// The size `label_at` draws `size` at (under 40 pt a whole point), and the width of `text` at it:
+// what is placed against the end of a label (an info button) or must hold it on one line measures
+// with these, not `text_size`.
+float label_size(float size);
 float label_width(ImFont* font, float size, const char* text);
 void label_at(const Kit& k, ImDrawList* dl, ImFont* font, float size, const Box& slot,
               LabelAlign align, ImVec4 colour, const char* text);
@@ -91,6 +93,20 @@ struct SteppedLines {
 };
 SteppedLines stepped_lines(ImFont* font, float size, float floor, std::string_view text,
                            float width);
+// The widest word of `text` at `size`: a width under it breaks that word.
+float widest_word(ImFont* font, float size, std::string_view text);
+// Words for a face `height` tall: at `size` where they take one line (drawn whatever the face's
+// height) or lines that fit it; else at the largest whole size down to `floor` that holds them
+// without breaking a word, or `floor` itself. Never smaller and never cut: a face its words do not
+// fit at `floor` is a fault of its layout, which the log names once, and which a layout that can
+// grow avoids by asking `floor_height` first.
+SteppedLines face_lines(ImFont* font, float size, float floor, std::string_view text, float width,
+                        float height);
+// A label of a face: `text` in `box` as `label_at` places it, on more lines where it is too wide,
+// in smaller type down to a caption where those are too tall (`face_lines`' rule). Nothing is cut
+// and nothing is allocated once the words have been broken.
+void face_label(const Kit& k, ImDrawList* dl, ImFont* font, float size, const Box& box,
+                LabelAlign align, ImVec4 colour, std::string_view text);
 // Empties that cache once it has grown large. Call it only while no reference from it is held.
 void trim_wrapped_lines();
 // `lines` as one block centred vertically in `slot`, each placed by `label_at`.

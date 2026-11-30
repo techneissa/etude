@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "progress_page.hpp"
 
+#include "fit_text.hpp"
 #include "icon_audit.hpp"
 #include "icons.hpp"
 #include "kit_buttons.hpp"
 #include "kit_colour.hpp"
 #include "kit_core.hpp"
-#include "kit_fit.hpp"
 #include "kit_icon.hpp"
 #include "kit_label_stack.hpp"
 #include "kit_press.hpp"
@@ -27,6 +27,7 @@
 #include <array>
 #include <cstdio>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace etude::app::ui {
@@ -90,9 +91,8 @@ void house_minutes_bar(Kit& k, ImDrawList* dl, const Box& row, float left, float
         // The words over the bar, the two close round the middle.
         const float line = size * pg::kLineRoom;
         const std::string week = words + " this week";
-        const FitText text = fit(k.regular, size, week, right - left);
-        label_at(k, dl, k.regular, size, {left, track.y0 - line, right, track.y0}, LabelAlign::Left,
-                 col::kText, text.c_str());
+        face_label(k, dl, k.regular, size, {left, track.y0 - line, right, track.y0},
+                   LabelAlign::Left, col::kText, week);
     }
     dl->AddRectFilled({track.x0, track.y0}, {track.x1, track.y1}, u32(with_alpha(col::kText, 0.08f)),
                       bar_h * 0.5f);
@@ -117,7 +117,53 @@ void points_badge(Kit& k, ImDrawList* dl, ImVec2 centre, float d, std::uint32_t 
              LabelAlign::Centre, col::kText, words.c_str());
 }
 
+// Where a "Practise today" row's words stand, and the Continue row's.
+Box spot_words(const Kit& k, const Box& row) {
+    const float d = std::min(k.s(pg::kIconBox), row.h() - k.s(tok::kS2));
+    const float x = row.x0 + k.s(tok::kS2) + d + k.s(tok::kS2);
+    return {x, row.y0, row.x1 - k.s(tok::kS3) - k.s(tok::kIcon) - k.s(tok::kS2), row.y1};
+}
+Box continue_words(const Kit& k, const Box& row) {
+    const float x = row.x0 + k.s(tok::kS3) + k.s(tok::kIcon) + k.s(tok::kS2);
+    return {x, row.y0, row.x1 - k.s(tok::kS3), row.y1};
+}
+
+// What the rows with a song's name need to hold it, from the page as planned without them (their
+// widths do not depend on their heights).
+void measure_rows(const Kit& k, const ProgressLayout& plain, const etude::ProgressView& view,
+                  const std::string& continue_line, ProgressContent& content) {
+    const float size = k.s(tok::kBody);
+    const float pad = k.s(tok::kS2);
+    const auto words = [&](ImFont* font, const std::string& text, float width) {
+        return lines_height(size, wrapped_lines(font, size, text, width).size());
+    };
+    for (std::size_t i = 0; plain.best_rows > 0 && i < view.bests.size() && i < 8; ++i) {
+        const etude::SongBestRow& b = view.bests[i];
+        const float width = best_columns(k, plain.best_row[0], view, b).title.w();
+        content.best_h[i] = words(k.regular, b.title, width) + pad;
+    }
+    for (std::size_t i = 0; plain.spots > 0 && i < view.practise.size() && i < 3; ++i) {
+        content.spot_h[i] =
+            words(k.bold, view.practise[i].title, spot_words(k, plain.spot[0]).w()) +
+            lines_height(k.s(tok::kCaption), 1) + pad;
+    }
+    if (plain.continue_row.h() > 0.0f) {
+        const float width = continue_words(k, plain.continue_row).w();
+        content.continue_h = words(k.regular, continue_line, width) + pad;
+    }
+}
+
 } // namespace
+
+const std::string& ProgressPage::continue_line(const etude::ProgressView& view) {
+    constexpr std::string_view kContinue = "Continue ";
+    if (continue_line_.size() < kContinue.size() ||
+        std::string_view(continue_line_).substr(kContinue.size()) != view.last_song_title) {
+        continue_line_.assign(kContinue);
+        continue_line_ += view.last_song_title;
+    }
+    return continue_line_;
+}
 
 void ProgressPage::open(bool household) {
     open_ = true;
@@ -216,7 +262,11 @@ bool ProgressPage::draw(Kit& k, LibraryPort& port, const Box& area, etude::AppSe
         content.can_continue = held->last_song_hash != 0;
         content.profiles = static_cast<int>(held->household.size());
     }
-    const ProgressLayout lay = plan_progress(area, k.u, content);
+    ProgressLayout lay = plan_progress(area, k.u, content);
+    if (loaded && tab_ == ProgressTab::Me) {
+        measure_rows(k, lay, *held, continue_line(*held), content);
+        lay = plan_progress(area, k.u, content);
+    }
     const etude::Profile* me = port.profiles().find(active);
     std::string title = tab_ == ProgressTab::Household ? "Household"
                         : tab_ == ProgressTab::Medals  ? "Medals"
@@ -253,23 +303,36 @@ void ProgressPage::draw_profile_card(Kit& k, ImDrawList* dl, const ProgressLayou
     profile_avatar(k, dl, c, d, who);
     const Box text{c.x + d * 0.5f + k.s(tok::kS3), lay.profile.y0, lay.edit.x0, lay.profile.y1};
     const float mid = lay.profile.cy();
-    const FitText name = fit(k.bold, k.s(tok::kTitle), who.name, text.w());
-    label_at(k, dl, k.bold, k.s(tok::kTitle), {text.x0, lay.profile.y0, text.x1, mid}, LabelAlign::Left,
-             col::kText, name.c_str());
     // The streak under the name, a flame before it.
     const float flame = k.s(tok::kIconSm);
-    const Box line{text.x0 + flame + k.s(tok::kS1), mid, text.x1, lay.profile.y1};
+    Box line{text.x0 + flame + k.s(tok::kS1), mid, text.x1, lay.profile.y1};
     char streak[64];
     streak_words(streak, sizeof streak, view.me.streak);
-    // The banked freezes after the words, when there is a streak and the room.
-    const bool freezes = view.me.streak.current > 0;
-    const float freeze_w = freezes ? draw_freezes(k, dl, {0.0f, 0.0f}, k.s(tok::kCaption), 0, true) + k.s(tok::kS2) : 0.0f;
-    const FitText tail = fit(k.regular, k.s(tok::kCaption), streak, line.w() - freeze_w);
-    glyph(k, dl, icon::kFlame, {text.x0 + flame * 0.5f, line.cy()}, flame,
-          view.me.streak.current > 0 ? progress_col::kFlame : col::kText3);
-    label_at(k, dl, k.regular, k.s(tok::kCaption), line, LabelAlign::Left, col::kText2, tail.c_str());
+    // The banked freezes after the words, when there is a streak and the room. A card too narrow
+    // for the words leaves out the freezes, then the flame.
+    const float word = widest_word(k.regular, label_size(k.s(tok::kCaption)), streak);
+    const float freeze_room =
+        draw_freezes(k, dl, {0.0f, 0.0f}, k.s(tok::kCaption), 0, true) + k.s(tok::kS2);
+    const bool freezes = view.me.streak.current > 0 && word <= line.w() - freeze_room;
+    const float freeze_w = freezes ? freeze_room : 0.0f;
+    const bool flamed = word <= line.w();
+    if (!flamed) {
+        line.x0 = text.x0;
+    }
+    // Words on two lines may need more than the lower half: the name has room to spare.
+    line.y0 = std::min(
+        mid, line.y1 - floor_height(k, k.regular, streak, k.regular, "", line.w() - freeze_w));
+    const SteppedLines tail = face_lines(k.regular, k.s(tok::kCaption), k.s(tok::kCaption), streak,
+                                         line.w() - freeze_w, line.h());
+    if (flamed) {
+        glyph(k, dl, icon::kFlame, {text.x0 + flame * 0.5f, line.cy()}, flame,
+              view.me.streak.current > 0 ? progress_col::kFlame : col::kText3);
+    }
+    face_label(k, dl, k.bold, k.s(tok::kTitle), {text.x0, lay.profile.y0, text.x1, line.y0},
+               LabelAlign::Left, col::kText, who.name);
+    label_lines(k, dl, k.regular, tail.size, line, LabelAlign::Left, col::kText2, *tail.lines);
     if (freezes) {
-        const float x = line.x0 + text_size(k.regular, k.s(tok::kCaption), tail.c_str()).x + k.s(tok::kS2);
+        const float x = line.x0 + widest_line(k.regular, tail.size, *tail.lines) + k.s(tok::kS2);
         draw_freezes(k, dl, {x, line.cy()}, k.s(tok::kCaption), view.me.streak.freezes);
     }
     ImGui::SetCursorScreenPos({lay.edit.x0, lay.edit.y0});
@@ -287,8 +350,10 @@ void ProgressPage::draw_me(Kit& k, ImDrawList* dl, LibraryPort& port, const Prog
         draw_graph(k, dl, lay.graph, view);
     }
     if (lay.best.h() > 0.0f) {
-        draw_best(k, dl, lay.best,
-                  std::span<const Box>(lay.best_row.data(), static_cast<std::size_t>(lay.best_rows)), view);
+        draw_best(
+            k, dl, lay.best,
+            std::span<const Box>(lay.best_row.data(), static_cast<std::size_t>(lay.best_rows)),
+            lay.best_scroll, view);
     }
     if (const etude::Profile* who = port.profiles().find(view.profile_id); who != nullptr) {
         if (lay.profile.h() > 0.0f) {
@@ -352,8 +417,8 @@ void ProgressPage::draw_medals_card(Kit& k, ImDrawList* dl, const Box& box, cons
     const float medal = std::min(k.s(pg::kTitleMedal), (mid - box.y0) * 1.25f);
     draw_title_medal_small(k, dl, title, {text.x0 + medal * 0.5f, (box.y0 + mid) * 0.5f}, medal);
     const Box words{text.x0 + medal + k.s(tok::kS2), box.y0, text.x1, mid};
-    const FitText name = fit(k.bold, k.s(tok::kTitle), etude::tier_title(title), words.w());
-    label_at(k, dl, k.bold, k.s(tok::kTitle), words, LabelAlign::Left, state_ink(st, col::kText), name.c_str());
+    face_label(k, dl, k.bold, k.s(tok::kTitle), words, LabelAlign::Left, state_ink(st, col::kText),
+               etude::tier_title(title));
     FitText line;
     if (title < etude::kTierCount) {
         line.format("%d of %d medals \xC2\xB7 %s at %d medals", me.medals.points(),
@@ -362,9 +427,8 @@ void ProgressPage::draw_medals_card(Kit& k, ImDrawList* dl, const Box& box, cons
     } else {
         line.format("%d of %d medals", me.medals.points(), etude::kMaxMedalPoints);
     }
-    const FitText cut = fit(k.regular, k.s(tok::kCaption), line.view(), text.w());
-    label_at(k, dl, k.regular, k.s(tok::kCaption), {text.x0, mid, text.x1, box.y1}, LabelAlign::Left,
-             col::kText2, cut.c_str());
+    face_label(k, dl, k.regular, k.s(tok::kCaption), {text.x0, mid, text.x1, box.y1},
+               LabelAlign::Left, col::kText2, line.view());
     glyph(k, dl, icon::kChevron, {box.x1 - pad - k.s(tok::kIconSm) * 0.5f, box.cy()}, k.s(tok::kIconSm),
           state_ink(st, col::kText3));
     if (tapped(pressed)) {
@@ -384,9 +448,11 @@ void ProgressPage::draw_practise(Kit& k, ImDrawList* dl, LibraryPort& port, cons
                   lay.practise.x1 - pad, lay.practise.y0 + pad + k.s(pg::kTitleH) + k.s(pg::kSpotH)},
                  LabelAlign::Left, col::kText3, "Nothing to practise yet");
     }
+    const CardRows list = begin_card_rows(dl, "##practise-rows", lay.practise_scroll);
+    dl = list.list;
     for (int i = 0; i < lay.spots; ++i) {
         const etude::PractiseSpot& spot = view.practise[static_cast<std::size_t>(i)];
-        const Box row = lay.spot[static_cast<std::size_t>(i)];
+        const Box row = moved_down(lay.spot[static_cast<std::size_t>(i)], list.by);
         char id[40];
         std::snprintf(id, sizeof id, "##progress-spot-%d", i);
         const bool pressed = press_area(k, id, row);
@@ -401,37 +467,32 @@ void ProgressPage::draw_practise(Kit& k, ImDrawList* dl, LibraryPort& port, cons
         const float play = k.s(tok::kIcon);
         glyph(k, dl, icon::kPlay, {row.x1 - k.s(tok::kS3) - play * 0.5f, row.cy()}, play,
               state_ink(st, col::kAccent));
-        const Box text{c.x + d * 0.5f + k.s(tok::kS2), row.y0, row.x1 - k.s(tok::kS3) - play - k.s(tok::kS2),
-                       row.y1};
-        const FitText name = fit(k.bold, k.s(tok::kBody), spot.title, text.w());
+        const Box text = spot_words(k, row);
         const std::string bars = etude::bars_words(spot.first_measure, spot.last_measure);
-        const StackLine top{k.bold, k.s(tok::kBody), state_ink(st, col::kText), name.c_str()};
+        const StackLine top{k.bold, k.s(tok::kBody), state_ink(st, col::kText), spot.title.c_str()};
         const StackLine bottom{k.regular, k.s(tok::kCaption), col::kText2, bars.c_str()};
-        label_stack(k, dl, text, top, &bottom);
+        face_stack(k, dl, text, top, &bottom);
         if (tapped(pressed)) {
             port.practise_bars(spot.song_hash, spot.first_measure, spot.last_measure);
         }
     }
     if (lay.continue_row.h() > 0.0f) {
-        const Box row = lay.continue_row;
+        const Box row = moved_down(lay.continue_row, list.by);
         const bool pressed = press_area(k, "##progress-continue", row);
         const State st = item_state(k, false);
         draw_state(k, dl, "##progress-continue", row, row, st, Idle::Fill);
         audit::note("##progress-continue", {row.x0, row.y0}, {row.x1, row.y1}, InkKind::Target);
         const float icon_size = k.s(tok::kIcon);
-        FitText words;
-        words.format("Continue %s", view.last_song_title.c_str());
-        const Box text{row.x0 + k.s(tok::kS3) + icon_size + k.s(tok::kS2), row.y0, row.x1 - k.s(tok::kS3),
-                       row.y1};
-        const FitText cut = fit(k.regular, k.s(tok::kBody), words.view(), text.w());
+        const Box text = continue_words(k, row);
         glyph(k, dl, icon::kReplay, {row.x0 + k.s(tok::kS3) + icon_size * 0.5f, row.cy()}, icon_size,
               state_ink(st, col::kText2));
-        label_at(k, dl, k.regular, k.s(tok::kBody), text, LabelAlign::Left, state_ink(st, col::kText),
-                 cut.c_str());
+        face_label(k, dl, k.regular, k.s(tok::kBody), text, LabelAlign::Left,
+                   state_ink(st, col::kText), continue_line(view));
         if (tapped(pressed)) {
             port.open_song_hash(view.last_song_hash);
         }
     }
+    end_card_rows(k, lay.practise_scroll, list);
 }
 
 // One ranked row of the household: the rank, who they are and their streak, this week's minutes as a
@@ -461,34 +522,56 @@ void ProgressPage::draw_house_row(Kit& k, ImDrawList* dl, const Box& row, const 
     const float d = std::min(k.s(pg::kHouseAvatar), row.h() - 2.0f * k.s(tok::kS1));
     const ImVec2 c{rank.x1 + d * 0.5f, row.cy()};
     profile_avatar(k, dl, c, d, who);
-    const float text_w = std::min(k.s(pg::kHouseTextW), (row.w() - 2.0f * pad) * 0.38f);
-    const Box text{c.x + d * 0.5f + gap, row.y0, c.x + d * 0.5f + gap + text_w, row.y1};
-    char who_name[128];
-    std::snprintf(who_name, sizeof who_name, "%s%s", who.name.c_str(), mine ? " (you)" : "");
-    const int title = p.medals.title();
     char streak[64];
     streak_words(streak, sizeof streak, p.streak);
-    if (lay.house_slim) {
+    // The text column takes the streak's longest word beside its flame where the row has it; a row
+    // narrower still shows the name alone.
+    const float text_x = c.x + d * 0.5f + gap;
+    const float lead = k.s(tok::kIconSm) + k.s(tok::kS1);
+    const float need = lead + widest_word(k.regular, label_size(k.s(tok::kCaption)), streak);
+    char who_name[128];
+    std::snprintf(who_name, sizeof who_name, "%s%s", who.name.c_str(), mine ? " (you)" : "");
+    // A long name takes width from the bar, up to half the row.
+    const float floor = label_size(k.s(tok::kCaption));
+    const float name_w = std::min(label_width(k.bold, floor, who_name), row.w() * 0.5f);
+    const float text_w = std::max(std::min(k.s(pg::kHouseTextW), (row.w() - 2.0f * pad) * 0.38f),
+                                  std::min(std::max(need, name_w), row.x1 - pad - text_x));
+    const Box text{text_x, row.y0, text_x + text_w, row.y1};
+    const int title = p.medals.title();
+    const float one_name = k.s(pg::kHouseName) * pg::kHouseNameLine;
+    const std::size_t name_lines = wrapped_count(k.bold, floor, who_name, text_w);
+    const float name_line =
+        name_lines <= 1 ? one_name : std::max(one_name, lines_height(floor, name_lines));
+    const float one_line = k.s(pg::kHouseStreak) * pg::kHouseStreakLine;
+    // A name that leaves no room for the streak stands alone.
+    if (lay.house_slim || need > text_w || name_line + one_line > row.h()) {
         name_title_medal(k, dl, text, k.s(pg::kHouseName), who_name, title, state_ink(st, col::kText));
     } else {
-        const bool freezes = p.streak.current > 0;
-        const float freeze_w = freezes ? draw_freezes(k, dl, {0.0f, 0.0f}, k.s(pg::kHouseStreak), 0, true) + k.s(tok::kS2) : 0.0f;
-        const FitText tail = fit(k.regular, k.s(pg::kHouseStreak), streak, text.w() - k.s(tok::kIconSm) - k.s(tok::kS1) - freeze_w);
+        const float freeze_room =
+            draw_freezes(k, dl, {0.0f, 0.0f}, k.s(pg::kHouseStreak), 0, true) + k.s(tok::kS2);
+        const bool freezes = p.streak.current > 0 && need <= text.w() - freeze_room;
+        const float freeze_w = freezes ? freeze_room : 0.0f;
         // The two lines sit close round the row's middle.
-        const float mid = row.cy();
-        const float name_line = k.s(pg::kHouseName) * pg::kHouseNameLine;
-        const float streak_line = k.s(pg::kHouseStreak) * pg::kHouseStreakLine;
-        name_title_medal(k, dl, {text.x0, mid - name_line, text.x1, mid}, k.s(pg::kHouseName), who_name, title,
-                         state_ink(st, col::kText));
+        const float mid = row.cy() + (name_line - one_name) * 0.5f;
+        // The streak's box holds its lines: the pair stays round the row's middle.
+        const float words_w = text.w() - lead - freeze_w;
+        const float streak_line =
+            std::max(one_line, floor_height(k, k.regular, streak, k.regular, "", words_w));
+        const float top = mid - (streak_line - one_line) * 0.5f;
+        const SteppedLines tail = face_lines(k.regular, k.s(pg::kHouseStreak), k.s(tok::kCaption),
+                                             streak, words_w, streak_line);
+        name_title_medal(k, dl, {text.x0, top - name_line, text.x1, top}, k.s(pg::kHouseName),
+                         who_name, title, state_ink(st, col::kText));
         const float flame = k.s(tok::kIconSm);
-        glyph(k, dl, icon::kFlame, {text.x0 + flame * 0.5f, mid + streak_line * 0.5f}, flame,
+        glyph(k, dl, icon::kFlame, {text.x0 + flame * 0.5f, top + streak_line * 0.5f}, flame,
               p.streak.current > 0 ? progress_col::kFlame : col::kText3);
-        label_at(k, dl, k.regular, k.s(pg::kHouseStreak),
-                 {text.x0 + flame + k.s(tok::kS1), mid, text.x1, mid + streak_line}, LabelAlign::Left,
-                 col::kText2, tail.c_str());
+        label_lines(k, dl, k.regular, tail.size, {text.x0 + lead, top, text.x1, top + streak_line},
+                    LabelAlign::Left, col::kText2, *tail.lines);
         if (freezes) {
-            const float fx = text.x0 + flame + k.s(tok::kS1) + text_size(k.regular, k.s(pg::kHouseStreak), tail.c_str()).x + k.s(tok::kS2);
-            draw_freezes(k, dl, {fx, mid + streak_line * 0.5f}, k.s(pg::kHouseStreak), p.streak.freezes);
+            const float fx = text.x0 + flame + k.s(tok::kS1) +
+                             widest_line(k.regular, tail.size, *tail.lines) + k.s(tok::kS2);
+            draw_freezes(k, dl, {fx, top + streak_line * 0.5f}, k.s(pg::kHouseStreak),
+                         p.streak.freezes);
         }
     }
     // The points in a circle before the bar, then the bar and, at the right end, the medal ring.
@@ -530,13 +613,16 @@ void ProgressPage::draw_household(Kit& k, ImDrawList* dl, LibraryPort& port, con
     for (const etude::ProfileProgress& p : view.household) {
         most = std::max(most, p.minutes_week);
     }
+    const CardRows rows = begin_card_rows(dl, "##house-rows", lay.house_scroll);
     for (int i = 0; i < lay.houses && i < static_cast<int>(order.size()); ++i) {
         const etude::ProfileProgress& p = view.household[order[static_cast<std::size_t>(i)]];
         if (const etude::Profile* who = port.profiles().find(p.profile_id)) {
-            draw_house_row(k, dl, lay.house[static_cast<std::size_t>(i)], *who, p, p.profile_id == active, most,
-                           lay);
+            draw_house_row(k, rows.list,
+                           moved_down(lay.house[static_cast<std::size_t>(i)], rows.by), *who, p,
+                           p.profile_id == active, most, lay);
         }
     }
+    end_card_rows(k, lay.house_scroll, rows);
 }
 
 } // namespace etude::app::ui

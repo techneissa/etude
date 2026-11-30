@@ -6,6 +6,7 @@
 #include "kit_hands.hpp"
 #include "kit_icon.hpp"
 #include "kit_label_stack.hpp"
+#include "tokens.hpp"
 
 #include "kit_internal.hpp"
 
@@ -17,6 +18,7 @@
 #include "font_ink.hpp"
 #include "icon_audit.hpp"
 #include "icons.hpp"
+#include "log_ring.hpp"
 #include "pressed_fade.hpp"
 #include "sections_port.hpp"
 #include "transport.hpp"
@@ -35,6 +37,7 @@
 #include <map>
 #include <tuple>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -189,7 +192,6 @@ ImVec2 label_pen(ImFont* font, float size, const Box& slot, LabelAlign align, co
     return {std::round(pen.x), std::round(pen.y)};
 }
 
-namespace {
 // The size `label_at` draws a label of `size` at: a whole size, so the baked glyphs are drawn as
 // they are (not scaled) and the baseline falls on a pixel row: the label's middle is then within
 // the half pixel the rounding of its pen leaves. Display sizes are left as they are (a half pixel
@@ -198,7 +200,6 @@ float label_size(float size) {
     constexpr float kRoundBelow = 40.0f;
     return size < kRoundBelow ? std::max(1.0f, std::round(size)) : size;
 }
-} // namespace
 
 // `text_size` measures `screen_text(text)`, the words `label_at` draws (F# is F♯): the width here is
 // the drawn label's, accidentals included.
@@ -269,6 +270,105 @@ void label_stack(const Kit& k, ImDrawList* dl, const Box& slot, const StackLine&
     label_at(k, dl, bottom->font, bottom->size,
              {slot.x0, b - bottom_h * 0.5f, slot.x1, b + bottom_h * 0.5f}, LabelAlign::Left,
              bottom->colour, bottom->text);
+}
+
+namespace {
+
+// A face that its words do not fit even at the smallest type is a fault of its layout: the log
+// says so once.
+void log_too_small(std::uint64_t key, std::size_t bytes, float width, float height) {
+    static std::unordered_set<std::uint64_t> logged;
+    if (logged.insert(key).second) {
+        log_printf("etude: %zu bytes of words do not fit a %.0fx%.0f face at the smallest type\n",
+                   bytes, static_cast<double>(width), static_cast<double>(height));
+    }
+}
+
+} // namespace
+
+void face_label(const Kit& k, ImDrawList* dl, ImFont* font, float size, const Box& box,
+                LabelAlign align, ImVec4 colour, std::string_view text) {
+    if (text.empty()) {
+        return;
+    }
+    const SteppedLines shown = face_lines(font, size, k.s(tok::kCaption), text, box.w(), box.h());
+    label_lines(k, dl, font, shown.size, box, align, colour, *shown.lines);
+}
+
+float widest_word(ImFont* font, float size, std::string_view text) {
+    std::string_view rest = screen_text(text);
+    float widest = 0.0f;
+    while (!rest.empty()) {
+        const std::size_t end = std::min(rest.find(' '), rest.size());
+        widest = std::max(
+            widest, font->CalcTextSizeA(size, FLT_MAX, 0.0f, rest.data(), rest.data() + end).x);
+        rest.remove_prefix(std::min(end + 1, rest.size()));
+    }
+    return widest;
+}
+
+float floor_height(const Kit& k, ImFont* top_font, std::string_view top, ImFont* bottom_font,
+                   std::string_view bottom, float width) {
+    const float size = label_size(k.s(tok::kCaption));
+    const std::size_t upper = wrapped_lines(top_font, size, top, width).size();
+    const std::size_t lower =
+        bottom.empty() ? 0 : wrapped_lines(bottom_font, size, bottom, width).size();
+    return upper <= 1 && lower <= 1 ? 0.0f : lines_height(size, upper + lower);
+}
+
+void face_stack(const Kit& k, ImDrawList* dl, const Box& box, const StackLine& top,
+                const StackLine* bottom) {
+    float ts = label_size(top.size);
+    float bs = bottom != nullptr ? label_size(bottom->size) : 0.0f;
+    const float floor = label_size(k.s(tok::kCaption));
+    const float ts_least = std::min(ts, floor);
+    const float bs_least = std::min(bs, floor);
+    static const std::vector<std::string> kNone;
+    const std::vector<std::string>* upper = nullptr;
+    const std::vector<std::string>* lower = &kNone;
+    bool too_tall = false;
+    for (;;) {
+        upper = &wrapped_lines(top.font, ts, top.text, box.w());
+        if (bottom != nullptr) {
+            lower = &wrapped_lines(bottom->font, bs, bottom->text, box.w());
+        }
+        if (upper->size() <= 1 && lower->size() <= 1) {
+            too_tall = false;
+            break; // one line each is drawn at its size, whatever the face's height
+        }
+        too_tall = lines_height(ts, upper->size()) + lines_height(bs, lower->size()) > box.h();
+        const bool broken =
+            widest_word(top.font, ts, top.text) > box.w() ||
+            (bottom != nullptr && widest_word(bottom->font, bs, bottom->text) > box.w());
+        if ((!too_tall && !broken) || (ts <= ts_least && bs <= bs_least)) {
+            break;
+        }
+        ts = std::max(ts_least, ts - 1.0f);
+        bs = std::max(bs_least, bs - 1.0f);
+    }
+    if (too_tall) {
+        log_too_small(lines_key(top.font, top.size, top.text, box.w(), box.h()),
+                      std::strlen(top.text), box.w(), box.h());
+    }
+    if (upper->size() <= 1 && lower->size() <= 1) {
+        // One line each: placed by their capitals, as every two-line face is.
+        const StackLine first{top.font, ts, top.colour, top.text};
+        const StackLine second = bottom != nullptr
+                                     ? StackLine{bottom->font, bs, bottom->colour, bottom->text}
+                                     : StackLine{};
+        // An empty second line still holds its place, as in `label_stack`.
+        label_stack(k, dl, box, first, bottom != nullptr ? &second : nullptr);
+        return;
+    }
+    const float upper_h = lines_height(ts, upper->size());
+    const float all = upper_h + lines_height(bs, lower->size());
+    const float y = box.cy() - all * 0.5f;
+    label_lines(k, dl, top.font, ts, {box.x0, y, box.x1, y + upper_h}, LabelAlign::Left, top.colour,
+                *upper);
+    if (bottom != nullptr) {
+        label_lines(k, dl, bottom->font, bs, {box.x0, y + upper_h, box.x1, y + all},
+                    LabelAlign::Left, bottom->colour, *lower);
+    }
 }
 
 // The Ear card's modes: rounded blocks of a third of the icon, one (a note) or two (the second
@@ -584,6 +684,24 @@ SteppedLines stepped_lines(ImFont* font, float size, float floor, std::string_vi
     return {at, &wrapped_lines(font, at, text, width)};
 }
 
+SteppedLines face_lines(ImFont* font, float size, float floor, std::string_view text, float width,
+                        float height) {
+    float at = label_size(size);
+    const float least = std::min(label_size(floor), at);
+    const std::vector<std::string>* lines = &wrapped_lines(font, at, text, width);
+    const auto too_tall = [&] {
+        return lines->size() > 1 && lines_ink_height(at, lines->size()) > height;
+    };
+    while (at > least && lines->size() > 1 && (too_tall() || widest_word(font, at, text) > width)) {
+        at = std::max(least, at - 1.0f);
+        lines = &wrapped_lines(font, at, text, width);
+    }
+    if (too_tall()) {
+        log_too_small(lines_key(font, size, text, width, height), text.size(), width, height);
+    }
+    return {at, lines};
+}
+
 void trim_wrapped_lines() {
     if (wrap_cache().size() > 4000) {
         wrap_cache().clear(); // searches, messages and window sizes come and go
@@ -600,16 +718,12 @@ void label_lines(const Kit& k, ImDrawList* dl, ImFont* font, float size, const B
     }
 }
 
-FitText fit_unreported(ImFont* font, float size, std::string_view text, float max_w) {
-    FitCache& cache = fit_cache();
-    text = screen_text(text);
-    return cache.fit(font, size, text, max_w,
-                     [font, size](const char* line) { return text_size(font, size, line).x; });
-}
-
 FitText fit(ImFont* font, float size, std::string_view text, float max_w) {
-    FitText shown = fit_unreported(font, size, text, max_w);
-    audit::cut(screen_text(text), shown.view()); // the audit lists what the settings sheet cut
+    text = screen_text(text);
+    const FitText shown = fit_cache().fit(font, size, text, max_w, [font, size](const char* line) {
+        return text_size(font, size, line).x;
+    });
+    audit::cut(text, shown.view()); // the audit lists what the settings sheet cut
     return shown;
 }
 

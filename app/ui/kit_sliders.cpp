@@ -2,7 +2,6 @@
 #include "kit_sliders.hpp"
 #include "kit_colour.hpp"
 #include "kit_core.hpp"
-#include "kit_fit.hpp"
 #include "kit_icon.hpp"
 #include "kit_rows.hpp"
 #include "kit_state.hpp"
@@ -64,6 +63,7 @@ struct SliderGeom {
     float tx0 = 0.0f;
     float tx1 = 0.0f;
     float y = 0.0f; // the top of the track's row (under the label when the row is stacked)
+    float bottom = 0.0f; // the row's foot
     float hit_x1 = 0.0f; // where the track's touch area ends
 };
 
@@ -72,35 +72,37 @@ struct SliderGeom {
 SliderGeom slider_labels(Kit& k, ImDrawList* dl, const char* icon, const char* label,
                          const char* value_text, const char* info, bool with_reset,
                          const RowFrame& frame, ImVec2 pos, float w) {
-    const float h = k.s(tok::kHit);
     const float lsize = k.s(tok::kBody);
     const float value_w = k.s(52.0f);
     float x = pos.x + k.s(tok::kS3);
     float label_end = x;
-    const ImVec2 ls = text_size(k.regular, lsize, label);
+    const float words_w = label_width(k.regular, lsize, label);
     // The track starts where the column's controls start, whatever this row's label is; the label
     // side is as wide as the widest label of the column needs. Sliders in a column stack together.
     const float info_w = info != nullptr ? k.s(kInfoReserve) : 0.0f;
-    row_report(frame, x + k.s(tok::kIcon) + k.s(tok::kS3) + ls.x + info_w - pos.x);
+    row_report(frame, x + k.s(tok::kIcon) + k.s(tok::kS3) + words_w + info_w - pos.x);
     if (with_reset) {
         row_report_reset(frame);
     }
     const bool stacked = frame.plan.stacked;
     const Span box = wide_span(frame.plan, false, k.u);
-    const float lh = stacked ? k.s(info != nullptr ? kStackedInfoLabelH : kStackedLabelH) : h;
-    const float cy = stacked ? stacked_label_cy(k, pos.y, info != nullptr) : pos.y + lh * 0.5f;
+    x += k.s(tok::kIcon) + k.s(tok::kS3);
+    const WrappedLabel shown_label =
+        wrap_label(k.regular, lsize, label, label_room(k, stacked ? box.x1 : box.x0, x) - info_w);
+    const RowLine line = row_line(k, pos.y, shown_label, stacked, info != nullptr);
+    const float lh = line.h;
+    const float cy = line.cy;
+    x -= k.s(tok::kIcon) + k.s(tok::kS3);
     if (icon != nullptr) {
         glyph(k, dl, icon, {x + k.s(tok::kIcon) * 0.5f, cy}, k.s(tok::kIcon), col::kText2);
     }
     x += k.s(tok::kIcon) + k.s(tok::kS3);
-    const RowLabel shown_label = row_label(
-        k.regular, lsize, label, label_room(k, stacked ? box.x1 : box.x0, x) - info_w);
-    draw_row_label(k, dl, k.regular, lsize, {x, cy - lh * 0.5f, pos.x + w, cy + lh * 0.5f},
-                   col::kText, shown_label);
+    label_lines(k, dl, k.regular, lsize, {x, cy - lh * 0.5f, pos.x + w, cy + lh * 0.5f},
+                LabelAlign::Left, col::kText, *shown_label.lines);
     label_end = x + shown_label.width;
     if (info != nullptr) {
         info_button(k, info, {label_end + k.s(kInfoOffset), cy}, nullptr, nullptr, 0.0f,
-                    stacked ? (k.s(tok::kHit) - k.s(tok::kChip)) * 0.5f : 0.0f);
+                    line.info_up);
     }
     const float vsize = k.s(tok::kLabel);
     label_at(k, dl, k.regular, vsize, {x, cy - lh * 0.5f, frame.plan.control_right, cy + lh * 0.5f},
@@ -108,11 +110,13 @@ SliderGeom slider_labels(Kit& k, ImDrawList* dl, const char* icon, const char* l
     SliderGeom g;
     // The track starts where a segmented track in the column does; the knob overhangs its ends.
     g.tx0 = box.x0;
-    g.y = pos.y;
     if (stacked) {
-        g.y += lh;
+        g.y = pos.y + lh;
+        g.bottom = g.y + k.s(tok::kHit);
         g.tx1 = slider_track_end(frame.plan, box.x1, true, k.u);
     } else {
+        g.y = pos.y + (lh - k.s(tok::kHit)) * 0.5f;
+        g.bottom = pos.y + lh;
         g.tx1 = box.x1 - value_w;
     }
     g.hit_x1 = track_hit_right(frame.plan, g.tx1, k.u);
@@ -193,8 +197,29 @@ bool slider_core(Kit& k, const char* icon, const char* label, float* t, const ch
         reset->tapped = reset_button(k, frame, g.y + k.s(tok::kHit) * 0.5f, reset->active, label);
     }
     ImGui::PopID();
-    end_row(start, {w, g.y - start.y + k.s(tok::kHit)});
+    end_row(start, {w, g.bottom - start.y});
     return changed;
+}
+
+// A stepper row's column plan and its label, drawn beside the control; the row is as tall as the
+// label needs.
+struct StepperRow {
+    RowFrame frame;
+    float h = 0.0f;
+};
+StepperRow stepper_label(Kit& k, ImDrawList* dl, const char* label, ImVec2 pos, float w) {
+    const float x = pos.x + k.s(tok::kS3) + k.s(tok::kIcon) + k.s(tok::kS3);
+    const float size = k.s(tok::kBody);
+    // The control: the track starts where the column's controls start and fills the room to their
+    // end: a minus cell, the value and a plus cell, each a full hit.
+    const RowFrame frame = row_frame(pos.x, w, k.u);
+    row_report(frame, x - pos.x + label_width(k.regular, size, label));
+    const WrappedLabel shown =
+        wrap_label(k.regular, size, label, label_room(k, inline_span(frame.plan, k.u).x0, x));
+    const float h = row_height(k, shown);
+    label_lines(k, dl, k.regular, size, {x, pos.y, pos.x + w, pos.y + h}, LabelAlign::Left,
+                col::kText, *shown.lines);
+    return {frame, h};
 }
 
 } // namespace
@@ -251,9 +276,11 @@ bool stepper_row(Kit& k, const char* icon, const char* label, int* value, int lo
                  Unit unit, int skip_dir, std::optional<ResetTo<int>> reset_to, int step) {
     float w = 0;
     const ImVec2 pos = row_start(&w);
-    const float h = k.s(tok::kHit);
     ImDrawList* dl = ImGui::GetWindowDrawList();
     ImGui::PushID(label);
+    const StepperRow row = stepper_label(k, dl, label, pos, w);
+    const RowFrame& frame = row.frame;
+    const float h = row.h;
     float x = pos.x + k.s(tok::kS3);
     if (skip_dir != 0) {
         // The skip arrow with the step inside; its number morphs as the step changes.
@@ -264,12 +291,6 @@ bool stepper_row(Kit& k, const char* icon, const char* label, int* value, int lo
         glyph(k, dl, icon, {x + k.s(tok::kIcon) * 0.5f, pos.y + h * 0.5f}, k.s(tok::kIcon),
               col::kText2);
     }
-    x += k.s(tok::kIcon) + k.s(tok::kS3);
-    // The control: the track starts where the column's controls start and fills the room to their
-    // end: a minus cell, the value and a plus cell, each a full hit.
-    const RowFrame frame = row_frame(pos.x, w, k.u);
-    const float lsize = k.s(tok::kBody);
-    row_report(frame, x - pos.x + text_size(k.regular, lsize, label).x);
     if (reset_to) {
         row_report_reset(frame);
     }
@@ -279,8 +300,6 @@ bool stepper_row(Kit& k, const char* icon, const char* label, int* value, int lo
     const float x0 = track.x0;
     const float track_w = track.w();
     const float value_w = track_w - 2.0f * cell;
-    draw_row_label(k, dl, k.regular, lsize, {x, pos.y, pos.x + w, pos.y + h}, col::kText,
-                   row_label(k.regular, lsize, label, label_room(k, x0, x)));
     const float ch = k.s(tok::kFace);
     const ImVec2 ta{x0, pos.y + (h - ch) * 0.5f};
     dl->AddRectFilled(ta, {ta.x + track_w, ta.y + ch}, u32(col::kFill), k.s(tok::kRadiusControl));
@@ -324,27 +343,23 @@ int stepper_text_row(Kit& k, const char* icon, const char* label, const char* te
                      bool can_plus) {
     float w = 0;
     const ImVec2 pos = row_start(&w);
-    const float h = k.s(tok::kHit);
     ImDrawList* dl = ImGui::GetWindowDrawList();
     ImGui::PushID(label);
-    float x = pos.x + k.s(tok::kS3);
+    // The control, as stepper_row's.
+    const StepperRow row = stepper_label(k, dl, label, pos, w);
+    const RowFrame& frame = row.frame;
+    const float h = row.h;
+    const float x = pos.x + k.s(tok::kS3);
     const Box slot{x, pos.y, x + k.s(tok::kIcon), pos.y + h};
     if (icon != nullptr) {
         glyph(k, dl, icon, {slot.cx(), slot.cy()}, k.s(tok::kIcon), col::kText2);
     }
-    x += k.s(tok::kIcon) + k.s(tok::kS3);
-    // The control, as stepper_row's: a minus cell, the value and a plus cell, each a full hit.
-    const RowFrame frame = row_frame(pos.x, w, k.u);
-    const float lsize = k.s(tok::kBody);
-    row_report(frame, x - pos.x + text_size(k.regular, lsize, label).x);
     const Span track = inline_span(frame.plan, k.u);
     column_probe::note(frame, RowKind::Inline, track, frame.plan.stacked);
     const float cell = k.s(tok::kHit);
     const float x0 = track.x0;
     const float track_w = track.w();
     const float value_w = track_w - 2.0f * cell;
-    draw_row_label(k, dl, k.regular, lsize, {x, pos.y, pos.x + w, pos.y + h}, col::kText,
-                   row_label(k.regular, lsize, label, label_room(k, x0, x)));
     const float ch = k.s(tok::kFace);
     const ImVec2 ta{x0, pos.y + (h - ch) / 2.0f};
     dl->AddRectFilled(ta, {ta.x + track_w, ta.y + ch}, u32(col::kFill), k.s(tok::kRadiusControl));
@@ -378,18 +393,17 @@ int stepper_text_row(Kit& k, const char* icon, const char* label, const char* te
 void readout_row(Kit& k, const char* icon, const char* text) {
     float w = 0;
     const ImVec2 pos = row_start(&w);
-    const float h = k.s(tok::kHit);
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    float x = pos.x + k.s(tok::kS3);
-    const Box slot{x, pos.y, x + k.s(tok::kIcon), pos.y + h};
-    if (icon != nullptr) {
-        glyph(k, dl, icon, {slot.cx(), slot.cy()}, k.s(tok::kIcon), col::kText3);
-    }
-    x += k.s(tok::kIcon) + k.s(tok::kS3);
+    float x = pos.x + k.s(tok::kS3) + k.s(tok::kIcon) + k.s(tok::kS3);
     const float size = k.s(tok::kLabel);
-    const FitText shown = fit(k.regular, size, text, pos.x + w - k.s(tok::kS3) - x);
-    label_at(k, dl, k.regular, size, {x, pos.y, pos.x + w, pos.y + h}, LabelAlign::Left,
-             col::kText2, shown.c_str());
+    const WrappedLabel shown = wrap_label(k.regular, size, text, pos.x + w - k.s(tok::kS3) - x);
+    const float h = row_height(k, shown);
+    if (icon != nullptr) {
+        glyph(k, dl, icon, {pos.x + k.s(tok::kS3) + k.s(tok::kIcon) * 0.5f, pos.y + h * 0.5f},
+              k.s(tok::kIcon), col::kText3);
+    }
+    label_lines(k, dl, k.regular, size, {x, pos.y, pos.x + w, pos.y + h}, LabelAlign::Left,
+                col::kText2, *shown.lines);
     end_row(pos, {w, h});
 }
 

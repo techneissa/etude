@@ -82,6 +82,7 @@ inline constexpr float kRankW = 40.0f;          // "1st" at a household card's c
 inline constexpr float kHouseRowMaxH = 132.0f;  // a ranked row, as tall as it gets
 inline constexpr float kHouseRowTallH = 72.0f;  // from this height a row has a second line
 inline constexpr float kHouseSlimH = tok::kHit + tok::kS1; // a hit tall at least
+inline constexpr float kHouseColW = 240.0f; // a column of rows at least: rank, avatar and a name
 inline constexpr float kHouseAvatar = 52.0f;
 inline constexpr float kHouseRankW = 44.0f;     // the rank's column
 inline constexpr float kHouseTextW = 220.0f;    // the name and streak
@@ -111,6 +112,18 @@ struct ProgressContent {
     int spots = 0;         // "Practise today" bars named (at most 3)
     bool can_continue = false;
     int profiles = 1;      // the household's size, for its view
+    // What a row's words need where a song's name takes more lines than the row holds (points; 0
+    // where it fits): the row grows to it.
+    std::array<float, 8> best_h{};
+    std::array<float, 3> spot_h{};
+    float continue_h = 0.0f;
+};
+
+// A card's rows where song names made them taller than the card holds: they scroll in `view`, down
+// to `end`. An empty view: no scrolling.
+struct CardScroll {
+    Box view;
+    float end = 0.0f;
 };
 
 struct ProgressLayout {
@@ -128,7 +141,9 @@ struct ProgressLayout {
     Box graph;
     Box best;
     std::array<Box, 8> best_row{};
-    int best_rows = 0; // rows that fit
+    int best_rows = 0; // rows that fit (at their least height; taller ones scroll)
+    CardScroll best_scroll;
+    CardScroll practise_scroll;
     Box profile;
     Box edit;          // the pencil, a hit square in the profile card
     Box ring;
@@ -143,6 +158,7 @@ struct ProgressLayout {
     // The Household view.
     std::array<Box, 16> house{};
     int houses = 0;
+    CardScroll house_scroll; // rows past the page scroll; an empty view: none
     bool house_slim = false; // rows too short for a second line: the name alone
     bool tiles_short = false; // the narrow window's profile and tiles are a row shorter
 };
@@ -224,7 +240,8 @@ inline void place_column(const std::array<Item, N>& items, float x0, float y0, f
 
 // The Household view: one ranked row for each profile across the width, as tall as the page lets
 // them be (up to `kHouseRowMaxH`), so a household of four fills the page. A household too big for
-// one column goes in as many columns as the least row height needs.
+// one column goes in as many columns as the least row height needs, as far as the width holds them;
+// past that the rows scroll.
 inline void place_household(ProgressLayout& l, const Box& body, float u, int profiles) {
     namespace pg = progress_tok;
     const float gap = pg::kGap * u;
@@ -233,7 +250,8 @@ inline void place_household(ProgressLayout& l, const Box& body, float u, int pro
     int cols = 1;
     if (static_cast<float>(n) * (least + gap) - gap > body.h()) {
         const int fit_rows = std::max(1, static_cast<int>((body.h() + gap) / (least + gap)));
-        cols = (n + fit_rows - 1) / fit_rows;
+        const int most = static_cast<int>((body.w() + gap) / (pg::kHouseColW * u + gap));
+        cols = std::clamp((n + fit_rows - 1) / fit_rows, 1, std::max(1, most));
     }
     const int rows = (n + cols - 1) / cols;
     const float room = (body.h() + gap) / static_cast<float>(rows) - gap;
@@ -246,19 +264,31 @@ inline void place_household(ProgressLayout& l, const Box& body, float u, int pro
         l.house[static_cast<std::size_t>(i)] = {x, y, x + w, y + h};
     }
     l.houses = n;
+    const float end = body.y0 + static_cast<float>(rows) * (h + gap) - gap;
+    if (end > body.y1 + 0.5f) {
+        l.house_scroll = {body, end};
+    }
 }
 
 // The left column: calendar (wide only), graph, best runs. The calendar is given up first, then the
 // best runs, then the graph; the best-run card gives rows before it goes.
-inline void place_left(ProgressLayout& l, const Box& left, float u, int best_rows) {
+inline void place_left(ProgressLayout& l, const Box& left, float u, const ProgressContent& c) {
     namespace pg = progress_tok;
     const float gap = pg::kGap * u;
     const float title = pg::kTitleH * u;
     const float best_pad = 2.0f * pg::kPad * u;
     const float row_h = pg::kBestRowH * u;
-    const int rows_wanted = std::clamp(best_rows, 0, 8);
+    const int rows_wanted = std::clamp(c.best_rows, 0, 8);
+    const auto tall = [&](int i) { return std::max(row_h, c.best_h[static_cast<std::size_t>(i)]); };
+    const auto first = [&](int n) {
+        float sum = 0.0f;
+        for (int i = 0; i < n; ++i) {
+            sum += tall(i);
+        }
+        return sum;
+    };
     const float best_min = title + best_pad + static_cast<float>(std::min(rows_wanted, 2)) * row_h;
-    const float best_pref = title + best_pad + static_cast<float>(rows_wanted) * row_h;
+    const float best_pref = title + best_pad + first(rows_wanted);
     std::array<Item, 3> col{};
     col[0] = {pg::kCalendarMinH * u, pg::kCalendarMaxH * u, false, l.wide, 0.0f};
     col[1] = {pg::kGraphMinH * u, pg::kGraphH * u, true, true, 0.0f};
@@ -271,34 +301,48 @@ inline void place_left(ProgressLayout& l, const Box& left, float u, int best_row
     }
     const float rows_room = l.best.h() - title - best_pad;
     l.best_rows = std::clamp(static_cast<int>(rows_room / row_h + 1e-3f), 0, rows_wanted);
+    const float top = l.best.y0 + pg::kPad * u + title;
+    float y = top;
     for (int i = 0; i < l.best_rows; ++i) {
-        const float y = l.best.y0 + pg::kPad * u + title + static_cast<float>(i) * row_h;
         l.best_row[static_cast<std::size_t>(i)] = {l.best.x0 + pg::kPad * u, y,
-                                                   l.best.x1 - pg::kPad * u, y + row_h};
+                                                   l.best.x1 - pg::kPad * u, y + tall(i)};
+        y += tall(i);
+    }
+    if (first(l.best_rows) > rows_room + 1e-3f * row_h) {
+        l.best_scroll = {{l.best.x0 + pg::kPad * u, top, l.best.x1 - pg::kPad * u, top + rows_room},
+                         y};
     }
 }
 
 // The cards of "Practise today" inside its box: the spots that fit (one at least when the card
 // holds any room for them), then Continue at the bottom.
-inline void place_practise(ProgressLayout& l, float u, int spots_wanted, bool can_continue) {
+inline void place_practise(ProgressLayout& l, float u, int spots_wanted, const ProgressContent& c) {
     namespace pg = progress_tok;
     const float gap = pg::kGap * u;
     const float pad = pg::kPad * u;
-    const float head = pg::kTitleH * u + pad;
-    const float continue_h = can_continue ? pg::kContinueH * u + gap : 0.0f;
-    const float pitch = pg::kSpotH * u + gap;
-    const float room = l.practise.h() - 2.0f * pad - head - continue_h;
-    l.spots = std::clamp(static_cast<int>((room + gap) / pitch + 1e-3f), 0, spots_wanted);
-    float y = l.practise.y0 + pad + head;
+    const float least = pg::kSpotH * u;
+    const float x0 = l.practise.x0 + pad;
+    const float x1 = l.practise.x1 - pad;
+    const float top = l.practise.y0 + pad + pg::kTitleH * u + pad;
+    const float bottom = l.practise.y1 - pad;
+    const float room = bottom - top - (c.can_continue ? pg::kContinueH * u + gap : 0.0f);
+    l.spots = std::clamp(static_cast<int>((room + gap) / (least + gap) + 1e-3f), 0, spots_wanted);
+    float y = top;
     for (int i = 0; i < l.spots; ++i) {
-        l.spot[static_cast<std::size_t>(i)] = {l.practise.x0 + pad, y, l.practise.x1 - pad,
-                                               y + pg::kSpotH * u};
-        y += pitch;
+        const float h = std::max(least, c.spot_h[static_cast<std::size_t>(i)]);
+        l.spot[static_cast<std::size_t>(i)] = {x0, y, x1, y + h};
+        y += h + gap;
     }
-    if (can_continue) {
-        const float hit = tok::kHit * u;
-        l.continue_row = {l.practise.x0 + pad, l.practise.y1 - pad - hit, l.practise.x1 - pad,
-                          l.practise.y1 - pad};
+    const float row = std::max(tok::kHit * u, c.continue_h);
+    const float end = c.can_continue ? y + row : y - gap;
+    const bool scrolls = end > bottom + 1e-3f * least;
+    if (c.can_continue) {
+        // At the card's foot, or under the last spot where the rows scroll.
+        const float at = scrolls ? y : bottom - row;
+        l.continue_row = {x0, at, x1, at + row};
+    }
+    if (scrolls) {
+        l.practise_scroll = {{x0, top, x1, bottom}, end};
     }
 }
 
@@ -317,9 +361,15 @@ inline void place_right(ProgressLayout& l, const Box& right, float u, const Prog
     const float head = pg::kTitleH * u + pad;
     const float continue_h = c.can_continue ? pg::kContinueH * u + gap : 0.0f;
     const float pitch = pg::kSpotH * u + gap;
+    float spots_h = 0.0f; // with the taller spots a long name asks for
+    for (int i = 0; i < spots_wanted; ++i) {
+        spots_h += std::max(pg::kSpotH * u, c.spot_h[static_cast<std::size_t>(i)]) + gap;
+    }
+    const float continue_more =
+        c.can_continue ? std::max(0.0f, c.continue_h - pg::kContinueH * u) : 0.0f;
     const float least = 2.0f * pad + head + continue_h; // no spot, only Continue
     const float one = least + static_cast<float>(std::min(spots_wanted, 1)) * pitch;
-    const float pref = least + static_cast<float>(spots_wanted) * pitch;
+    const float pref = least + spots_h + continue_more;
     const Item practise{one, std::max(one, pref), true, true, 0.0f, least};
     const Item medals{pg::kMedalsH * u * 0.88f, pg::kMedalsH * u, false, true, 0.0f};
     const Item profile{profile_h, profile_h, false, true, 0.0f};
@@ -351,7 +401,7 @@ inline void place_right(ProgressLayout& l, const Box& right, float u, const Prog
         l.tile_rank = {l.tiles.x1 - half, l.tiles.y0, l.tiles.x1, l.tiles.y1};
     }
     if (l.practise.h() > 0.0f) {
-        place_practise(l, u, spots_wanted, c.can_continue);
+        place_practise(l, u, spots_wanted, c);
     }
 }
 
@@ -402,7 +452,7 @@ inline ProgressLayout plan_progress(const Box& area, float u, const ProgressCont
     const float right_w =
         std::min((l.wide ? pg::kRightW : pg::kRightNarrowW) * u, body.w() * pg::kRightMaxShare);
     const float split = body.x1 - right_w;
-    progress_detail::place_left(l, {body.x0, body.y0, split - gap, body.y1}, u, c.best_rows);
+    progress_detail::place_left(l, {body.x0, body.y0, split - gap, body.y1}, u, c);
     progress_detail::place_right(l, {split, body.y0, body.x1, body.y1}, u, c);
     return l;
 }

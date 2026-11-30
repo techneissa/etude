@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "osk.hpp"
 
-#include "fit_text.hpp"
 #include "icon_audit.hpp"
 #include "icons.hpp"
 #include "kit_buttons.hpp"
@@ -9,7 +8,6 @@
 #include "kit_chip.hpp"
 #include "kit_colour.hpp"
 #include "kit_core.hpp"
-#include "kit_fit.hpp"
 #include "kit_icon.hpp"
 #include "kit_motion.hpp"
 #include "kit_state.hpp"
@@ -226,9 +224,10 @@ void field_text(Kit& k, ImDrawList* dl, const Box& slot, const std::string& text
                  LabelAlign::Left, col::kText, text.c_str());
         dl->PopClipRect();
         caret_x = slot.x0 + std::min(ts.x, slot.w());
-    } else if (hint != nullptr) {
-        const FitText cut = fit(k.regular, size, hint, slot.w());
-        label_at(k, dl, k.regular, size, slot, LabelAlign::Left, col::kText3, cut.c_str());
+    } else if (hint != nullptr &&
+               widest_word(k.regular, label_size(k.s(tok::kCaption)), hint) <= slot.w()) {
+        // A field too narrow for a word of the hint shows none.
+        face_label(k, dl, k.regular, size, slot, LabelAlign::Left, col::kText3, hint);
     }
     if (caret) {
         const float x = caret_x + k.s(tok::kHairline);

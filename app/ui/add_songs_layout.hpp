@@ -57,9 +57,19 @@ struct AddSongsGeometry {
     float height = 0.0f; // the bottom of the last tile
 };
 
-inline ToggleRowGeometry toggle_row_geometry(float u) {
+// What the page's words need where they take more than one line (points; 0 where they fit): the
+// row, the card's lines and the tiles grow to it.
+struct AddSongsWords {
+    float head = 0.0f;
+    float name = 0.0f;
+    float number = 0.0f;
+    float status = 0.0f;
+    float tile = 0.0f;
+};
+
+inline ToggleRowGeometry toggle_row_geometry(float u, float words_h = 0.0f) {
     ToggleRowGeometry g;
-    const float h = phone_tok::kRowH * u;
+    const float h = std::max(phone_tok::kRowH * u, words_h + tok::kS2 * u);
     g.icon = {tok::kS3 * u, 0.0f, tok::kIcon * u, h};
     g.text = {g.icon.right() + tok::kS3 * u, 0.0f, phone_tok::kStatusW * u, h};
     g.toggle = {g.text.right() + tok::kS4 * u, 0.0f, phone_tok::kSwitchW * u, h};
@@ -73,12 +83,13 @@ inline ToggleRowGeometry toggle_row_geometry(float u) {
 // the page puts between the Phone row and the tiles when there is no card (its help text), 0 when
 // the card is there.
 inline AddSongsGeometry add_songs_geometry(float w, float body_h, float u, bool with_card,
-                                           float below_head = 0.0f) {
+                                           float below_head = 0.0f,
+                                           const AddSongsWords& words = {}) {
     AddSongsGeometry g;
-    g.head = toggle_row_geometry(u);
+    g.head = toggle_row_geometry(u, words.head);
     const float gap = tok::kS2 * u;
     const float pad = tok::kS4 * u;
-    const float tile_h = phone_tok::kTileH * u;
+    const float tile_h = std::max(phone_tok::kTileH * u, words.tile + tok::kS2 * u);
     float y = g.head.row.h + gap;
     g.card_shown = with_card;
     if (with_card) {
@@ -94,8 +105,8 @@ inline AddSongsGeometry add_songs_geometry(float w, float body_h, float u, bool 
         const float info_w = g.stacked ? w - 2.0f * pad : right_w;
         float name_size = std::clamp(info_w / (phone_tok::kAddressChars * phone_tok::kBoldAdvance),
                                      tok::kTitle * u, phone_tok::kAddressSize * u);
-        const float number_h = (tok::kS4 + tok::kS1) * u;
-        const float status_h = phone_tok::kStatusH * u;
+        const float number_h = std::max((tok::kS4 + tok::kS1) * u, words.number);
+        const float status_h = std::max(phone_tok::kStatusH * u, words.status);
         const float least_gap = tok::kS1 * u;
         if (!g.stacked) {
             // A code the height holds short keeps the right side as tall as it: the address takes
@@ -104,7 +115,7 @@ inline AddSongsGeometry add_songs_geometry(float w, float body_h, float u, bool 
             name_size = std::max(tok::kTitle * u,
                                  std::min(name_size, (q - rest) / phone_tok::kLineRatio));
         }
-        const float name_h = name_size * phone_tok::kLineRatio;
+        const float name_h = std::max(name_size * phone_tok::kLineRatio, words.name);
         // The right side as tall as the code (or, stacked, as tall as it needs): the PIN's boxes
         // take what is left after the words and the least gaps, within their own range.
         const float fixed = name_h + number_h + status_h;
@@ -157,9 +168,10 @@ struct SubviewGeometry {
     Rect body;
 };
 
-inline SubviewGeometry subview_geometry(float w, float body_h, float u, bool with_action) {
+inline SubviewGeometry subview_geometry(float w, float body_h, float u, bool with_action,
+                                        float title_h = 0.0f) {
     SubviewGeometry g;
-    const float h = phone_tok::kRowH * u;
+    const float h = std::max(phone_tok::kRowH * u, title_h);
     const float gap = tok::kS2 * u;
     g.back = {0.0f, 0.0f, std::min(phone_tok::kBackW * u, w), h};
     const float action_w = with_action ? std::min(phone_tok::kActionW * u, w - g.back.w) : 0.0f;
@@ -170,7 +182,8 @@ inline SubviewGeometry subview_geometry(float w, float body_h, float u, bool wit
     return g;
 }
 
-// A row of the USB list from `y` in a list `w` wide: the name, the size and the button.
+// A row of the USB list from `y` in a list `w` wide: the name, the size and the button. `name_h` is
+// what a name on several lines needs.
 struct UsbRowGeometry {
     Rect name;
     Rect size;
@@ -178,11 +191,11 @@ struct UsbRowGeometry {
     float step = 0.0f; // the row's height, which is where the next one starts
 };
 
-inline UsbRowGeometry usb_row_geometry(float w, float y, float u) {
+inline UsbRowGeometry usb_row_geometry(float w, float y, float u, float name_h = 0.0f) {
     UsbRowGeometry g;
     const float pad = tok::kS3 * u;
     const float gap = tok::kS2 * u;
-    g.step = phone_tok::kUsbRowH * u;
+    g.step = std::max(phone_tok::kUsbRowH * u, name_h + gap);
     const float hit = tok::kHit * u;
     const float button_w = std::min(phone_tok::kUsbButtonW * u, std::max(hit, w * 0.4f));
     g.button = {w - pad - button_w, y + (g.step - hit) * 0.5f, button_w, hit};

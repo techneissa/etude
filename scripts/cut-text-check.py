@@ -18,12 +18,11 @@ PAGES = (".html", ".css", ".js")
 HELPER = "app/ui/fit_text.hpp"  # the helpers themselves
 
 # The helpers that end a line in an ellipsis. A declaration or a definition (a type before the name)
-# is not a call. `title_lines` keeps two lines and cuts the second; `row_label` cuts what two lines
-# do not hold; `shorten` is `FitCache`'s own.
+# is not a call. `title_lines` keeps two lines and cuts the second; `shorten` is `FitCache`'s own.
 CALL = re.compile(
     r"(?<![A-Za-z0-9_])"
-    r"(?<!FitText )(?<!TitleLines& )(?<!RowLabel )(?<!void )"
-    r"(?:fit|fit_unreported|shorten|shorten_line|title_lines|row_label|end_with_ellipsis"
+    r"(?<!FitText )(?<!TitleLines& )(?<!void )"
+    r"(?:fit|shorten|shorten_line|title_lines|end_with_ellipsis"
     r"|RenderTextEllipsis)(?:<[^()<>]*>)?\(")
 # An ellipsis made by hand: the constant, or a string that is nothing else (put on the end of a cut
 # line). Words that end in one ("Searching…") are not cuts.

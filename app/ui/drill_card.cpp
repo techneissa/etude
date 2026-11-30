@@ -8,11 +8,11 @@
 #include "bar.hpp" // begin_layer
 #include "card_kit.hpp"
 #include "drill_card_layout.hpp"
+#include "fit_text.hpp"
 #include "icons.hpp"
 #include "kit_card.hpp"
 #include "kit_colour.hpp"
 #include "kit_core.hpp"
-#include "kit_fit.hpp"
 #include "kit_icon_toggle.hpp"
 #include "kit_label_stack.hpp"
 #include "kit_motion.hpp"
@@ -71,10 +71,9 @@ CardChoice drill_head(Kit& k, ImDrawList* dl, const ResultsCard& result, const D
     subtitle.format("%s %s %d", result.drill_title.c_str(), "\xC2\xB7", result.drill_bpm);
     const float s1 = k.s(tok::kBody);
     const float s2 = k.s(tok::kLabel);
-    const FitText sub = fit(k.regular, s2, subtitle.view(), l.title.w);
     const StackLine top{k.bold, s1, col::kText, "How it went"};
-    const StackLine bottom{k.regular, s2, col::kText2, sub.c_str()};
-    label_stack(k, dl, {l.title.x, l.title.y, l.title.right(), l.title.bottom()}, top, &bottom);
+    const StackLine bottom{k.regular, s2, col::kText2, subtitle.c_str()};
+    face_stack(k, dl, {l.title.x, l.title.y, l.title.right(), l.title.bottom()}, top, &bottom);
     if (icon_toggle(k, "##drill-done", icon::kCheck, "Done",
                     {l.done.x + l.done.w * 0.5f, l.done.y + l.done.h * 0.5f}, {l.done.w, l.done.h},
                     k.s(tok::kFace), false, true)) {
@@ -106,12 +105,10 @@ void drill_figures(Kit& k, ImDrawList* dl, const ResultsCard& result, const Dril
     card_comparison_line(result, &versus);
     const float s1 = k.s(tok::kBody);
     const float s2 = k.s(tok::kLabel);
-    const FitText a = fit(k.bold, s1, notes.view(), l.notes.w);
-    const FitText b = fit(k.regular, s2, versus.view(), l.notes.w);
-    const StackLine first{k.bold, s1, col::kText, a.c_str()};
-    const StackLine second{k.regular, s2, col::kText2, b.c_str()};
-    label_stack(k, dl, {l.notes.x, l.notes.y, l.notes.right(), l.notes.bottom()}, first,
-                b.empty() ? nullptr : &second);
+    const StackLine first{k.bold, s1, col::kText, notes.c_str()};
+    const StackLine second{k.regular, s2, col::kText2, versus.c_str()};
+    face_stack(k, dl, {l.notes.x, l.notes.y, l.notes.right(), l.notes.bottom()}, first,
+               versus.empty() ? nullptr : &second);
     if (l.timing.w > 0.0f && !result.ungraded) {
         timing_block(k, dl, result, l.timing);
     }

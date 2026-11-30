@@ -9,7 +9,6 @@
 #include "kit_chip.hpp"
 #include "kit_colour.hpp"
 #include "kit_core.hpp"
-#include "kit_fit.hpp"
 #include "kit_icon.hpp"
 #include "kit_motion.hpp"
 #include "kit_press.hpp"
@@ -28,6 +27,7 @@
 #include <imgui_internal.h> // BringWindowToDisplayFront
 
 #include <algorithm>
+#include <array>
 #include <cstdio>
 
 namespace etude::app::ui {
@@ -76,6 +76,61 @@ const char* sheet_title(bool adding) { return adding ? "New profile" : "Edit pro
 // A new profile starts on the goal every profile starts with (core AppSettings).
 const int kNewProfileGoalMinutes = AppSettings{}.daily_goal_minutes;
 
+void streak_line(const ProfileInfo& info, std::size_t i, std::array<char, 32>& out) {
+    if (streak_of(info, i) > 0) {
+        std::snprintf(out.data(), out.size(), "%d-day streak", streak_of(info, i));
+    } else {
+        std::snprintf(out.data(), out.size(), "No streak yet");
+    }
+}
+
+// A box for `text` `width` wide: `one` tall where it takes a line there at the floor, else its
+// lines'.
+float words_h(const Kit& k, ImFont* font, std::string_view text, float width, float one) {
+    const float floor = label_size(k.s(tok::kCaption));
+    const std::size_t lines = wrapped_count(font, floor, text, width);
+    return lines <= 1 ? one : std::max(one, lines_height(floor, lines));
+}
+
+float freezes_room(const Kit& k, ImDrawList* dl) {
+    return draw_freezes(k, dl, {0.0f, 0.0f}, k.s(tok::kCaption), 0, true) + k.s(tok::kS2);
+}
+
+// A flat tile's two lines in `width`: the name's and the streak's.
+struct FlatWords {
+    float name_h = 0.0f;
+    float streak_h = 0.0f;
+};
+
+FlatWords flat_words(const Kit& k, ImDrawList* dl, const ProfileInfo& info, std::size_t i,
+                     const Profile& who, float width) {
+    std::array<char, 32> line{};
+    streak_line(info, i, line);
+    const float beside = streak_of(info, i) > 0 ? freezes_room(k, dl) : 0.0f;
+    return {words_h(k, k.bold, who.name, width, k.s(tok::kBody) * 1.5f),
+            words_h(k, k.regular, line.data(), width - beside, k.s(tok::kCaption) * 1.5f)};
+}
+
+// How much taller than usual the household's longest words make every tile `tile_w` wide.
+float tiles_more(const Kit& k, ImDrawList* dl, const ProfileInfo& info, float tile_w,
+                 float avatar_d, bool flat) {
+    float more = 0.0f;
+    const std::span<const Profile> all = info.set->all();
+    for (std::size_t i = 0; i < all.size(); ++i) {
+        if (flat) {
+            const float width = tile_w - 2.0f * k.s(tok::kS3) - avatar_d - k.s(tok::kS2);
+            const FlatWords w = flat_words(k, dl, info, i, all[i], width);
+            more =
+                std::max(more, w.name_h + w.streak_h + 2.0f * k.s(tok::kS1) - k.s(pt::kTileFlatH));
+        } else {
+            const float one = k.s(pt::kTileNameH);
+            more = std::max(
+                more, words_h(k, k.bold, all[i].name, tile_w - 2.0f * k.s(tok::kS1), one) - one);
+        }
+    }
+    return more;
+}
+
 } // namespace
 
 void profile_avatar(const Kit& k, ImDrawList* dl, ImVec2 centre, float d, const Profile& p) {
@@ -91,7 +146,16 @@ float ProfileUi::chip_hit_width(const Kit& k, const ProfileInfo& info) const {
     if (p == nullptr) {
         return 0.0f;
     }
-    return profile_chip_width(text_size(k.bold, k.s(tok::kLabel + 1.0f), p->name.c_str()).x, k.u);
+    // A long name gets `kChipTextMax`, and as much more as holds it in two lines of the face.
+    float text = label_width(k.bold, k.s(tok::kLabel + 1.0f), p->name.c_str());
+    if (text > k.s(pt::kChipTextMax)) {
+        const float floor = label_size(k.s(tok::kCaption));
+        text = k.s(pt::kChipTextMax);
+        while (wrapped_count(k.bold, floor, p->name, text) > 2) {
+            text += k.s(tok::kS3);
+        }
+    }
+    return profile_chip_width(text, k.u);
 }
 
 void ProfileUi::draw_chip(Kit& k, const ProfileInfo& info, const Box& hit) {
@@ -115,9 +179,8 @@ void ProfileUi::draw_chip(Kit& k, const ProfileInfo& info, const Box& hit) {
     const float text_x = face.x0 + (tok::kS2 + pt::kChipAvatar + tok::kS2) * u;
     const float chevron = (tok::kS2 + tok::kIconSm) * u;
     const Box slot{text_x, face.y0, face.x1 - chevron, face.y1};
-    const FitText name = fit(k.bold, k.s(tok::kLabel + 1.0f), p->name, slot.w());
-    label_at(k, dl, k.bold, k.s(tok::kLabel + 1.0f), slot, LabelAlign::Left,
-             state_ink(st, col::kText), name.c_str());
+    face_label(k, dl, k.bold, k.s(tok::kLabel + 1.0f), slot, LabelAlign::Left,
+               state_ink(st, col::kText), p->name);
     glyph(k, dl, panel_ ? kChevronUp : kChevronDown,
           {face.x1 - (tok::kS2 + tok::kIconSm * 0.5f) * u, face.cy()}, k.s(tok::kIconSm),
           state_ink(st, col::kText2));
@@ -153,8 +216,12 @@ void ProfileUi::draw_panel(Kit& k, const ProfileInfo& info, const Box& display, 
         return;
     }
     const float t = ease_out(panel_p_);
+    ImDrawList* const measure = ImGui::GetBackgroundDrawList(); // nothing is drawn into it
     const ProfilePanelPlan plan =
-        plan_profile_panel(anchor_x, top_y, display, k.u, info.set->size(), info.progress);
+        plan_profile_panel(anchor_x, top_y, display, k.u, info.set->size(), info.progress,
+                           [&](float tile_w, float avatar_d, bool flat) {
+                               return tiles_more(k, measure, info, tile_w, avatar_d, flat);
+                           });
     const Box pb = plan.panel;
     ImGui::PushStyleVar(ImGuiStyleVar_Alpha, t);
     if (begin_layer("##profile-panel", {pb.x0, pb.y0 - (1.0f - t) * k.s(tok::kS2)},
@@ -189,12 +256,16 @@ void ProfileUi::draw_panel(Kit& k, const ProfileInfo& info, const Box& display, 
             const Box tb = plan.tile[i];
             draw_tile(k, info, plan, i, {tb.x0, tb.y0 + dy, tb.x1, tb.y1 + dy});
         }
+        const Box pr = plan.progress;
+        if (info.progress && plan.progress_scrolls) {
+            draw_progress_row(k, info, {pr.x0, pr.y0 + dy, pr.x1, pr.y1 + dy});
+        }
         if (plan.scrolls) {
             ImGui::EndChild();
             ImGui::PopStyleVar();
         }
-        if (info.progress) {
-            draw_progress_row(k, info, plan.progress);
+        if (info.progress && !plan.progress_scrolls) {
+            draw_progress_row(k, info, pr);
         }
     }
     ImGui::End();
@@ -236,23 +307,21 @@ void draw_flat_profile(Kit& k, ImDrawList* dl, const ProfileInfo& info, std::siz
                        float d, const Box& text, ImVec4 ink) {
     avatar(k, dl, c, d, who);
     const int days = streak_of(info, i);
-    char line[32];
-    if (days > 0) {
-        std::snprintf(line, sizeof line, "%d-day streak", days);
-    } else {
-        std::snprintf(line, sizeof line, "No streak yet");
-    }
+    std::array<char, 32> line{};
+    streak_line(info, i, line);
     // The name and the title on the top line ("Anna \xC2\xB7 Soloist"), the streak under it.
-    const float line_h = k.s(tok::kBody) * 1.5f;
-    const float cap_h = k.s(tok::kCaption) * 1.5f;
+    const auto [line_h, cap_h] = flat_words(k, dl, info, i, who, text.w());
     const float y = text.cy() - (line_h + cap_h) * 0.5f;
     name_title_medal(k, dl, {text.x0, y, text.x1, y + line_h}, k.s(tok::kBody), who.name.c_str(), title_of(info, i), ink);
-    const float freeze_w = days > 0 ? draw_freezes(k, dl, {0.0f, 0.0f}, k.s(tok::kCaption), 0, true) + k.s(tok::kS2) : 0.0f;
-    const FitText streak = fit(k.regular, k.s(tok::kCaption), line, text.w() - freeze_w);
-    label_at(k, dl, k.regular, k.s(tok::kCaption), {text.x0, y + line_h, text.x1, y + line_h + cap_h},
-             LabelAlign::Left, col::kText2, streak.c_str());
+    const float freeze_w = days > 0 ? freezes_room(k, dl) : 0.0f;
+    const SteppedLines streak = face_lines(k.regular, k.s(tok::kCaption), k.s(tok::kCaption),
+                                           line.data(), text.w() - freeze_w, cap_h);
+    label_lines(k, dl, k.regular, streak.size, {text.x0, y + line_h, text.x1, y + line_h + cap_h},
+                LabelAlign::Left, col::kText2, *streak.lines);
     if (days > 0) {
-        draw_freezes(k, dl, {text.x0 + text_size(k.regular, k.s(tok::kCaption), streak.c_str()).x + k.s(tok::kS2), y + line_h + cap_h * 0.5f},
+        draw_freezes(k, dl,
+                     {text.x0 + widest_line(k.regular, streak.size, *streak.lines) + k.s(tok::kS2),
+                      y + line_h + cap_h * 0.5f},
                      k.s(tok::kCaption), freezes_of(info, i));
     }
 }
@@ -262,16 +331,14 @@ void draw_flat_profile(Kit& k, ImDrawList* dl, const ProfileInfo& info, std::siz
 void draw_big_profile(Kit& k, ImDrawList* dl, const ProfileInfo& info, std::size_t i, const Profile& who,
                       const Box& tile, ImVec2 c, float d, const Box& name_slot, ImVec4 ink) {
     avatar(k, dl, c, d, who);
-    const FitText name = fit(k.bold, k.s(tok::kBody), who.name, name_slot.w());
-    label_at(k, dl, k.bold, k.s(tok::kBody), name_slot, LabelAlign::Centre, ink, name.c_str());
+    face_label(k, dl, k.bold, k.s(tok::kBody), name_slot, LabelAlign::Centre, ink, who.name);
     // The title under the name, then the streak: a flame and the days.
     const Box title_slot{name_slot.x0, name_slot.y1, name_slot.x1, name_slot.y1 + k.s(pt::kTileTitleH)};
     if (const int tier = title_of(info, i); tier > 0) {
         // The title's medal at the avatar's lower right, and its words under the name.
         draw_title_medal_small(k, dl, tier, {c.x + d * 0.36f, c.y + d * 0.36f}, k.s(pt::kTileMedal));
-        const FitText cut = fit(k.regular, k.s(tok::kCaption), etude::tier_title(tier), title_slot.w());
-        label_at(k, dl, k.regular, k.s(tok::kCaption), title_slot, LabelAlign::Centre, col::kText2,
-                 cut.c_str());
+        face_label(k, dl, k.regular, k.s(tok::kCaption), title_slot, LabelAlign::Centre,
+                   col::kText2, etude::tier_title(tier));
     }
 
     char days[16];
@@ -324,8 +391,12 @@ void ProfileUi::draw_tile(Kit& k, const ProfileInfo& info, const ProfilePanelPla
         }
     } else {
         const ImVec2 c{tile.cx(), tile.y0 + pad + d * 0.5f};
-        const Box name_slot{tile.x0 + k.s(tok::kS1), c.y + d * 0.5f + k.s(tok::kS2), tile.x1 - k.s(tok::kS1),
-                            c.y + d * 0.5f + k.s(tok::kS2) + k.s(pt::kTileNameH)};
+        const float name_y = c.y + d * 0.5f + k.s(tok::kS2);
+        const float name_w = tile.w() - 2.0f * k.s(tok::kS1);
+        const float name_h = p != nullptr ? words_h(k, k.bold, p->name, name_w, k.s(pt::kTileNameH))
+                                          : k.s(pt::kTileNameH);
+        const Box name_slot{tile.x0 + k.s(tok::kS1), name_y, tile.x1 - k.s(tok::kS1),
+                            name_y + name_h};
         if (is_add) {
             dl->AddCircle(c, d * 0.5f, u32(with_alpha(col::kText2, 0.55f)), 0, k.s(tok::kFocusRing));
             glyph(k, dl, icon::kPlus, c, k.s(tok::kIconLg), state_ink(st, col::kText2));

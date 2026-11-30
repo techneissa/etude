@@ -95,13 +95,13 @@ inline KeyRingLayout key_ring_layout(const Box& area, float u,
     return lay;
 }
 
-// The name and the mode in the middle, sized by the room inside the keys so they grow with the ring:
-// the name bold at 0.55 of the inner circle's radius (at least the display size, at most 44 points),
-// the mode's word bold at 0.24 of it (at least the body size, at most the title size), both shrunk
-// together until the block is inside the inner circle with `kMiddlePad` to spare. The block is the
-// name's capitals, a gap and the word's capitals, centred on the ring's middle; `cy` are the
-// centres of their capital bands. `word_room` is how wide the word may be where it stands (the
-// circle's chord there); a longer word shrinks, down to `kModeFloor`, then is cut.
+// The name and the mode in the middle, sized by the room inside the keys so they grow with the
+// ring: the name bold at 0.55 of the inner circle's radius (at least the display size, at most 44
+// points), the mode's word bold at 0.24 of it (at least the body size, at most the title size),
+// both shrunk together until the block is inside the inner circle with `kMiddlePad` to spare. The
+// block is the name's capitals, a gap and the word's capitals, centred on the ring's middle; `cy`
+// are the centres of their capital bands. `word_room` is how wide the word may be where it stands
+// (the circle's chord there); a longer word shrinks, down to `kModeFloor`, then breaks into lines.
 namespace key_ring_tok {
 inline constexpr float kNameShare = 0.55f;
 inline constexpr float kNameMax = 44.0f;

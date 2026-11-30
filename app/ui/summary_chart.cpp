@@ -6,7 +6,6 @@
 #include "icon_audit.hpp"
 #include "kit_colour.hpp"
 #include "kit_core.hpp"
-#include "kit_fit.hpp"
 #include "kit_text.hpp"
 #include "tokens.hpp"
 
@@ -77,7 +76,7 @@ const FitText& SummaryChart::too_short_head(Kit& k, float size, float width) {
             words = shorter;
         }
     }
-    short_head_ = fit(k.bold, size, words, width);
+    short_head_.assign(words);
     return short_head_;
 }
 
@@ -101,8 +100,8 @@ void SummaryChart::measure(Kit& k, bool brief) {
     const float size = k.s(tok::kCaption);
     for (std::size_t i = 0; i < shown_.runs.size(); ++i) {
         const FitText& day = brief ? words_.day_brief[i] : words_.day[i];
-        day_w_ = std::max(day_w_, text_size(k.bold, size, day.c_str()).x);
-        points_w_ = std::max(points_w_, text_size(k.bold, size, words_.points[i].c_str()).x);
+        day_w_ = std::max(day_w_, label_width(k.bold, size, day.c_str()));
+        points_w_ = std::max(points_w_, label_width(k.bold, size, words_.points[i].c_str()));
     }
 }
 
@@ -125,10 +124,10 @@ void SummaryChart::draw_bars(Kit& k, ImDrawList* dl, const RunsChart& chart, con
         const RectF r = parts.row(row);
         const float cy = r.y + r.h * 0.5f;
         const ChartRun& run = chart.runs[i];
-        const FitText day = fit(run.current ? k.bold : k.regular, size,
-                                brief ? words_.day_brief[i] : words_.day[i], day_w);
-        label_at(k, dl, run.current ? k.bold : k.regular, size, {r.x, r.y, r.x + day_w, r.bottom()},
-                 LabelAlign::Left, run.current ? col::kText : col::kText3, day.c_str());
+        face_label(k, dl, run.current ? k.bold : k.regular, size,
+                   {r.x, r.y, r.x + day_w, r.bottom()}, LabelAlign::Left,
+                   run.current ? col::kText : col::kText3,
+                   (brief ? words_.day_brief[i] : words_.day[i]).view());
         const float len = std::max(k.s(tok::kS1), room * static_cast<float>(run.score) / peak);
         dl->AddRectFilled({bar_x, cy - thick * 0.5f}, {bar_x + len, cy + thick * 0.5f},
                           u32(run.current ? col::kAccent : dim_accent()), k.s(tok::kRadiusInner));
@@ -176,10 +175,10 @@ void SummaryChart::draw_ranked(Kit& k, ImDrawList* dl, const RunsChart& chart, c
                      col::kText2, words_.place[i].c_str());
         }
         x += rank_w;
-        const FitText day = fit(run.current ? k.bold : k.regular, size,
-                                brief ? words_.day_brief[i] : words_.day[i], day_w);
-        label_at(k, dl, run.current ? k.bold : k.regular, size, {x, face.y, x + day_w, face.bottom()},
-                 LabelAlign::Left, run.current ? col::kText : col::kText2, day.c_str());
+        face_label(k, dl, run.current ? k.bold : k.regular, size,
+                   {x, face.y, x + day_w, face.bottom()}, LabelAlign::Left,
+                   run.current ? col::kText : col::kText2,
+                   (brief ? words_.day_brief[i] : words_.day[i]).view());
         x += day_w + gap;
         const float right = face.right() - pad;
         label_at(k, dl, k.bold, size, {right - points_w_, face.y, right, face.bottom()}, LabelAlign::Right,
@@ -261,13 +260,13 @@ void SummaryChart::draw_line(Kit& k, ImDrawList* dl, const RunsChart& chart, con
         }
         const bool end = i == 0 || i == n - 1;
         if (every_day || end) {
-            const FitText day = fit(run.current ? k.bold : k.regular, size,
-                                    brief ? words_.day_brief[c] : words_.day[c], day_w);
             const float left = every_day || n == 1 ? pt.x - day_w * 0.5f : (i == 0 ? p.x : p.right() - day_w);
-            label_at(k, dl, run.current ? k.bold : k.regular, size,
-                     {left, p.bottom() - foot_inset + gap, left + day_w, p.bottom()},
-                     every_day ? LabelAlign::Centre : (i == 0 ? LabelAlign::Left : LabelAlign::Right),
-                     run.current ? col::kText : col::kText3, day.c_str());
+            face_label(k, dl, run.current ? k.bold : k.regular, size,
+                       {left, p.bottom() - foot_inset + gap, left + day_w, p.bottom()},
+                       every_day ? LabelAlign::Centre
+                                 : (i == 0 ? LabelAlign::Left : LabelAlign::Right),
+                       run.current ? col::kText : col::kText3,
+                       (brief ? words_.day_brief[c] : words_.day[c]).view());
         }
     }
 }
@@ -292,12 +291,10 @@ void SummaryChart::draw_foot(Kit& k, ImDrawList* dl, const RunsChart& chart, con
     if (foot_u_ != k.u || foot_width_ != room) {
         foot_u_ = k.u;
         foot_width_ = room;
-        foot_brief_ = text_size(k.bold, k.s(tok::kCaption), words_.line.c_str()).x > room;
+        foot_brief_ = label_width(k.bold, k.s(tok::kCaption), words_.line.c_str()) > room;
     }
-    const FitText shown =
-        fit(k.bold, k.s(tok::kCaption), foot_brief_ ? words_.line_brief : words_.line, room);
-    label_at(k, dl, k.bold, k.s(tok::kCaption), {x, r.y, r.right(), r.bottom()}, LabelAlign::Left, ink,
-             shown.c_str());
+    face_label(k, dl, k.bold, k.s(tok::kCaption), {x, r.y, r.right(), r.bottom()}, LabelAlign::Left,
+               ink, (foot_brief_ ? words_.line_brief : words_.line).view());
 }
 
 void SummaryChart::draw(Kit& k, ImDrawList* dl, const RunsChart& chart, std::int32_t today,

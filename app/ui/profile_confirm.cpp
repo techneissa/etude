@@ -10,7 +10,6 @@
 #include "kit_card.hpp"
 #include "kit_colour.hpp"
 #include "kit_core.hpp"
-#include "kit_fit.hpp"
 #include "kit_press.hpp"
 #include "kit_state.hpp"
 #include "kit_text.hpp"
@@ -53,34 +52,6 @@ void ProfileUi::draw_delete(Kit& k, ImDrawList* dl, const ProfileInfo& info,
 
 namespace {
 
-// `text` broken at spaces into at most `max_lines` lines no wider than `room`; what does not fit the
-// last line is cut with an ellipsis.
-std::vector<std::string> wrap_words(Kit& k, std::string_view text, float size, float room, int max_lines) {
-    std::vector<std::string> lines;
-    std::string line;
-    std::size_t at = 0;
-    while (at <= text.size()) {
-        std::size_t end = text.find(' ', at);
-        if (end == std::string_view::npos) {
-            end = text.size();
-        }
-        const std::string word(text.substr(at, end - at));
-        const std::string trial = line.empty() ? word : line + " " + word;
-        if (!line.empty() && static_cast<int>(lines.size()) + 1 < max_lines &&
-            text_size(k.regular, size, trial.c_str()).x > room) {
-            lines.push_back(line);
-            line = word;
-        } else {
-            line = trial;
-        }
-        at = end + 1;
-    }
-    if (!line.empty()) {
-        lines.push_back(fit(k.regular, size, line, room).c_str());
-    }
-    return lines;
-}
-
 // "Delete <name>?" in the heading's width: one line, or more for a long name (it wraps, it is never
 // cut). Over the keyboard (`tight`) there is no room for a second line: a name that does not fit
 // one line gives way to "Delete this profile?", and the field's hint still names it.
@@ -93,6 +64,13 @@ std::vector<std::string> heading_lines(const Kit& k, const Profile& who, float t
     };
     std::vector<std::string> lines = wrap("Delete " + who.name + "?");
     return tight && lines.size() > 1 ? wrap("Delete this profile?") : lines;
+}
+
+// What is lost: the whole sentence where there is room for two lines, a shorter one where not.
+std::string lost_words(const Profile& who, bool roomy) {
+    return roomy
+               ? who.name + "'s runs, scores, streaks and badges will be deleted from this device."
+               : "Deletes " + who.name + "'s runs, scores, streaks and badges.";
 }
 
 } // namespace
@@ -114,18 +92,17 @@ void ProfileUi::draw_confirm_words(Kit& k, ImDrawList* dl, const Profile& who,
     const float size = k.s(profile_confirm_text(plan.step));
     // What is lost over the lines but the last (the whole sentence when there is room for two, a
     // shorter one when there is one), then, on a line of its own, bold and red, the warning.
-    const bool roomy = plan.form == ConfirmForm::Roomy;
-    const std::string said = roomy ? who.name + "'s runs, scores, streaks and badges will be deleted from this device."
-                                   : "Deletes " + who.name + "'s runs, scores, streaks and badges.";
+    const std::string said = lost_words(who, plan.form == ConfirmForm::Roomy);
     const int body_lines = plan.lines - 1; // none when the room is short: the heading says it
-    const std::vector<std::string> lines =
-        body_lines > 0 ? wrap_words(k, said, size, plan.line[0].w(), body_lines) : std::vector<std::string>{};
-    // One line only: centred between the slots, so no blank line hangs under it.
-    const float drop = static_cast<float>(body_lines - static_cast<int>(lines.size())) * plan.line[0].h() * 0.5f;
-    for (std::size_t i = 0; i < lines.size() && static_cast<int>(i) < body_lines; ++i) {
-        const Box& slot = plan.line[i];
-        label_at(k, dl, k.regular, size, {slot.x0, slot.y0 + drop, slot.x1, slot.y1 + drop},
-                 LabelAlign::Left, col::kText2, lines[i].c_str());
+    if (body_lines > 0) {
+        // One block over the lines' slots, centred, so a short sentence leaves no blank line
+        // under it; a long one gets smaller type.
+        const Box slots{plan.line[0].x0, plan.line[0].y0, plan.line[0].x1,
+                        plan.line[static_cast<std::size_t>(body_lines - 1)].y1};
+        const SteppedLines lines =
+            face_lines(k.regular, size, k.s(tok::kCaption), said, slots.w(), slots.h());
+        label_lines(k, dl, k.regular, lines.size, slots, LabelAlign::Left, col::kText2,
+                    *lines.lines);
     }
     // The warning is on the trailing side, at the card's right edge.
     label_at(k, dl, k.bold, size, plan.line[static_cast<std::size_t>(body_lines)], LabelAlign::Right,
@@ -143,7 +120,15 @@ void ProfileUi::draw_confirm_field(Kit& k, ImDrawList* dl, const Profile& who,
     audit::note("##profile-delete-name", {plan.field.x0, plan.field.y0}, {plan.field.x1, plan.field.y1},
                 InkKind::Target);
     const float inner = k.s(tok::kS3);
-    const std::string hint = "Type " + who.name + " to confirm";
+    std::string hint = "Type " + who.name + " to confirm";
+    // A field two lines do not fit asks for "the name" where the card says it above.
+    const bool named = plan.form == ConfirmForm::Roomy || plan.lines > 1 ||
+                       heading_lines(k, who, plan.title_pt, plan.title.w(), true).front() !=
+                           "Delete this profile?";
+    if (named && wrapped_count(k.regular, label_size(k.s(tok::kCaption)), hint,
+                               plan.field.w() - 2.0f * inner) > 2) {
+        hint = "Type the name";
+    }
     osk::field_text(k, dl, {plan.field.x0 + inner, plan.field.y0, plan.field.x1 - inner, plan.field.y1},
                     confirm_text_, hint.c_str(), focused_, pt::kNameText);
     if (tapped(pressed)) {
@@ -184,6 +169,15 @@ void ProfileUi::draw_confirm(Kit& k, const ProfileInfo& info, const Box& display
         heading_lines(k, *who, plan.title_pt, plan.title.w(), plan.form == ConfirmForm::Tight).size());
     if (lines > 1 && plan.form == ConfirmForm::Roomy) {
         plan = plan_profile_confirm(anchor_x, top_y, display, k.u, keys_top, lines, warning_w);
+    }
+    // So with the tight card's line of what is lost, which has one line unless it asks for more.
+    if (plan.form == ConfirmForm::Tight && plan.lines > 1) {
+        const auto said = static_cast<int>(wrapped_count(
+            k.regular, label_size(k.s(tok::kCaption)), lost_words(*who, false), plan.line[0].w()));
+        if (said > 1) {
+            plan =
+                plan_profile_confirm(anchor_x, top_y, display, k.u, keys_top, 1, warning_w, said);
+        }
     }
     covers_top_ = plan.card.y0 < top_y - 0.5f;
     const Box c = plan.card;

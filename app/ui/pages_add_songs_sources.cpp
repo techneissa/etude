@@ -7,7 +7,6 @@
 #include "kit_chip.hpp"
 #include "kit_colour.hpp"
 #include "kit_core.hpp"
-#include "kit_fit.hpp"
 #include "kit_icon.hpp"
 #include "kit_scroll.hpp"
 #include "kit_text.hpp"
@@ -50,22 +49,29 @@ bool back_chip(Kit& k, ImVec2 origin, const SubviewGeometry& g) {
     return chip(k, "##sources_back", "Back", {origin.x + g.back.x, origin.y + g.back.y + lift}, o);
 }
 
-void head_title(Kit& k, ImDrawList* dl, ImVec2 origin, const SubviewGeometry& g,
-                const std::string& text, ImVec4 ink) {
-    const Box slot = box_at(origin, g.title);
-    label_at(k, dl, k.bold, k.s(tok::kTitle), slot, LabelAlign::Left, ink,
-             fit(k.bold, k.s(tok::kTitle), text, slot.w()).c_str());
+// A view's head with its title, which wraps; the head grows to hold it.
+SubviewGeometry titled_view(Kit& k, ImDrawList* dl, ImVec2 origin, float w, float body_h,
+                            bool with_action, const std::string& text, ImVec4 ink) {
+    const float size = k.s(tok::kTitle);
+    const float title_w = subview_geometry(w, body_h, k.u, with_action).title.w;
+    const std::vector<std::string>& lines = wrapped_lines(k.bold, size, text, title_w);
+    const SubviewGeometry g =
+        subview_geometry(w, body_h, k.u, with_action, lines_height(size, lines.size()));
+    label_lines(k, dl, k.bold, size, box_at(origin, g.title), LabelAlign::Left, ink, lines);
+    return g;
 }
 
 // A small label over a bigger value, for an address.
 float labelled_line(Kit& k, ImDrawList* dl, ImVec2 at, float w, const char* label,
                     const std::string& value) {
     const float cap = k.s(tok::kCaption) * 1.4f;
-    const float line = k.s(tok::kTitle) * 1.4f;
+    const std::vector<std::string>& lines = wrapped_lines(k.bold, k.s(tok::kTitle), value, w);
+    const float line =
+        std::max(k.s(tok::kTitle) * 1.4f, lines_height(k.s(tok::kTitle), lines.size()));
     label_at(k, dl, k.regular, k.s(tok::kCaption), {at.x, at.y, at.x + w, at.y + cap},
              LabelAlign::Left, col::kText2, label);
-    label_at(k, dl, k.bold, k.s(tok::kTitle), {at.x, at.y + cap, at.x + w, at.y + cap + line},
-             LabelAlign::Left, col::kText, fit(k.bold, k.s(tok::kTitle), value, w).c_str());
+    label_lines(k, dl, k.bold, k.s(tok::kTitle), {at.x, at.y + cap, at.x + w, at.y + cap + line},
+                LabelAlign::Left, col::kText, lines);
     return cap + line + k.s(tok::kS2);
 }
 
@@ -126,13 +132,14 @@ float network_sheet_text(Kit& k, ImDrawList* dl, const NetworkView& v, ImVec2 at
                              "for a password. Then songs you drop into the shared folder appear "
                              "in the library.") +
                 k.s(tok::kS3);
-        const float box_h = k.s(tok::kHit);
         const float inset = k.s(tok::kS3);
+        const std::vector<std::string>& command =
+            wrapped_lines(k.bold, size, kShareSetupCommand, room - 2.0f * inset);
+        const float box_h = std::max(k.s(tok::kHit), lines_height(size, command.size()) + inset);
         dl->AddRectFilled({at.x, at.y}, {at.x + room, at.y + box_h}, u32(col::kRaised),
                           k.s(tok::kRadiusControl));
-        label_at(k, dl, k.bold, size, {at.x + inset, at.y, at.x + room - inset, at.y + box_h},
-                 LabelAlign::Left, col::kText,
-                 fit(k.bold, size, kShareSetupCommand, room - 2.0f * inset).c_str());
+        label_lines(k, dl, k.bold, size, {at.x + inset, at.y, at.x + room - inset, at.y + box_h},
+                    LabelAlign::Left, col::kText, command);
         at.y += box_h;
     }
     return at.y - top;
@@ -142,11 +149,11 @@ float network_sheet_text(Kit& k, ImDrawList* dl, const NetworkView& v, ImVec2 at
 
 void draw_network_sheet(Kit& k, SourcesPort& port, ImVec2 origin, float w, float body_h) {
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    const SubviewGeometry g = subview_geometry(w, body_h, k.u, false);
+    const SubviewGeometry g =
+        titled_view(k, dl, origin, w, body_h, false, "Network folder", col::kText);
     if (back_chip(k, origin, g)) {
         port.set_open(SourcesSheet::None);
     }
-    head_title(k, dl, origin, g, "Network folder", col::kText);
     const Box body = box_at(origin, g.body);
     const float pad = k.s(tok::kS4);
     // The words go on the front channel and the card behind them, as tall as they came out.
@@ -198,26 +205,29 @@ void draw_mark(Kit& k, ImDrawList* dl, const Box& slot, SongMark mark) {
     glyph(k, dl, icon_name, {slot.x0 + k.s(tok::kIconSm) * 0.5f, slot.cy()}, k.s(tok::kIconSm),
           ink);
     const float x = slot.x0 + k.s(tok::kIconSm) + k.s(tok::kS1);
-    label_at(k, dl, k.regular, size, {x, slot.y0, slot.x1, slot.y1}, LabelAlign::Left, ink,
-             fit(k.regular, size, words, slot.x1 - x).c_str());
+    face_label(k, dl, k.regular, size, {x, slot.y0, slot.x1, slot.y1}, LabelAlign::Left, ink,
+               words);
 }
 
-void draw_usb_row(Kit& k, SourcesPort& port, const UsbView& v, std::size_t i, ImVec2 at, float w) {
+// Draws row `i` and returns its height: a long name wraps and the row grows.
+float draw_usb_row(Kit& k, SourcesPort& port, const UsbView& v, std::size_t i, ImVec2 at, float w) {
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    const UsbRowGeometry r = usb_row_geometry(w, 0.0f, k.u);
     const UsbSong& song = v.list[i];
+    const std::vector<std::string>& lines =
+        wrapped_lines(k.regular, k.s(tok::kBody), song.name, usb_row_geometry(w, 0.0f, k.u).name.w);
+    const UsbRowGeometry r =
+        usb_row_geometry(w, 0.0f, k.u, lines_height(k.s(tok::kBody), lines.size()));
     dl->AddLine({at.x, at.y + r.step}, {at.x + w, at.y + r.step}, u32(col::kHairline),
                 k.s(tok::kHairline));
     const Box name = box_at(at, r.name);
-    label_at(k, dl, k.regular, k.s(tok::kBody), name, LabelAlign::Left, col::kText,
-             fit(k.regular, k.s(tok::kBody), song.name, name.w()).c_str());
+    label_lines(k, dl, k.regular, k.s(tok::kBody), name, LabelAlign::Left, col::kText, lines);
     const std::string size = size_text(song.size);
     label_at(k, dl, k.regular, k.s(tok::kCaption), box_at(at, r.size), LabelAlign::Right,
              col::kText2, size.c_str());
     const Box button = box_at(at, r.button);
     if (song.mark != SongMark::None) {
         draw_mark(k, dl, button, song.mark);
-        return;
+        return r.step;
     }
     const std::string id = "##usb_import_" + std::to_string(i);
     ChipOpts o;
@@ -228,6 +238,7 @@ void draw_usb_row(Kit& k, SourcesPort& port, const UsbView& v, std::size_t i, Im
     if (chip(k, id.c_str(), "Import", {button.x0, button.y0 + lift}, o)) {
         port.import_one(i);
     }
+    return r.step;
 }
 
 } // namespace
@@ -235,12 +246,12 @@ void draw_usb_row(Kit& k, SourcesPort& port, const UsbView& v, std::size_t i, Im
 void draw_usb_list(Kit& k, SourcesPort& port, ImVec2 origin, float w, float body_h) {
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const UsbView& v = port.usb();
-    const SubviewGeometry g = subview_geometry(w, body_h, k.u, true);
+    const SubviewGeometry g =
+        titled_view(k, dl, origin, w, body_h, true, usb_head_text(v),
+                    v.ended == ImportEnd::Removed ? col::kWarning : col::kText);
     if (back_chip(k, origin, g)) {
         port.set_open(SourcesSheet::None);
     }
-    head_title(k, dl, origin, g, usb_head_text(v),
-               v.ended == ImportEnd::Removed ? col::kWarning : col::kText);
     ChipOpts action;
     action.width = g.action.w;
     action.live = v.present && v.songs > 0;
@@ -273,9 +284,9 @@ void draw_usb_list(Kit& k, SourcesPort& port, ImVec2 origin, float w, float body
     const float step = usb_row_geometry(body.w(), 0.0f, k.u).step;
     for (std::size_t i = 0; i < v.list.size(); ++i) {
         const ImVec2 at = ImGui::GetCursorScreenPos();
-        draw_usb_row(k, port, v, i, at, body.w());
+        const float row_h = draw_usb_row(k, port, v, i, at, body.w());
         ImGui::SetCursorScreenPos(at);
-        ImGui::Dummy({body.w(), step});
+        ImGui::Dummy({body.w(), row_h});
     }
     if (v.truncated) {
         const ImVec2 at = ImGui::GetCursorScreenPos();

@@ -11,7 +11,6 @@
 #include "kit_card.hpp"
 #include "kit_colour.hpp"
 #include "kit_core.hpp"
-#include "kit_fit.hpp"
 #include "kit_icon.hpp"
 #include "kit_motion.hpp"
 #include "kit_scroll.hpp"
@@ -103,13 +102,12 @@ void scroll_cue(const Kit& k) {
 void rail_row_wide(const Kit& k, ImDrawList* rdl, Page p, bool on, ImVec2 a, ImVec2 b,
                    ImVec4 ink) {
     glyph(k, rdl, page_icon(p), {a.x + k.s(22.0f), (a.y + b.y) * 0.5f}, k.s(tok::kIcon), ink);
-    // Never cut: the rail is as wide as the longest name needs, and a name that did not fit would
-    // end in an ellipsis, which the audit reports.
+    // The rail is as wide as the longest name needs; a name that did not fit would break in two,
+    // then get smaller.
     ImFont* const face = on ? k.bold : k.regular;
     const float text_x = a.x + k.s(44.0f);
-    const FitText name = fit(face, k.s(tok::kBody), page_title(p), b.x - text_x);
-    label_at(k, rdl, face, k.s(tok::kBody), {text_x, a.y, b.x, b.y}, LabelAlign::Left,
-             on ? col::kText : col::kText2, name.c_str());
+    face_label(k, rdl, face, k.s(tok::kBody), {text_x, a.y, b.x, b.y}, LabelAlign::Left,
+               on ? col::kText : col::kText2, page_title(p));
 }
 
 // A soft glow on the end of a scrolling rail that has more rows past it: a faint light strip over the

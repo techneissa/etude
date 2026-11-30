@@ -6,7 +6,6 @@
 #include "kit_buttons.hpp"
 #include "kit_colour.hpp"
 #include "kit_core.hpp"
-#include "kit_fit.hpp"
 #include "kit_icon.hpp"
 #include "kit_label_stack.hpp"
 #include "kit_press.hpp"
@@ -51,20 +50,21 @@ Under under_medal(const Kit& k, const etude::AchievementInfo& info, const std::s
     const auto width = [&](ImFont* font) {
         return [font](const std::string& text, float pt) { return label_width(font, pt, text.c_str()); };
     };
-    const float least = wall_tok::kCaptionMin;
+    const float least = k.s(tok::kCaption);
     return {wall_name(std::string(info.name), k.s(tok::kBody), k.s(tok::kCaption), room, least, width(k.bold),
                       most.name),
             wall_caption(caption, k.s(tok::kCaption), room, least, width(k.regular), most.caption)};
 }
 
-// `text`'s lines, each in its own `line_h` of `slot`, from the top; a line no wrap could fit is cut.
+// `text`'s lines, each in its own `line_h` of `slot`, from the top; a line no wrap could fit gets
+// smaller type.
 void draw_lines(const Kit& k, ImDrawList* dl, const Box& slot, float line_h, ImFont* font, const WallText& text,
                 ImVec4 colour) {
-    const float room = slot.w() - k.s(tok::kHitGap);
+    const float inset = k.s(tok::kHitGap) * 0.5f;
     for (int i = 0; i < text.lines; ++i) {
-        const FitText line = fit(font, text.pt, text.line[static_cast<std::size_t>(i)], room);
         const float y = slot.y0 + line_h * static_cast<float>(i);
-        label_at(k, dl, font, text.pt, {slot.x0, y, slot.x1, y + line_h}, LabelAlign::Centre, colour, line.c_str());
+        face_label(k, dl, font, text.pt, {slot.x0 + inset, y, slot.x1 - inset, y + line_h},
+                   LabelAlign::Centre, colour, text.line[static_cast<std::size_t>(i)]);
     }
 }
 
@@ -141,11 +141,17 @@ void MedalWall::draw_tabs(Kit& k, ImDrawList* dl, const WallLayout& lay) {
             const float group = icon + k.s(tok::kS1) + text_w;
             const float x = face.cx() - group * 0.5f;
             glyph(k, dl, category_glyph(category), {x + icon * 0.5f, face.cy()}, icon, category_colour(category));
-            const FitText cut = fit(font, k.s(tok::kLabel), name,
-                                    face.x1 - pad - (x + icon + k.s(tok::kS1)));
-            fade_label(k, dl, k.s(tok::kLabel), {x + icon + k.s(tok::kS1), face.y0, face.x1 - pad, face.y1},
-                       LabelAlign::Left, cut.c_str(), i == bold, hit.weight, state_ink(st, col::kText2),
-                       state_ink(st, col::kText));
+            const float words_x = x + icon + k.s(tok::kS1);
+            const SteppedLines words = face_lines(font, k.s(tok::kLabel), k.s(tok::kCaption), name,
+                                                  face.x1 - pad - words_x, face.h());
+            const float line_h = lines_height(words.size, 1);
+            float y = face.cy() - lines_height(words.size, words.lines->size()) * 0.5f;
+            for (const std::string& line : *words.lines) {
+                fade_label(k, dl, words.size, {words_x, y, face.x1 - pad, y + line_h},
+                           LabelAlign::Left, line.c_str(), i == bold, hit.weight,
+                           state_ink(st, col::kText2), state_ink(st, col::kText));
+                y += line_h;
+            }
         } else {
             glyph(k, dl, category_glyph(category), {face.cx(), face.cy()}, icon, category_colour(category));
         }
@@ -192,23 +198,22 @@ void MedalWall::draw_rows(Kit& k, ImDrawList* dl, const WallLayout& lay, const e
             const float top = row.head.cy() - total * 0.5f;
             glyph(k, dl, category_glyph(category), {row.head.x0 + pad + icon * 0.5f, top + icon * 0.5f}, icon,
                   category_colour(category));
-            const FitText name = fit(k.bold, k.s(tok::kLabel), etude::medal_category_name(c), row.head.w() - pad);
             const float y = top + icon + k.s(tok::kS1);
-            label_at(k, dl, k.bold, k.s(tok::kLabel), {row.head.x0 + pad, y, row.head.x1, y + line}, LabelAlign::Left,
-                     col::kText, name.c_str());
+            face_label(k, dl, k.bold, k.s(tok::kLabel),
+                       {row.head.x0 + pad, y, row.head.x1, y + line}, LabelAlign::Left, col::kText,
+                       etude::medal_category_name(c));
             char points[40];
             std::snprintf(points, sizeof points, "%d of %d medals", etude::category_points(set, c),
                           etude::category_points_possible(c));
-            const FitText count = fit(k.regular, k.s(tok::kCaption), points, row.head.w() - pad);
-            label_at(k, dl, k.regular, k.s(tok::kCaption), {row.head.x0 + pad, y + line, row.head.x1, y + line + small},
-                     LabelAlign::Left, col::kText2, count.c_str());
+            face_label(k, dl, k.regular, k.s(tok::kCaption),
+                       {row.head.x0 + pad, y + line, row.head.x1, y + line + small},
+                       LabelAlign::Left, col::kText2, points);
         } else { // a short row: the icon and the name on one line
             glyph(k, dl, category_glyph(category), {row.head.x0 + pad + icon * 0.5f, row.head.cy()}, icon,
                   category_colour(category));
             const float x = row.head.x0 + pad + icon + k.s(tok::kS1);
-            const FitText name = fit(k.bold, k.s(tok::kLabel), etude::medal_category_name(c), row.head.x1 - x);
-            label_at(k, dl, k.bold, k.s(tok::kLabel), {x, row.head.y0, row.head.x1, row.head.y1}, LabelAlign::Left,
-                     col::kText, name.c_str());
+            face_label(k, dl, k.bold, k.s(tok::kLabel), {x, row.head.y0, row.head.x1, row.head.y1},
+                       LabelAlign::Left, col::kText, etude::medal_category_name(c));
         }
         const std::vector<int>& list = members_[static_cast<std::size_t>(r)];
         for (int i = 0; i < row.slots && i < static_cast<int>(list.size()); ++i) {
@@ -219,9 +224,8 @@ void MedalWall::draw_rows(Kit& k, ImDrawList* dl, const WallLayout& lay, const e
             const int tier = set.tier[static_cast<std::size_t>(a)];
             draw_medal(k, dl, id, tier, {slot.cx, slot.cy}, slot.d, false);
             if (lay.row_names) {
-                const FitText nm = fit(k.regular, k.s(tok::kCaption), info.name, slot.cell.w() - k.s(tok::kS1));
-                label_at(k, dl, k.regular, k.s(tok::kCaption), slot.name, LabelAlign::Centre,
-                         tier > 0 ? col::kText : col::kText3, nm.c_str());
+                face_label(k, dl, k.regular, k.s(tok::kCaption), slot.name, LabelAlign::Centre,
+                           tier > 0 ? col::kText : col::kText3, info.name);
             }
             if (ladder_ < 0 && press_slot(k, slot, a)) {
                 ladder_ = a;
@@ -245,11 +249,10 @@ void MedalWall::draw_strip(Kit& k, ImDrawList* dl, const WallLayout& lay) {
         const ImVec2 c{card.x0 + k.s(tok::kS2) + d * 0.5f, card.cy()};
         draw_medal_of(k, dl, etude::tier_material(m.tier + 1), lucide_glyph(info.icon), c, d, false, false, 0.85f);
         const Box text{c.x + d * 0.5f + k.s(tok::kS2), card.y0, card.x1 - k.s(tok::kS2), card.y1};
-        const FitText name = fit(k.bold, k.s(tok::kLabel), info.name, text.w());
-        const FitText sub = fit(k.regular, k.s(tok::kCaption), near_have_[static_cast<std::size_t>(i)], text.w());
-        const StackLine top{k.bold, k.s(tok::kLabel), col::kText, name.c_str()};
-        const StackLine bottom{k.regular, k.s(tok::kCaption), col::kText2, sub.c_str()};
-        label_stack(k, dl, {text.x0, text.y0, text.x1, text.y1 - k.s(tok::kS2)}, top, &bottom);
+        const StackLine top{k.bold, k.s(tok::kLabel), col::kText, info.name.data()};
+        const StackLine bottom{k.regular, k.s(tok::kCaption), col::kText2,
+                               near_have_[static_cast<std::size_t>(i)].c_str()};
+        face_stack(k, dl, {text.x0, text.y0, text.x1, text.y1 - k.s(tok::kS2)}, top, &bottom);
         // How far it is on its way, a thin bar along the card's foot.
         const float bar_h = std::max(2.0f, k.s(tok::kS1) * 0.75f);
         const Box track{card.x0 + k.s(tok::kS2), card.y1 - k.s(tok::kS2) - bar_h * 0.5f, card.x1 - k.s(tok::kS2),
@@ -265,13 +268,31 @@ void MedalWall::draw_ladder(Kit& k, ImDrawList* dl, const Box& body, const etude
     const auto id = static_cast<etude::Achievement>(ladder_);
     const etude::AchievementInfo& info = etude::achievement_info(id);
     const int held = set.tier[static_cast<std::size_t>(ladder_)];
-    const LadderLayout lay = plan_ladder(body, k.u);
-    // A tap outside the card closes the ladder, on release (read from the pointer: no hit area behind the card).
-    const ImVec2 at = ImGui::GetIO().MousePos;
-    const bool inside = at.x >= lay.card.x0 && at.x <= lay.card.x1 && at.y >= lay.card.y0 && at.y <= lay.card.y1;
-    if (ImGui::IsMouseReleased(ImGuiMouseButton_Left) && !inside) {
+    LadderLayout lay = plan_ladder(body, k.u);
+    // A body too short for the card: the card scrolls in it (a drag, or the wheel).
+    const bool scrolls = lay.card.y1 > body.y1 + 0.5f;
+    // A tap outside the card closes the ladder, on release (read from the pointer: no hit area
+    // behind the card). A swipe that starts on the card scrolls it and never closes it.
+    const auto inside = [&](const ImVec2& p) {
+        return p.x >= lay.card.x0 && p.x <= lay.card.x1 && p.y >= lay.card.y0 && p.y <= lay.card.y1;
+    };
+    const ImGuiIO& io = ImGui::GetIO();
+    if (ImGui::IsMouseReleased(ImGuiMouseButton_Left) && !inside(io.MousePos) &&
+        !inside(io.MouseClickedPos[ImGuiMouseButton_Left])) {
         ladder_ = -1;
         return;
+    }
+    if (scrolls) {
+        const float tall = lay.card.h();
+        ImGui::SetCursorScreenPos({body.x0, body.y0});
+        ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, 0.0f);
+        ImGui::BeginChild("##ladder-scroll", {body.w(), body.h()}, ImGuiChildFlags_None,
+                          ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoNav);
+        drag_scroll(k);
+        ImGui::Dummy({body.w(), tall});
+        const float up = ImGui::GetScrollY();
+        lay = plan_ladder({body.x0, body.y0 - up, body.x1, body.y1 - up}, k.u);
+        dl = ImGui::GetWindowDrawList();
     }
     dl->AddRectFilled({lay.card.x0, lay.card.y0}, {lay.card.x1, lay.card.y1}, u32(col::kSurface),
                       k.s(tok::kRadiusControl) + k.s(tok::kS1));
@@ -282,15 +303,14 @@ void MedalWall::draw_ladder(Kit& k, ImDrawList* dl, const Box& body, const etude
     if (lay.one_line) { // the name, then the rule, on one line
         name_and_title(k, dl, lay.title, k.s(tok::kBody), info.name.data(), rule.c_str(), col::kText);
     } else {
-        const FitText name = fit(k.bold, k.s(tok::kTitle), info.name, lay.title.w());
-        label_at(k, dl, k.bold, k.s(tok::kTitle), lay.title, LabelAlign::Left, col::kText, name.c_str());
-        const FitText rule_cut = fit(k.regular, k.s(tok::kBody), rule, lay.rule.w());
-        label_at(k, dl, k.regular, k.s(tok::kBody), lay.rule, LabelAlign::Left, col::kText2, rule_cut.c_str());
+        face_label(k, dl, k.bold, k.s(tok::kTitle), lay.title, LabelAlign::Left, col::kText,
+                   info.name);
+        face_label(k, dl, k.regular, k.s(tok::kBody), lay.rule, LabelAlign::Left, col::kText2,
+                   rule);
     }
     ImGui::SetCursorScreenPos({lay.close.x0, lay.close.y0});
     if (icon_action(k, "##wall-ladder-close", icon::kClose, "Close", lay.close.w(), true)) {
         ladder_ = -1;
-        return;
     }
     for (int t = 1; t <= etude::kTierCount; ++t) {
         const WallSlot& slot = lay.rung[static_cast<std::size_t>(t - 1)];
@@ -302,12 +322,14 @@ void MedalWall::draw_ladder(Kit& k, ImDrawList* dl, const Box& body, const etude
         }
         draw_medal_of(k, dl, etude::tier_material(t), lucide_glyph(info.icon), {slot.cx, slot.cy}, slot.d, false,
                       false, reached ? 1.0f : 0.35f);
-        const FitText tm = fit(k.bold, k.s(tok::kCaption), etude::tier_material_name(t), slot.cell.w() - k.s(tok::kS1));
-        label_at(k, dl, k.bold, k.s(tok::kCaption), slot.name, LabelAlign::Centre,
-                 reached ? col::kText : col::kText3, tm.c_str());
-        const FitText ask = fit(k.regular, k.s(tok::kCaption), ladder_words_.asks[static_cast<std::size_t>(t - 1)],
-                                slot.cell.w() - k.s(tok::kS1));
-        label_at(k, dl, k.regular, k.s(tok::kCaption), slot.caption, LabelAlign::Centre, col::kText2, ask.c_str());
+        face_label(k, dl, k.bold, k.s(tok::kCaption), slot.name, LabelAlign::Centre,
+                   reached ? col::kText : col::kText3, etude::tier_material_name(t));
+        face_label(k, dl, k.regular, k.s(tok::kCaption), slot.caption, LabelAlign::Centre,
+                   col::kText2, ladder_words_.asks[static_cast<std::size_t>(t - 1)]);
+    }
+    if (scrolls) {
+        ImGui::EndChild();
+        ImGui::PopStyleVar();
     }
 }
 
@@ -320,6 +342,27 @@ WallLines MedalWall::lines_under(const Kit& k, const Box& body, const std::array
         const Under under = under_medal(k, info, words_[static_cast<std::size_t>(a)].caption, room);
         out.name = std::max(out.name, under.name.lines);
         out.caption = std::max(out.caption, under.caption.lines);
+    }
+    // The rows view's names, at the floor they are drawn at, in a medal's cell.
+    const float cell_w = wall_detail::row_cell_w(body, k.u);
+    const float size = label_size(k.s(tok::kCaption));
+    std::size_t rows_name = 1;
+    for (std::size_t i = 0; i < etude::kAchievementCount; ++i) {
+        const std::string_view name =
+            etude::achievement_info(static_cast<etude::Achievement>(i)).name;
+        rows_name = std::max(rows_name, wrapped_count(k.regular, size, name, cell_w));
+        out.row_names_fit = out.row_names_fit && widest_word(k.regular, size, name) <= cell_w;
+    }
+    if (rows_name > 1) {
+        out.row_name_h = lines_height(size, rows_name);
+    }
+    // The cards' words beside their medal (draw_strip's box).
+    const float near_text = wall_near_w(body.w(), k.u) - k.s(w::kNearMedal) - 3.0f * k.s(tok::kS2);
+    for (std::size_t i = 0; i < near_.size() && i < near_have_.size(); ++i) {
+        out.near_words_h =
+            std::max(out.near_words_h,
+                     floor_height(k, k.bold, etude::achievement_info(near_[i].achievement).name,
+                                  k.regular, near_have_[i], near_text));
     }
     return out;
 }

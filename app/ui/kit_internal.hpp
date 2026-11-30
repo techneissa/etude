@@ -9,7 +9,6 @@
 #include "clef_icon.hpp"
 #include "etude/accidental_text.hpp"
 #include "etude/note_style.hpp"
-#include "fit_text.hpp"
 #include "font_ink.hpp"
 #include "icon_audit.hpp"
 #include "icons.hpp"
@@ -30,6 +29,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <map>
+#include <string>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -41,16 +41,6 @@ inline constexpr float kStackedLabelH = 26.0f;
 // The same for a row whose label has an (i) button: its hit square (`kHit`, reaching up from the
 // face) is a line of its own, and a dead gap below it keeps it clear of the track (design points).
 inline constexpr float kStackedInfoLabelH = tok::kCell;
-
-// The middle of a stacked row's label line that starts at `top`. A line with an (i) puts its words
-// and the (i)'s face at the foot, a dead gap and half the face above the line's end, so the words
-// stay close to the track under them; the (i)'s hit square reaches up from its face to fill the line.
-inline float stacked_label_cy(const Kit& k, float top, bool info) {
-    if (!info) {
-        return top + k.s(kStackedLabelH) * 0.5f;
-    }
-    return top + k.s(kStackedInfoLabelH) - k.s(tok::kHitGap) - k.s(tok::kChip) * 0.5f;
-}
 
 inline ImVec2 row_start(float* w) {
     *w = ImGui::GetContentRegionAvail().x;
@@ -70,21 +60,42 @@ inline float label_room(const Kit& k, float control_x, float x) {
     return control_x - k.s(kZoneGap) - x + 1.0f;
 }
 
-// A row's label in `room` points: whole on one line, else broken at a space into two lines that
-// share the row's height (a row is `tok::kHit` tall, two lines of the body size fit), the first as
-// long as the room allows. A label no break can fit (a word longer than the room) is cut with an
-// ellipsis as `fit` does, which the audit reports in Settings: rows give such a label more room.
-struct RowLabel {
-    FitText first;
-    FitText second; // empty for a label of one line
-    float width = 0.0f; // the wider line's width
-    bool two() const { return !second.empty(); }
+// A row's label whole, on as many lines as `room` points take, broken between words (inside one
+// only where a word is wider than a line). `lines` stays good for the frame.
+struct WrappedLabel {
+    const std::vector<std::string>* lines = nullptr;
+    float width = 0.0f;  // the widest line's
+    float height = 0.0f; // all the lines'
 };
-RowLabel row_label(ImFont* font, float size, std::string_view label, float room);
-// Draws `label` left-aligned in `slot`, the row's height: one line as `label_at` places it, two as
-// a block centred on the slot (`label_stack`).
-void draw_row_label(const Kit& k, ImDrawList* dl, ImFont* font, float size, const Box& slot,
-                    ImVec4 colour, const RowLabel& label);
+WrappedLabel wrap_label(ImFont* font, float size, std::string_view label, float room);
+// The row a label takes: `kHit`, which holds two lines of the body size, and taller for more.
+inline float row_height(const Kit& k, const WrappedLabel& label) {
+    return std::max(k.s(tok::kHit), label.height + k.s(tok::kS2));
+}
+
+// Where a row's label line sits: `h` tall from the row's top, its words and (i) centred on `cy`;
+// `info_up` moves the (i)'s hit square up from `cy`. In a stacked row (the control under the label)
+// the line is short, taller where the words wrap.
+struct RowLine {
+    float h = 0.0f;
+    float cy = 0.0f;
+    float info_up = 0.0f;
+};
+inline RowLine row_line(const Kit& k, float top, const WrappedLabel& label, bool stacked,
+                        bool info) {
+    if (!stacked || !info) {
+        const float h =
+            stacked ? std::max(k.s(kStackedLabelH), label.height) : row_height(k, label);
+        return {h, top + h * 0.5f, 0.0f};
+    }
+    // The words and the (i)'s face keep to the line's foot, a dead gap above the control.
+    const float foot = std::max(k.s(tok::kChip), label.height);
+    const float h = std::max(k.s(kStackedInfoLabelH), foot + k.s(tok::kHitGap));
+    const float cy = top + h - k.s(tok::kHitGap) - foot * 0.5f;
+    const float hit_cy =
+        std::max(cy - (k.s(tok::kHit) - k.s(tok::kChip)) * 0.5f, top + k.s(tok::kHit) * 0.5f);
+    return {h, cy, cy - hit_cy};
+}
 
 // The info button sits `kInfoOffset` right of where its row's label ends, its hit square (`kHit`)
 // centred there; a row that has one reserves `kInfoReserve` for it, so the control after it starts a

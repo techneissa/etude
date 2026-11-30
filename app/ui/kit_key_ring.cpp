@@ -4,10 +4,10 @@
 // landed, so the keys keep their full hit squares and the nearest one wins.
 #include "key_ring.hpp"
 
+#include "fit_text.hpp"
 #include "icon_audit.hpp"
 #include "kit_colour.hpp"
 #include "kit_core.hpp"
-#include "kit_fit.hpp"
 #include "kit_motion.hpp"
 #include "kit_state.hpp"
 #include "kit_text.hpp"
@@ -129,16 +129,14 @@ static void draw_middle(Kit& k, ImDrawList* dl, const KeyRingLayout& lay, int ro
     FitText mode;
     const char* word = scale_type_name(type);
     mode.format("%c%s", std::tolower(static_cast<unsigned char>(word[0])), word + 1);
-    // A long word ("harmonic minor") shrinks to the chord it stands on, down to its floor, then is cut.
-    float mode_size = mid_text.mode_size;
-    const float want = text_size(k.bold, mode_size, mode.c_str()).x;
-    if (want > mid_text.word_room && want > 0.0f) {
-        mode_size = std::max(k.s(key_ring_tok::kModeFloor), mode_size * mid_text.word_room / want);
-    }
-    const FitText shown = fit(k.bold, mode_size, mode.view(), mid_text.word_room);
-    label_at(k, dl, k.bold, mode_size,
-             {m.x0, mid_text.mode_cy - mode_line * 0.5f, m.x1, mid_text.mode_cy + mode_line * 0.5f},
-             LabelAlign::Centre, col::kText2, shown.c_str());
+    // A long word ("harmonic minor") shrinks to the chord it stands on, down to its floor, then
+    // breaks into lines, centred together where the one line stands.
+    const SteppedLines shown = stepped_lines(
+        k.bold, mid_text.mode_size, k.s(key_ring_tok::kModeFloor), mode.view(), mid_text.word_room);
+    label_lines(
+        k, dl, k.bold, shown.size,
+        {m.x0, mid_text.mode_cy - mode_line * 0.5f, m.x1, mid_text.mode_cy + mode_line * 0.5f},
+        LabelAlign::Centre, col::kText2, *shown.lines);
 }
 
 int key_ring(Kit& k, const char* id, const Box& area, int root_pc, ScaleType type,

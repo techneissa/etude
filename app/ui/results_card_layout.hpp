@@ -51,6 +51,18 @@ inline constexpr float kTextMinW = 150.0f;
 inline constexpr float kTextMinIconW = 96.0f;
 } // namespace card_tok
 
+// What the card's words need at the smallest type where they take more than a row holds (pixels at
+// the card's scale; 0 where they fit): the row grows to it, and the card with it.
+struct CardWords {
+    float head = 0.0f;      // the headline's two lines
+    float bars_head = 0.0f; // "Trouble bars" and how many are chosen
+    float chip = 0.0f;      // a trouble bar's chip: its face
+    // How wide a chip must be to hold them in a face of the usual height, for a card with no room
+    // for taller chips: it shows fewer, wider ones.
+    float chip_wide = 0.0f;
+    bool any() const { return head > 0.0f || bars_head > 0.0f || chip > 0.0f; }
+};
+
 // The buttons' row: Replay, then (when the hands are chosen here) Left, Right and Both, then Done.
 inline constexpr int kMaxCardButtons = 5;
 
@@ -135,16 +147,21 @@ inline void place_buttons(CardLayout& l, const ResultsCard& card, float x, float
 
 } // namespace card_detail
 
-inline CardLayout results_card_layout(const RectF& area, float u, const ResultsCard& card) {
+inline CardLayout results_card_layout(const RectF& area, float u, const ResultsCard& card,
+                                      const CardWords& words = {}) {
     CardLayout l;
     const CardSize size = card_size(area, u);
     const float sc = size.scale;
     l.scale = sc;
     float pad = tok::kS4 * sc;
     float gap = tok::kS3 * sc;
-    float head_h = card_tok::kHeadlineH * sc;
+    float head_h = std::max(card_tok::kHeadlineH * sc, words.head);
     const float small_gap = tok::kS2 * sc;
     const float hit = tok::kHit * sc;
+    const float bars_head_h = std::max(hit, words.bars_head);
+    // A chip's hit area is its face and the room round it.
+    float chip_h = std::max(hit, words.chip + (tok::kHit - tok::kFace) * sc);
+    float chip_min = 0.0f;
     const float width = size.width;
     if (area.empty() || !(width > 2.0f * pad)) {
         return l;
@@ -155,7 +172,7 @@ inline CardLayout results_card_layout(const RectF& area, float u, const ResultsC
     const auto total = [&] {
         float h = 2.0f * pad + head_h + gap + hit; // headline, gap, buttons
         h += counts ? gap + card_tok::kCountsH * sc : 0.0f;
-        h += bars ? gap + hit + small_gap + hit : 0.0f; // the bars' head, then the chips
+        h += bars ? gap + bars_head_h + small_gap + chip_h : 0.0f; // the bars' head, the chips
         return h;
     };
     const float room = area.h - 2.0f * card_tok::kMargin * sc;
@@ -164,10 +181,14 @@ inline CardLayout results_card_layout(const RectF& area, float u, const ResultsC
         l.compact = true;
         pad = tok::kS2 * sc;
         gap = tok::kS2 * sc;
-        head_h = card_tok::kCompactHeadlineH * sc;
+        head_h = std::max(card_tok::kCompactHeadlineH * sc, words.head);
     }
     if (total() > room) {
         counts = false;
+    }
+    if (total() > room && words.chip > 0.0f) {
+        chip_h = hit; // no room for taller chips: wider ones instead
+        chip_min = words.chip_wide;
     }
     if (total() > room) {
         bars = false;
@@ -204,15 +225,16 @@ inline CardLayout results_card_layout(const RectF& area, float u, const ResultsC
         y += l.counts.h + gap;
     }
     if (bars) {
-        l.bars_head = {x, y, inner, hit};
+        l.bars_head = {x, y, inner, bars_head_h};
         // The two actions at the right end, the words ("Trouble bars", "Tap to choose") before
         // them.
         const float action_w = std::clamp(inner * 0.24f, 2.0f * hit, 150.0f * sc);
-        l.action_cells[1] = {x + inner - action_w, y, action_w, hit};
-        l.action_cells[0] = {x + inner - 2.0f * action_w - small_gap, y, action_w, hit};
-        l.bars_caption = {x, y, std::max(0.0f, l.action_cells[0].x - gap - x), hit};
-        y += hit + small_gap;
-        l.bars = {x, y, inner, hit};
+        const float ay = y + (bars_head_h - hit) * 0.5f;
+        l.action_cells[1] = {x + inner - action_w, ay, action_w, hit};
+        l.action_cells[0] = {x + inner - 2.0f * action_w - small_gap, ay, action_w, hit};
+        l.bars_caption = {x, y, std::max(0.0f, l.action_cells[0].x - gap - x), bars_head_h};
+        y += bars_head_h + small_gap;
+        l.bars = {x, y, inner, chip_h};
         // As many chips as fit one row at their narrowest, up to the card's bars. A few bars keep
         // chips as wide as the fewest the row is cut in (three), so one or two sit at the left,
         // never stretched.
@@ -220,16 +242,21 @@ inline CardLayout results_card_layout(const RectF& area, float u, const ResultsC
             static_cast<int>(std::floor((inner + small_gap) / (kCardChipMinPt * sc + small_gap)));
         // The compact form (no wider than the base width at its scale) keeps its three chips.
         const bool compact_width = width <= kCardBaseWidthPt * sc + 0.5f;
-        const int per_row = std::clamp(fit_n, 1, compact_width ? kCardCompactBars : kMaxCardBars);
+        int per_row = std::clamp(fit_n, 1, compact_width ? kCardCompactBars : kMaxCardBars);
+        if (chip_min > 0.0f) {
+            const int wide_n =
+                static_cast<int>(std::floor((inner + small_gap) / (chip_min + small_gap)));
+            per_row = std::clamp(wide_n, 1, per_row);
+        }
         l.bars_shown = std::min(card.bar_count, per_row);
-        const int across = std::min(per_row, std::max(l.bars_shown, 3));
+        const int across = std::min(per_row, std::max(l.bars_shown, chip_min > 0.0f ? per_row : 3));
         const float cell_w =
             (inner - static_cast<float>(across - 1) * small_gap) / static_cast<float>(across);
         for (int i = 0; i < l.bars_shown; ++i) {
             l.bar_cells[static_cast<std::size_t>(i)] = {
-                x + static_cast<float>(i) * (cell_w + small_gap), y, cell_w, hit};
+                x + static_cast<float>(i) * (cell_w + small_gap), y, cell_w, chip_h};
         }
-        y += hit + gap;
+        y += chip_h + gap;
     }
     card_detail::place_buttons(l, card, x, y, inner, hit, small_gap);
     return l;

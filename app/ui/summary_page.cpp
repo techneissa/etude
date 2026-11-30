@@ -11,11 +11,11 @@
 #include "kit_chip.hpp"
 #include "kit_colour.hpp"
 #include "kit_core.hpp"
-#include "kit_fit.hpp"
 #include "kit_icon.hpp"
 #include "kit_icon_toggle.hpp"
 #include "kit_label_stack.hpp"
 #include "kit_motion.hpp"
+#include "kit_scroll.hpp"
 #include "kit_text.hpp"
 #include "summary_board.hpp"
 #include "tokens.hpp"
@@ -91,8 +91,8 @@ void timing_part(Kit& k, ImDrawList* dl, const RunSummary& s, const SummaryLayou
         error_words(s.timing.median_ms, &median);
         words.format("%s %s %s", lean_word(s.timing.tendency), kDot, median.c_str());
     }
-    const FitText shown = fit(k.regular, caption, words, lr.w * 0.7f);
-    label_at(k, dl, k.regular, caption, slot, LabelAlign::Right, col::kText2, shown.c_str());
+    face_label(k, dl, k.regular, caption, {slot.x1 - lr.w * 0.7f, slot.y0, slot.x1, slot.y1},
+               LabelAlign::Right, col::kText2, words.view());
     if (l.ruler.empty()) {
         return;
     }
@@ -169,9 +169,8 @@ void hand_row(Kit& k, ImDrawList* dl, const RunSummary& s, Hand hand, const Rect
         rest.append(" \xC2\xB7 weaker");
     }
     const float rx = tx + aw + k.s(tok::kS2);
-    const FitText shown = fit(k.regular, k.s(tok::kCaption), rest, std::max(0.0f, row.right() - rx));
-    label_at(k, dl, k.regular, k.s(tok::kCaption), {rx, row.y, row.right(), row.bottom()},
-             LabelAlign::Left, col::kText2, shown.c_str());
+    face_label(k, dl, k.regular, k.s(tok::kCaption), {rx, row.y, row.right(), row.bottom()},
+               LabelAlign::Left, col::kText2, rest.view());
 }
 
 // What went wrong in a bar: "4 missed", "2 wrong: C4 for D4".
@@ -208,13 +207,10 @@ int bar_row(Kit& k, ImDrawList* dl, const RunSummary& s, int index, const Summar
     name.format("Bar %d", bar.written);
     FitText detail;
     bar_detail(s, bar, &detail);
-    const float avail = cell.text.w;
-    const FitText n = fit(k.bold, s1, name, avail);
-    const FitText d = fit(k.regular, s2, detail, avail);
-    const StackLine top{k.bold, s1, col::kText, n.c_str()};
-    const StackLine bottom{k.regular, s2, col::kText2, d.c_str()};
-    label_stack(k, dl, {cell.text.x, cell.face.y, cell.text.right(), cell.face.bottom()}, top,
-                &bottom);
+    const StackLine top{k.bold, s1, col::kText, name.c_str()};
+    const StackLine bottom{k.regular, s2, col::kText2, detail.c_str()};
+    face_stack(k, dl, {cell.text.x, cell.text.y, cell.text.right(), cell.text.bottom()}, top,
+               &bottom);
     int tapped = 0;
     const float drawn = k.s(tok::kFace);
     char id[32];
@@ -236,10 +232,55 @@ int bar_row(Kit& k, ImDrawList* dl, const RunSummary& s, int index, const Summar
     return tapped;
 }
 
+// What the run was, under "How it went".
+void title_second(const RunSummary* s, FitText& second) {
+    if (s == nullptr) {
+        second.assign("Working it out");
+    } else if (s->detail == SummaryDetail::Nothing) {
+        second.assign("Nothing was graded");
+    } else {
+        second.format("%d hit %s %d missed %s %d wrong", s->hit, kDot, s->missed, kDot, s->wrong);
+    }
+}
+
+// Where a bar's words do not fit its place in `l` at the smallest type: what the layout must
+// give them.
+bool measure_words(const Kit& k, const RunSummary* s, const SummaryLayout& l,
+                   SummaryContent& content) {
+    const float size = label_size(k.s(tok::kCaption));
+    bool overflow = false;
+    float tall = 0.0f;
+    float wide = 0.0f; // the longest of the words on one line
+    for (int i = 0; s != nullptr && i < l.bar_count; ++i) {
+        const SummaryBarCell& cell = l.bars[static_cast<std::size_t>(i)];
+        const CardBar& bar = s->bars[static_cast<std::size_t>(i)];
+        FitText name;
+        name.format("Bar %d", bar.written);
+        FitText detail;
+        bar_detail(*s, bar, &detail);
+        const float need =
+            floor_height(k, k.bold, name.view(), k.regular, detail.view(), cell.text.w);
+        overflow = overflow || need > cell.text.h;
+        tall = std::max(tall, need);
+        wide = std::max({wide, label_width(k.bold, size, name.c_str()),
+                         label_width(k.regular, size, detail.c_str())});
+    }
+    if (!overflow) {
+        return false;
+    }
+    if (l.wide) {
+        content.bar_row_words_h = tall;
+    } else {
+        const SummaryBarCell& cell = l.bars[0];
+        content.bar_cell_w = std::ceil(wide) + (cell.row.w - cell.text.w) + k.s(tok::kS1);
+    }
+    return true;
+}
+
 // The header: Back, what this is and what the run was, the pin, Done. Returns true when Done was
 // tapped; `back` is set when Back was and `pinned_tap` when the pin was.
 bool header(Kit& k, ImDrawList* dl, const RunSummary* s, const SummaryLayout& l, const PinInfo& pin,
-            bool* back, bool* pinned_tap, int* tab, SegmentFit* tab_fit) {
+            bool* back, bool* pinned_tap, int* tab) {
     const float drawn = k.s(tok::kFace);
     if (icon_toggle(k, "##review-back", icon::kBack, "Back",
                     to_vec(l.back.x + l.back.w * 0.5f, l.back.y + l.back.h * 0.5f),
@@ -253,8 +294,7 @@ bool header(Kit& k, ImDrawList* dl, const RunSummary* s, const SummaryLayout& l,
     static constexpr std::array<const char*, 3> kTabs{"Timing", "Board", "Runs"};
     const auto count = static_cast<std::size_t>(l.tab_count);
     segment_cells(k, "##review-tab", std::span<const RectF>(l.tabs.data(), count),
-                  std::span<const char* const>(kTabs.data(), count), tab, tok::kHitGap * l.scale,
-                  tab_fit);
+                  std::span<const char* const>(kTabs.data(), count), tab, tok::kHitGap * l.scale);
     const bool done =
         icon_toggle(k, "##review-done", icon::kCheck, "Done",
                     to_vec(l.done.x + l.done.w * 0.5f, l.done.y + l.done.h * 0.5f),
@@ -262,18 +302,14 @@ bool header(Kit& k, ImDrawList* dl, const RunSummary* s, const SummaryLayout& l,
     const float s1 = k.s(tok::kBody);
     const float s2 = k.s(tok::kLabel);
     FitText second;
-    if (s == nullptr) {
-        second.assign("Working it out");
-    } else if (s->detail == SummaryDetail::Nothing) {
-        second.assign("Nothing was graded");
-    } else {
-        second.format("%d hit %s %d missed %s %d wrong", s->hit, kDot, s->missed, kDot, s->wrong);
+    title_second(s, second);
+    const StackLine top{k.bold, s1, col::kText, "How it went"};
+    const StackLine bottom{k.regular, s2, col::kText2, second.c_str()};
+    // A title that does not fit whole between the header's buttons is left out.
+    if (floor_height(k, k.bold, "How it went", k.regular, second.view(), l.title.w) <= l.title.h &&
+        widest_word(k.bold, label_size(k.s(tok::kCaption)), "How it went") <= l.title.w) {
+        face_stack(k, dl, {l.title.x, l.title.y, l.title.right(), l.title.bottom()}, top, &bottom);
     }
-    const FitText a = fit(k.bold, s1, "How it went", l.title.w);
-    const FitText b = fit(k.regular, s2, second, l.title.w);
-    const StackLine top{k.bold, s1, col::kText, a.c_str()};
-    const StackLine bottom{k.regular, s2, col::kText2, b.c_str()};
-    label_stack(k, dl, {l.title.x, l.title.y, l.title.right(), l.title.bottom()}, top, &bottom);
     return done;
 }
 
@@ -294,14 +330,36 @@ ReviewChoice body(Kit& k, ImDrawList* dl, const RunSummary& s, const SummaryLayo
                  {l.bars_label.x, l.bars_label.y, l.bars_label.right(), l.bars_label.bottom()},
                  LabelAlign::Left, col::kText, s.bars[0].suggested ? "Hardest bars" : "Trouble bars");
     }
+    // A row of cells wider than the page scrolls sideways in its own strip.
+    const bool strip = !l.bar_strip.empty();
+    float by = 0.0f;
+    if (strip) {
+        const SummaryBarCell& last = l.bars[static_cast<std::size_t>(l.bar_count - 1)];
+        ImGui::SetCursorScreenPos(to_vec(l.bar_strip.x, l.bar_strip.y));
+        ImGui::SetNextWindowContentSize({last.row.right() - l.bar_strip.x, 0.0f});
+        ImGui::BeginChild("##review-bars", to_vec(l.bar_strip.w, l.bar_strip.h),
+                          ImGuiChildFlags_None,
+                          ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_HorizontalScrollbar |
+                              ImGuiWindowFlags_NoScrollbar);
+        dl = ImGui::GetWindowDrawList();
+        by = -ImGui::GetScrollX();
+    }
     for (int i = 0; i < l.bar_count; ++i) {
-        const int tapped = bar_row(k, dl, s, i, l.bars[static_cast<std::size_t>(i)], watchable);
+        SummaryBarCell cell = l.bars[static_cast<std::size_t>(i)];
+        for (RectF* r : {&cell.row, &cell.face, &cell.text, &cell.watch, &cell.practise}) {
+            r->x += by;
+        }
+        const int tapped = bar_row(k, dl, s, i, cell, watchable);
         const int measure = s.bars[static_cast<std::size_t>(i)].measure;
         if (tapped == 1) {
             choice = {ReviewAction::Watch, measure};
         } else if (tapped == 2) {
             choice = {ReviewAction::Practise, measure};
         }
+    }
+    if (strip) {
+        drag_scroll(k, true, true);
+        ImGui::EndChild();
     }
     return choice;
 }
@@ -357,7 +415,7 @@ ReviewChoice SummaryPageView::draw_body(Kit& k, ImDrawList* dl, const ReviewInfo
             return {ReviewAction::ChartView, 0};
         }
     } else if (l.board.shown) {
-        if (draw_board_tab(k, dl, review.board, l, &period_, &chart_, &period_fit_)) {
+        if (draw_board_tab(k, dl, review.board, l, &period_, &chart_)) {
             return {ReviewAction::ChartView, 0};
         }
     } else if (s != nullptr && s->detail != SummaryDetail::Nothing) {
@@ -380,10 +438,18 @@ ReviewChoice SummaryPageView::draw(Kit& k, const ReviewInfo& review, const RectF
         content.timing = s->timing.valid() || s->detail == SummaryDetail::Played;
         content.hands = s->hand(Hand::Left).practised && s->hand(Hand::Right).practised;
     }
-    const SummaryLayout l =
+    SummaryLayout l =
         summary_layout(area, k.u, content, board_content(review.board, tab_), card_scale);
     if (l.card.empty()) {
         return choice;
+    }
+    bool again = false;
+    {
+        const ScaledKit measuring(k, l.scale);
+        again = measure_words(k, s, l, content);
+    }
+    if (again) {
+        l = summary_layout(area, k.u, content, board_content(review.board, tab_), card_scale);
     }
     if (!l.runs_tab && tab_ == 2) {
         tab_ = 1; // the Runs tab is gone (the window or the runs changed): the layout drew the Board
@@ -416,7 +482,7 @@ ReviewChoice SummaryPageView::draw(Kit& k, const ReviewInfo& review, const RectF
         ui::overlay_card(k, dl, to_vec(centre.x - half.x, centre.y - half.y),
                          to_vec(centre.x + half.x, centre.y + half.y), k.s(tok::kRadiusLg));
         bool pin_tapped = false;
-        if (header(k, dl, s, l, review.pin, &back_, &pin_tapped, &tab_, &tab_fit_)) {
+        if (header(k, dl, s, l, review.pin, &back_, &pin_tapped, &tab_)) {
             choice = {ReviewAction::Done, 0};
         } else if (pin_tapped) {
             choice = {ReviewAction::Pin, 0};

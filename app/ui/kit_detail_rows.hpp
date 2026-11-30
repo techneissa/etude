@@ -18,5 +18,9 @@ bool switch_row_detail(Kit& k, const char* icon, const char* label, const char* 
 // `muted` draws it faint (not set up yet). True on a tap.
 bool detail_tile(Kit& k, const char* id, const char* icon, const char* title, const char* detail,
                  ImVec2 origin, const Rect& area, bool muted);
+// The height the words of that row (in a column `width` wide) and of that tile (`tile_w` wide)
+// take: a row or a tile too short for it grows.
+float switch_detail_words_height(const Kit& k, const char* label, const char* detail, float width);
+float detail_tile_words_height(const Kit& k, const char* title, const char* detail, float tile_w);
 
 } // namespace etude::app::ui

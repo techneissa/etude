@@ -3,13 +3,13 @@
 
 #include "bar.hpp" // begin_layer
 #include "card_kit.hpp"
+#include "fit_text.hpp"
 #include "icon_audit.hpp"
 #include "icons.hpp"
 #include "kit_card.hpp"
 #include "kit_chip.hpp"
 #include "kit_colour.hpp"
 #include "kit_core.hpp"
-#include "kit_fit.hpp"
 #include "kit_icon.hpp"
 #include "kit_icon_toggle.hpp"
 #include "kit_label_stack.hpp"
@@ -61,18 +61,42 @@ void score_pair(Kit& k, ImDrawList* dl, const ResultsCard& c, const CardLayout& 
     const char* caption[2] = {"Score", "Weighted"};
     for (int i = 0; i < 2; ++i) {
         const float x = l.figure.x + static_cast<float>(i) * (col_w + gap);
-        const FitText figure = fit(k.bold, fsize, format_unit(pct[i], Unit::Percent).view(), col_w);
-        label_at(k, dl, k.bold, fsize, {x, l.figure.y, x + col_w, l.figure.y + fig_h},
-                 LabelAlign::Left, col::kText, figure.c_str());
-        const FitText cap = fit(k.regular, csize, caption[i], col_w);
-        label_at(k, dl, k.regular, csize, {x, l.figure.y + fig_h, x + col_w, l.figure.bottom()},
-                 LabelAlign::Left, col::kText2, cap.c_str());
+        face_label(k, dl, k.bold, fsize, {x, l.figure.y, x + col_w, l.figure.y + fig_h},
+                   LabelAlign::Left, col::kText, format_unit(pct[i], Unit::Percent).view());
+        face_label(k, dl, k.regular, csize, {x, l.figure.y + fig_h, x + col_w, l.figure.bottom()},
+                   LabelAlign::Left, col::kText2, caption[i]);
     }
 }
 
+// The two lines beside the figure.
+void headline_words(const ResultsCard& c, FitText& first, FitText& second) {
+    FitText mode;
+    mode.format("%s %s %s%s", run_mode_name(c.mode), kDot, hands_name(c.hands),
+                c.in_plan ? " \xC2\xB7 Practice list" : "");
+    if (c.ungraded) {
+        first.assign("No notes graded");
+        second.assign(mode.view());
+    } else {
+        first.assign(mode.view());
+        card_comparison_line(c, &second);
+    }
+}
+
+// Where they stand: right after the figure, not after the room kept for "100%".
+Box headline_box(const Kit& k, const ResultsCard& c, const CardLayout& l) {
+    float x = l.text.x;
+    if (!(c.weighted_pct >= 0 && c.accuracy_pct >= 0)) {
+        FitText figure;
+        figure.assign(c.accuracy_pct >= 0 ? format_unit(c.accuracy_pct, Unit::Percent).c_str()
+                                          : kDash);
+        x = std::min(l.text.x, l.figure.x +
+                                   text_size(k.bold, k.s(card_tok::kFigureSize), figure.c_str()).x +
+                                   k.s(tok::kS3));
+    }
+    return {x, l.text.y, l.text.right(), l.text.bottom()};
+}
+
 void headline(Kit& k, ImDrawList* dl, const ResultsCard& c, const CardLayout& l) {
-    float text_x = l.text.x;
-    float text_w = l.text.w;
     if (c.weighted_pct >= 0 && c.accuracy_pct >= 0) {
         score_pair(k, dl, c, l);
     } else {
@@ -83,35 +107,19 @@ void headline(Kit& k, ImDrawList* dl, const ResultsCard& c, const CardLayout& l)
             figure.assign(kDash);
         }
         const float fsize = k.s(card_tok::kFigureSize);
-        const ImVec2 fs = text_size(k.bold, fsize, figure.c_str());
         label_at(k, dl, k.bold, fsize,
                  {l.figure.x, l.figure.y, l.figure.right(), l.figure.bottom()}, LabelAlign::Left,
                  col::kText, figure.c_str());
-        // The lines start right after the figure, not after the room kept for "100%".
-        text_x = std::min(l.text.x, l.figure.x + fs.x + k.s(tok::kS3));
-        text_w = l.text.w + (l.text.x - text_x);
     }
 
-    FitText mode;
-    mode.format("%s %s %s%s", run_mode_name(c.mode), kDot, hands_name(c.hands),
-                c.in_plan ? " \xC2\xB7 Practice list" : "");
     FitText first;
     FitText second;
-    if (c.ungraded) {
-        first.assign("No notes graded");
-        second.assign(mode.view());
-    } else {
-        first.assign(mode.view());
-        card_comparison_line(c, &second);
-    }
+    headline_words(c, first, second);
     const float s1 = k.s(tok::kBody);
     const float s2 = k.s(tok::kLabel);
-    const FitText a = fit(k.bold, s1, first, text_w);
-    const FitText b = fit(k.regular, s2, second, text_w);
-    const StackLine top{k.bold, s1, col::kText, a.c_str()};
-    const StackLine bottom{k.regular, s2, col::kText2, b.c_str()};
-    label_stack(k, dl, {text_x, l.text.y, l.text.right(), l.text.bottom()}, top,
-                b.empty() ? nullptr : &bottom);
+    const StackLine top{k.bold, s1, col::kText, first.c_str()};
+    const StackLine bottom{k.regular, s2, col::kText2, second.c_str()};
+    face_stack(k, dl, headline_box(k, c, l), top, second.empty() ? nullptr : &bottom);
 
     // Each hand's own figure, in its colour, at the right end.
     if (!l.hands.empty()) {
@@ -187,6 +195,44 @@ void bar_detail(const CardBar& bar, FitText& out) {
     out.append(count);
 }
 
+// The words' width in a trouble bar's chip `w` wide: past the padding and the check.
+float chip_words_width(const Kit& k, float w) {
+    return w - k.s(tok::kS3) - k.s(tok::kIconSm) - 2.0f * k.s(tok::kS2);
+}
+
+// What the card's words need at the smallest type, at the widths `l` gives them.
+CardWords card_words(const Kit& k, const ResultsCard& c, const CardLayout& l) {
+    CardWords out;
+    FitText first;
+    FitText second;
+    headline_words(c, first, second);
+    out.head =
+        floor_height(k, k.bold, first.view(), k.regular, second.view(), headline_box(k, c, l).w());
+    if (l.bars.empty()) {
+        return out;
+    }
+    FitText chosen;
+    chosen.format("%d of %d chosen", l.bars_shown, l.bars_shown);
+    out.bars_head = floor_height(k, k.bold, c.bars[0].suggested ? "Hardest bars" : "Trouble bars",
+                                 k.regular, chosen.view(), l.bars_caption.w);
+    for (int i = 0; i < l.bars_shown; ++i) {
+        const CardBar& bar = c.bars[static_cast<std::size_t>(i)];
+        FitText name;
+        name.format("Bar %d", bar.written);
+        FitText detail;
+        bar_detail(bar, detail);
+        const float cell_w = l.bar_cells[static_cast<std::size_t>(i)].w;
+        const float width = chip_words_width(k, cell_w);
+        const float size = label_size(k.s(tok::kCaption));
+        out.chip_wide =
+            std::max({out.chip_wide, label_width(k.bold, size, name.c_str()) + cell_w - width,
+                      label_width(k.regular, size, detail.c_str()) + cell_w - width});
+        out.chip = std::max(out.chip,
+                            floor_height(k, k.bold, name.view(), k.regular, detail.view(), width));
+    }
+    return out;
+}
+
 // One trouble bar: a toggle. A chosen bar shows a check and the selected state; one left out an
 // empty ring. The bar and how it went are the words.
 bool bar_chip(Kit& k, int index, const CardBar& bar, const RectF& cell, bool chosen) {
@@ -196,7 +242,8 @@ bool bar_chip(Kit& k, int index, const CardBar& bar, const RectF& cell, bool cho
     const bool pressed = ImGui::InvisibleButton(id, to_vec(cell.w, cell.h));
     const State st = item_state(k, chosen);
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    const float face_h = std::min(cell.h, k.s(tok::kFace));
+    // A cell grown for long words has a face as much taller than a button's.
+    const float face_h = std::min(cell.h, cell.h - k.s(tok::kHit - tok::kFace));
     const ImVec2 a = to_vec(cell.x, cell.y + (cell.h - face_h) * 0.5f);
     const ImVec2 b = to_vec(cell.right(), a.y + face_h);
     draw_state(k, dl, id, {a.x, a.y, b.x, b.y}, {cell.x, cell.y, cell.right(), cell.bottom()}, st,
@@ -214,18 +261,16 @@ bool bar_chip(Kit& k, int index, const CardBar& bar, const RectF& cell, bool cho
                     to_vec(a.x + pad + isize, cy + isize * 0.5f));
     }
     const float tx = a.x + pad + isize + k.s(tok::kS2);
-    const float avail = b.x - k.s(tok::kS2) - tx;
+    const float avail = chip_words_width(k, cell.w);
     FitText name;
     name.format("Bar %d", bar.written);
     FitText detail;
     bar_detail(bar, detail);
     const float s1 = k.s(tok::kLabel);
     const float s2 = k.s(tok::kCaption);
-    const FitText n = fit(k.bold, s1, name, avail);
-    const FitText d = fit(k.regular, s2, detail, avail);
-    const StackLine top{k.bold, s1, state_ink(st, chosen ? col::kText : col::kText2), n.c_str()};
-    const StackLine bottom{k.regular, s2, chosen ? col::kText2 : col::kText3, d.c_str()};
-    label_stack(k, dl, {tx, a.y, b.x, b.y}, top, &bottom);
+    const StackLine top{k.bold, s1, state_ink(st, chosen ? col::kText : col::kText2), name.c_str()};
+    const StackLine bottom{k.regular, s2, chosen ? col::kText2 : col::kText3, detail.c_str()};
+    face_stack(k, dl, {tx, a.y, tx + avail, b.y}, top, &bottom);
     return tapped(pressed);
 }
 
@@ -318,16 +363,14 @@ CardChoice ResultsCardView::draw_bars(Kit& k, ImDrawList* dl, const ResultsCard&
         head.assign(any_trouble ? "Trouble bars" : "Hardest bars");
         const float s1 = k.s(tok::kLabel);
         const float s2 = k.s(tok::kCaption);
-        const FitText h1 = fit(k.bold, s1, head, l.bars_caption.w);
         FitText count;
         count.format("%d of %d chosen", picked_count, l.bars_shown);
-        const FitText h2 = fit(k.regular, s2, count, l.bars_caption.w);
-        const StackLine top{k.bold, s1, col::kText, h1.c_str()};
-        const StackLine bottom{k.regular, s2, col::kText2, h2.c_str()};
-        label_stack(k, dl,
-                    {l.bars_caption.x, l.bars_caption.y, l.bars_caption.right(),
-                     l.bars_caption.bottom()},
-                    top, &bottom);
+        const StackLine top{k.bold, s1, col::kText, head.c_str()};
+        const StackLine bottom{k.regular, s2, col::kText2, count.c_str()};
+        face_stack(
+            k, dl,
+            {l.bars_caption.x, l.bars_caption.y, l.bars_caption.right(), l.bars_caption.bottom()},
+            top, &bottom);
         if (card_button(k, "##results-onebyone", {icon::kOneByOne}, "One by one",
                         l.action_cells[0], false, picked != 0)) {
             if (picked_count >= 2) {
@@ -464,9 +507,17 @@ CardChoice ResultsCardView::draw(Kit& k, const ResultsCard* result, const RectF&
     if (summary_open_) {
         return draw_summary(k, review, area, page_area);
     }
-    const CardLayout l = results_card_layout(area, k.u, *result);
+    CardLayout l = results_card_layout(area, k.u, *result);
     if (l.card.empty()) {
         return choice;
+    }
+    CardWords words;
+    {
+        const ScaledKit measuring(k, l.scale);
+        words = card_words(k, *result, l);
+    }
+    if (words.any()) {
+        l = results_card_layout(area, k.u, *result, words);
     }
     scale_ = l.scale;
     const ScaledKit scaled(k, l.scale);
@@ -544,12 +595,10 @@ CardChoice ResultsCardView::draw_order(Kit& k, const ResultsCard& result, const 
         {
             const float s1 = k.s(tok::kLabel);
             const float s2 = k.s(tok::kCaption);
-            const FitText h1 = fit(k.bold, s1, "Order of the bars", l.caption.w);
-            const FitText h2 = fit(k.regular, s2, "Drag a bar, or use the arrows", l.caption.w);
-            const StackLine top{k.bold, s1, col::kText, h1.c_str()};
-            const StackLine bottom{k.regular, s2, col::kText2, h2.c_str()};
-            label_stack(k, dl, {l.caption.x, l.caption.y, l.caption.right(), l.caption.bottom()},
-                        top, &bottom);
+            const StackLine top{k.bold, s1, col::kText, "Order of the bars"};
+            const StackLine bottom{k.regular, s2, col::kText2, "Drag a bar, or use the arrows"};
+            face_stack(k, dl, {l.caption.x, l.caption.y, l.caption.right(), l.caption.bottom()},
+                       top, &bottom);
         }
         back |= card_button(k, "##order-back", {icon::kBack}, "Back", l.back, false);
         start |= card_button(k, "##order-start", {icon::kPlay}, "Start", l.start, true);
@@ -602,11 +651,9 @@ CardChoice ResultsCardView::draw_order(Kit& k, const ResultsCard& result, const 
             bar_detail(bar, detail);
             const float s1 = k.s(tok::kLabel);
             const float s2 = k.s(tok::kCaption);
-            const FitText n = fit(k.bold, s1, name, avail);
-            const FitText d = fit(k.regular, s2, detail, avail);
-            const StackLine top{k.bold, s1, state_ink(st, col::kText), n.c_str()};
-            const StackLine bottom{k.regular, s2, col::kText2, d.c_str()};
-            label_stack(k, dl, {tx, face.y0, face.x1, face.y1}, top, &bottom);
+            const StackLine top{k.bold, s1, state_ink(st, col::kText), name.c_str()};
+            const StackLine bottom{k.regular, s2, col::kText2, detail.c_str()};
+            face_stack(k, dl, {tx, face.y0, tx + avail, face.y1}, top, &bottom);
 
             // The move buttons: the arrows keep touch exact where a drag would be fiddly.
             const RectF& up = l.ups[j];

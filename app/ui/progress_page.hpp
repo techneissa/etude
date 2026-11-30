@@ -19,6 +19,7 @@
 #include "etude/session_state.hpp"
 
 #include <cstdint>
+#include <string>
 
 namespace etude::app::ui {
 
@@ -60,11 +61,14 @@ class ProgressPage {
     void draw_profile_card(Kit& k, ImDrawList* dl, const ProgressLayout& lay, const Profile& who,
                            const etude::ProgressView& view);
 
+    const std::string& continue_line(const etude::ProgressView& view);
+
     bool open_ = false;
     ProgressTab tab_ = ProgressTab::Me;
     MedalWall wall_;
     ProgressAsked asked_; // what the last request was for
     Ask ask_;
+    std::string continue_line_; // "Continue <title>", made when the title changes
 };
 
 } // namespace etude::app::ui

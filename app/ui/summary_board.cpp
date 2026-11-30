@@ -8,7 +8,6 @@
 #include "kit_buttons.hpp"
 #include "kit_colour.hpp"
 #include "kit_core.hpp"
-#include "kit_fit.hpp"
 #include "kit_icon.hpp"
 #include "kit_label_stack.hpp"
 #include "kit_press.hpp"
@@ -108,8 +107,8 @@ void head_part(Kit& k, ImDrawList* dl, const SongBoard& b, const RectF& head, Su
             wrapped_text(k, dl, {head.x, cy - h * 0.5f}, head.w, size, col::kText2, words);
             return;
         }
-        label_at(k, dl, k.bold, size, slot_of(head), LabelAlign::Left, col::kText2,
-                 chart.too_short_head(k, size, head.w).c_str());
+        face_label(k, dl, k.bold, size, slot_of(head), LabelAlign::Left, col::kText2,
+                   chart.too_short_head(k, size, head.w).view());
         return;
     }
     FitText points;
@@ -204,12 +203,10 @@ void player_cell(Kit& k, ImDrawList* dl, const BoardInfo& board, const SongBoard
     if (row.runs > 0) {
         board_day_words(row.day, board.today, &day);
     }
-    const FitText n = fit(k.bold, k.s(tok::kLabel), name, avail);
-    const FitText dw = fit(k.regular, k.s(tok::kCaption), day, avail);
-    const StackLine top{k.bold, k.s(tok::kLabel), col::kText, n.c_str()};
-    const StackLine bottom{k.regular, k.s(tok::kCaption), col::kText2, dw.c_str()};
-    label_stack(k, dl, {x, c.player.y, x + avail, c.player.bottom()}, top,
-                row.runs > 0 ? &bottom : nullptr);
+    const StackLine top{k.bold, k.s(tok::kLabel), col::kText, name.c_str()};
+    const StackLine bottom{k.regular, k.s(tok::kCaption), col::kText2, day.c_str()};
+    face_stack(k, dl, {x, c.player.y, x + avail, c.player.bottom()}, top,
+               row.runs > 0 ? &bottom : nullptr);
 }
 
 void figure_cells(Kit& k, ImDrawList* dl, const SongBoardRow& row, const BoardColumns& c) {
@@ -346,9 +343,8 @@ void table_part(Kit& k, ImDrawList* dl, const BoardInfo& board, const SongBoard&
         FitText words;
         board_footnote_words(lowest_speed(b, std::span<const int>(all.data(), static_cast<std::size_t>(n))),
                              &words);
-        const FitText shown_words = fit(k.regular, k.s(tok::kCaption), words, l.footnote.w);
-        label_at(k, dl, k.regular, k.s(tok::kCaption), slot_of(l.footnote), LabelAlign::Left,
-                 col::kText3, shown_words.c_str());
+        face_label(k, dl, k.regular, k.s(tok::kCaption), slot_of(l.footnote), LabelAlign::Left,
+                   col::kText3, words.view());
     }
 }
 
@@ -370,28 +366,11 @@ bool chart_part(Kit& k, ImDrawList* dl, const BoardInfo& board, const SongBoard&
 } // namespace
 
 bool segment_cells(Kit& k, const char* id_prefix, std::span<const RectF> cells,
-                   std::span<const char* const> labels, int* current, float dead,
-                   SegmentFit* fits) {
+                   std::span<const char* const> labels, int* current, float dead) {
     if (cells.empty()) {
         return false;
     }
-    const float word_size = k.s(tok::kLabel);
-    const float word_w = cells[0].w - k.s(tok::kS2);
-    SegmentFit local;
-    if (fits == nullptr) {
-        fits = &local;
-    }
-    if (fits->size != word_size || fits->width != word_w || fits->labels != labels.data() ||
-        fits->count != cells.size()) {
-        fits->size = word_size;
-        fits->width = word_w;
-        fits->labels = labels.data();
-        fits->count = cells.size();
-        for (std::size_t i = 0; i < cells.size() && i < SegmentFit::kMax; ++i) {
-            fits->regular[i] = fit(k.regular, word_size, labels[i], word_w);
-            fits->bold[i] = fit(k.bold, word_size, labels[i], word_w);
-        }
-    }
+    constexpr std::size_t kMaxCells = 3;
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const float ch = std::min(cells[0].h, k.s(tok::kFace));
     const float face_y = cells[0].y + (cells[0].h - ch) * 0.5f;
@@ -410,7 +389,7 @@ bool segment_cells(Kit& k, const char* id_prefix, std::span<const RectF> cells,
         chosen.selected = 1.0f;
         draw_state(k, dl, "##pill", pill, slot_of(at), chosen, Idle::None, k.s(tok::kRadiusInner));
         // The words are bold in the cell nearest the pill's centre: one face of each word in a frame.
-        std::array<float, SegmentFit::kMax> centres{};
+        std::array<float, kMaxCells> centres{};
         const std::size_t count = std::min(cells.size(), centres.size());
         for (std::size_t i = 0; i < count; ++i) {
             centres[i] = cells[i].x + cells[i].w * 0.5f;
@@ -436,9 +415,17 @@ bool segment_cells(Kit& k, const char* id_prefix, std::span<const RectF> cells,
                    slot_of(cell), st, Idle::None, k.s(tok::kRadiusInner));
         const float weight = cell_weight(k, key, static_cast<int>(i), on);
         const bool bold = static_cast<int>(i) == bold_cell;
-        const FitText& text = bold ? fits->bold[i] : fits->regular[i];
-        fade_label(k, dl, k.s(tok::kLabel), {hit.x0, face_y, hit.x1, face_y + ch}, LabelAlign::Centre,
-                   text.c_str(), bold, weight, state_ink(st, col::kText2), state_ink(st, col::kText));
+        const SteppedLines words =
+            face_lines(bold ? k.bold : k.regular, k.s(tok::kLabel), k.s(tok::kCaption), labels[i],
+                       cell.w - k.s(tok::kS2), ch);
+        const float line_h = lines_height(words.size, 1);
+        float y = face_y + (ch - lines_height(words.size, words.lines->size())) * 0.5f;
+        for (const std::string& line : *words.lines) {
+            fade_label(k, dl, words.size, {hit.x0, y, hit.x1, y + line_h}, LabelAlign::Centre,
+                       line.c_str(), bold, weight, state_ink(st, col::kText2),
+                       state_ink(st, col::kText));
+            y += line_h;
+        }
         if (tapped(pressed) && !on) {
             *current = static_cast<int>(i);
             changed = true;
@@ -448,12 +435,11 @@ bool segment_cells(Kit& k, const char* id_prefix, std::span<const RectF> cells,
 }
 
 bool draw_board_tab(Kit& k, ImDrawList* dl, const BoardInfo& board, const SummaryLayout& l,
-                    Period* period, SummaryChart* chart, SegmentFit* period_fit) {
+                    Period* period, SummaryChart* chart) {
     static constexpr std::array<const char*, 3> kPeriods{"Week", "Month", "All"};
     const SummaryBoard& b = l.board;
     int chosen = static_cast<int>(*period);
-    if (segment_cells(k, "##board-period", b.period, kPeriods, &chosen, tok::kHitGap * l.scale,
-                      period_fit)) {
+    if (segment_cells(k, "##board-period", b.period, kPeriods, &chosen, tok::kHitGap * l.scale)) {
         *period = static_cast<Period>(chosen);
     }
     if (!b.caption.empty()) {

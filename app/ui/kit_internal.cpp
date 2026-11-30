@@ -4,9 +4,7 @@
 #include "info_toggle.hpp"
 #include "kit_colour.hpp"
 #include "kit_core.hpp"
-#include "kit_fit.hpp"
 #include "kit_icon.hpp"
-#include "kit_label_stack.hpp"
 #include "kit_state.hpp"
 #include "kit_text.hpp"
 #include "tokens.hpp"
@@ -39,50 +37,12 @@ RowTap row_tap(Kit& k, const char* id, const Box& row, const Box* info) {
     return out;
 }
 
-RowLabel row_label(ImFont* font, float size, std::string_view label, float room) {
-    RowLabel out;
-    const std::string_view text = screen_text(label);
-    const auto width = [&](std::string_view part) {
-        const std::string copy(part);
-        return text_size(font, size, copy.c_str()).x;
-    };
-    if (width(text) <= room) {
-        out.first.assign(text);
-        out.width = width(text);
-        return out;
-    }
-    // The longest first line that fits, broken at a space; the rest is the second line.
-    std::size_t at = std::string_view::npos;
-    for (std::size_t i = text.find(' '); i != std::string_view::npos; i = text.find(' ', i + 1)) {
-        if (width(text.substr(0, i)) > room) {
-            break;
-        }
-        at = i;
-    }
-    if (at == std::string_view::npos || at == 0) {
-        out.first = fit(font, size, text, room);
-        out.width = width(out.first.view());
-        return out;
-    }
-    out.first.assign(text.substr(0, at));
-    out.second = fit_unreported(font, size, text.substr(at + 1), room);
-    // A second line that is cut is a cut label: the audit is told the whole label, not its half.
-    if (out.second.view() != text.substr(at + 1)) {
-        audit::cut(text, std::string(out.first.view()) + " " + std::string(out.second.view()));
-    }
-    out.width = std::max(width(out.first.view()), width(out.second.view()));
+WrappedLabel wrap_label(ImFont* font, float size, std::string_view label, float room) {
+    WrappedLabel out;
+    out.lines = &wrapped_lines(font, size, label, room);
+    out.width = widest_line(font, size, *out.lines);
+    out.height = lines_height(size, out.lines->size());
     return out;
-}
-
-void draw_row_label(const Kit& k, ImDrawList* dl, ImFont* font, float size, const Box& slot,
-                    ImVec4 colour, const RowLabel& label) {
-    if (!label.two()) {
-        label_at(k, dl, font, size, slot, LabelAlign::Left, colour, label.first.c_str());
-        return;
-    }
-    const StackLine top{font, size, colour, label.first.c_str()};
-    const StackLine bottom{font, size, colour, label.second.c_str()};
-    label_stack(k, dl, slot, top, &bottom);
 }
 
 bool info_button(Kit& k, const char* text, ImVec2 centre, const char* icon_glyph,

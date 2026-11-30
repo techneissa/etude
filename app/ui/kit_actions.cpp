@@ -3,7 +3,6 @@
 #include "kit_colour.hpp"
 #include "kit_core.hpp"
 #include "kit_disclosure.hpp"
-#include "kit_fit.hpp"
 #include "kit_icon.hpp"
 #include "kit_scroll.hpp"
 #include "kit_state.hpp"
@@ -200,11 +199,21 @@ bool action_button(Kit& k, const char* id, const char* icon, const char* label, 
     const float isize = k.s(tok::kIconSm) * grow;
     const float gap = k.s(tok::kS2);
     const float avail = size.x - k.s(tok::kS3);
-    const bool has_icon = icon != nullptr;
-    const FitText shown =
-        fit(primary ? k.bold : k.regular, tsize, text, avail - (has_icon ? isize + gap : 0.0f));
-    const ImVec2 ts = text_size(primary ? k.bold : k.regular, tsize, shown.c_str());
-    const float total = ts.x + (has_icon ? isize + gap : 0.0f);
+    // A button too narrow for its word beside the icon shows the word alone, unbroken.
+    const bool has_icon =
+        icon != nullptr &&
+        widest_word(primary ? k.bold : k.regular, label_size(k.s(tok::kCaption)),
+                    is_armed && confirm_label != nullptr ? confirm_label : label) <=
+            avail - isize - gap;
+    // Words too long for the button's width go on lines of their own.
+    ImFont* const font = primary ? k.bold : k.regular;
+    const SteppedLines shown =
+        face_lines(font, tsize, k.s(tok::kCaption), text, avail - (has_icon ? isize + gap : 0.0f),
+                   face.y1 - face.y0);
+    const float words_w = shown.lines->size() == 1
+                              ? text_size(font, shown.size, shown.lines->front().c_str()).x
+                              : widest_line(font, shown.size, *shown.lines);
+    const float total = words_w + (has_icon ? isize + gap : 0.0f);
     float x = pos.x + (size.x - total) * 0.5f;
     const float cy = (a.y + b.y) * 0.5f;
     if (has_icon) {
@@ -216,8 +225,8 @@ bool action_button(Kit& k, const char* id, const char* icon, const char* label, 
         glyph(k, dl, icon, {x + isize * 0.5f, cy}, isize * 1.05f, icon_colour);
         x += isize + gap;
     }
-    label_at(k, dl, primary ? k.bold : k.regular, tsize, {x, face.y0, x + ts.x, face.y1},
-             LabelAlign::Centre, ink, shown.c_str());
+    label_lines(k, dl, font, shown.size, {x, face.y0, x + words_w, face.y1}, LabelAlign::Centre,
+                ink, *shown.lines);
     if (!enabled || !tapped(pressed)) {
         return false;
     }
@@ -282,7 +291,7 @@ int header(Kit& k, const char* title, bool back, bool close) {
     return result;
 }
 
-void drag_scroll(Kit& k, bool lock_axis) {
+void drag_scroll(Kit& k, bool lock_axis, bool sideways) {
     const ImGuiIO& io = ImGui::GetIO();
     const ImGuiID window = ImGui::GetID("##drag-scroll");
     const int frame = ImGui::GetFrameCount();
@@ -300,7 +309,8 @@ void drag_scroll(Kit& k, bool lock_axis) {
     }
     if (clicked && hovered) {
         k.scroll_window = window;
-        k.scroll.set_axis(ScrollDrag::Axis::Vertical, lock_axis);
+        k.scroll.set_axis(sideways ? ScrollDrag::Axis::Horizontal : ScrollDrag::Axis::Vertical,
+                          lock_axis);
         k.scroll.press(x, y, k.now, io.MouseSource != ImGuiMouseSource_Mouse);
     }
     if (k.scroll_window != window) {
@@ -314,13 +324,18 @@ void drag_scroll(Kit& k, bool lock_axis) {
     } else {
         k.scroll.release(x, y, k.now);
     }
-    const ScrollDrag::Step step = k.scroll.update(k.now, k.slider_active, ImGui::GetScrollY() / k.u,
-                                                  ImGui::GetScrollMaxY() / k.u);
+    const ScrollDrag::Step step = k.scroll.update(
+        k.now, k.slider_active, (sideways ? ImGui::GetScrollX() : ImGui::GetScrollY()) / k.u,
+        (sideways ? ImGui::GetScrollMaxX() : ImGui::GetScrollMaxY()) / k.u);
     if (step.took_touch) {
         ImGui::ClearActiveID(); // the controls under the finger let go
     }
     if (step.scroll_by != 0.0f) {
-        ImGui::SetScrollY(ImGui::GetScrollY() + step.scroll_by * k.u);
+        if (sideways) {
+            ImGui::SetScrollX(ImGui::GetScrollX() + step.scroll_by * k.u);
+        } else {
+            ImGui::SetScrollY(ImGui::GetScrollY() + step.scroll_by * k.u);
+        }
     }
     if (!k.scroll.busy()) {
         k.scroll_window = 0;

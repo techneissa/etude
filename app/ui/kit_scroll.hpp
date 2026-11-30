@@ -11,6 +11,7 @@ namespace etude::app::ui {
 // speed halving on the recogniser's schedule, and a new touch or either end of the page stops it
 // at once. A mouse drag scrolls without coasting.
 // `lock_axis`: a sideways drag is left to a row inside the window that scrolls sideways itself.
-void drag_scroll(Kit& k, bool lock_axis = false);
+// `sideways`: the window is such a row, scrolling along x.
+void drag_scroll(Kit& k, bool lock_axis = false, bool sideways = false);
 
 } // namespace etude::app::ui

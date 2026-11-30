@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "progress_charts.hpp"
 
+#include "fit_text.hpp"
 #include "icon_audit.hpp"
 #include "icons.hpp"
 #include "kit_card.hpp"
 #include "kit_colour.hpp"
 #include "kit_core.hpp"
-#include "kit_fit.hpp"
 #include "kit_icon.hpp"
 #include "kit_label_stack.hpp"
 #include "kit_text.hpp"
@@ -39,18 +39,19 @@ Box title_slot(const Kit& k, const Box& inner) {
     return {inner.x0, inner.y0, inner.x1, inner.y0 + k.s(progress_tok::kTitleH)};
 }
 
-// A card's caption at the right of its title line, cut to what the title leaves (none when that
-// is too little to read).
+// A card's caption at the right of its title line, in what the title leaves (none when that is too
+// little to read).
 void caption_right(const Kit& k, ImDrawList* dl, const Box& head, const char* title, const char* text,
                    float reserved = 0.0f) {
-    const float taken = text_size(k.bold, k.s(tok::kLabel), title).x + k.s(tok::kS3) + reserved;
+    const float taken = label_width(k.bold, k.s(tok::kLabel), title) + k.s(tok::kS3) + reserved;
     const float room = head.w() - taken;
     if (room < k.s(pg::kCaptionMinW)) {
         return;
     }
-    const FitText cut = fit(k.regular, k.s(tok::kCaption), text, room);
-    label_at(k, dl, k.regular, k.s(tok::kCaption), {head.x0, head.y0, head.x1 - reserved, head.y1},
-             LabelAlign::Right, col::kText3, cut.c_str());
+    face_label(k, dl, k.regular, k.s(tok::kCaption),
+               {head.x1 - reserved - room, head.y0 - k.s(tok::kS2), head.x1 - reserved,
+                head.y1 + k.s(tok::kS2)},
+               LabelAlign::Right, col::kText3, text);
 }
 
 // A calendar cell's fill: the base grey for no practice, then four steps that each stand out from
@@ -215,8 +216,37 @@ void draw_graph(Kit& k, ImDrawList* dl, const Box& box, const etude::ProgressVie
     }
 }
 
+BestColumns best_columns(const Kit& k, const Box& r, const etude::ProgressView& view,
+                         const etude::SongBestRow& b) {
+    BestColumns c;
+    const float gap = k.s(tok::kS2);
+    c.points = {r.x1 - k.s(pg::kPointsW), r.y0, r.x1, r.y1};
+    float right = c.points.x0 - gap;
+    if (view.household_size > 1) {
+        const float half = k.s(pg::kPillHalfH);
+        c.pill = {right - k.s(pg::kPillW), r.cy() - half, right, r.cy() + half};
+        right = c.pill.x0 - gap;
+    }
+    c.acc = {right - k.s(pg::kAccW), r.y0, right, r.y1};
+    right = c.acc.x0 - gap;
+    float title_right = right;
+    const float title_min = k.s(pg::kBestTitleMinW);
+    if (right - r.x0 - k.s(pg::kSpeedW) >= title_min) {
+        c.speed = {right - k.s(pg::kSpeedW), r.y0, right, r.y1};
+        right = c.speed.x0 - gap;
+        title_right = right;
+    }
+    if (right - r.x0 - k.s(pg::kTrendW) >= title_min && b.trend.size() >= 2) {
+        c.trend = {right - k.s(pg::kTrendW), r.y0 + k.s(pg::kTrendInset), right,
+                   r.y1 - k.s(pg::kTrendInset)};
+        title_right = c.trend.x0 - gap;
+    }
+    c.title = {r.x0, r.y0, title_right, r.y1};
+    return c;
+}
+
 void draw_best(Kit& k, ImDrawList* dl, const Box& box, std::span<const Box> rows,
-               const etude::ProgressView& view) {
+               const CardScroll& scroll, const etude::ProgressView& view) {
     progress_card(k, dl, box, "Best per song");
     const Box inner = inset(k, box);
     label_at(k, dl, k.regular, k.s(tok::kCaption), title_slot(k, inner), LabelAlign::Right, col::kText3,
@@ -226,47 +256,35 @@ void draw_best(Kit& k, ImDrawList* dl, const Box& box, std::span<const Box> rows
                  LabelAlign::Centre, col::kText3, "Your best runs show here");
         return;
     }
-    const float points_w = k.s(pg::kPointsW);
-    const float pill_w = view.household_size > 1 ? k.s(pg::kPillW) : 0.0f;
-    const float acc_w = k.s(pg::kAccW);
-    const float speed_w = k.s(pg::kSpeedW);
-    const float trend_w = k.s(pg::kTrendW);
+    const CardRows list = begin_card_rows(dl, "##best-rows", scroll);
+    dl = list.list;
     for (std::size_t i = 0; i < rows.size() && i < view.bests.size(); ++i) {
-        const Box r = rows[i];
+        const Box r = moved_down(rows[i], list.by);
         const etude::SongBestRow& b = view.bests[i];
-        const float gap = k.s(tok::kS2);
-        float right = r.x1;
-        const Box points{right - points_w, r.y0, right, r.y1};
+        const BestColumns c = best_columns(k, r, view, b);
+        const Box points = c.points;
         const std::string score = etude::thousands(b.score);
         label_at(k, dl, k.bold, k.s(tok::kBody), points, LabelAlign::Right, col::kText, score.c_str());
-        right = points.x0 - gap;
-        if (pill_w > 0.0f) {
-            const Box pill{right - pill_w, r.cy() - k.s(pg::kPillHalfH), right, r.cy() + k.s(pg::kPillHalfH)};
+        if (c.pill.w() > 0.0f) {
+            const Box pill = c.pill;
             if (b.rank == 1) {
                 dl->AddRectFilled({pill.x0, pill.y0}, {pill.x1, pill.y1},
                                   u32(with_alpha(progress_col::kGold, 0.18f)), k.s(pg::kPillHalfH));
                 label_at(k, dl, k.bold, k.s(tok::kCaption), pill, LabelAlign::Centre, progress_col::kGold,
                          "1st");
             }
-            right = pill.x0 - gap;
         }
-        const Box acc{right - acc_w, r.y0, right, r.y1};
+        const Box acc = c.acc;
         char text[48];
         std::snprintf(text, sizeof text, "%d%%", b.accuracy_pct);
         label_at(k, dl, k.regular, k.s(tok::kBody), acc, LabelAlign::Right, col::kText2, text);
-        right = acc.x0 - gap;
-        float title_right = right;
-        const float title_min = k.s(pg::kBestTitleMinW);
-        const bool show_speed = right - r.x0 - speed_w >= title_min;
-        if (show_speed) {
-            const Box speed{right - speed_w, r.y0, right, r.y1};
+        if (c.speed.w() > 0.0f) {
+            const Box speed = c.speed;
             std::snprintf(text, sizeof text, "speed %d%%", b.speed_percent);
             label_at(k, dl, k.regular, k.s(tok::kCaption), speed, LabelAlign::Right, col::kText3, text);
-            right = speed.x0 - gap;
-            title_right = right;
         }
-        if (right - r.x0 - trend_w >= title_min && b.trend.size() >= 2) {
-            const Box t{right - trend_w, r.y0 + k.s(pg::kTrendInset), right, r.y1 - k.s(pg::kTrendInset)};
+        if (c.trend.w() > 0.0f) {
+            const Box t = c.trend;
             const auto [lo_it, hi_it] = std::minmax_element(b.trend.begin(), b.trend.end());
             const float lo = static_cast<float>(*lo_it);
             const float span = std::max(1.0f, static_cast<float>(*hi_it) - lo);
@@ -278,12 +296,11 @@ void draw_best(Kit& k, ImDrawList* dl, const Box& box, std::span<const Box> rows
                 };
                 dl->AddLine(pos(j), pos(j + 1), u32(col::kAccent), k.s(pg::kTrendLine));
             }
-            title_right = t.x0 - gap;
         }
-        const Box title{r.x0, r.y0, title_right, r.y1};
-        const FitText name = fit(k.regular, k.s(tok::kBody), b.title, title.w());
-        label_at(k, dl, k.regular, k.s(tok::kBody), title, LabelAlign::Left, col::kText, name.c_str());
+        face_label(k, dl, k.regular, k.s(tok::kBody), c.title, LabelAlign::Left, col::kText,
+                   b.title);
     }
+    end_card_rows(k, scroll, list);
 }
 
 void draw_ring(Kit& k, ImDrawList* dl, const Box& box, const etude::ProgressView& view) {
@@ -312,10 +329,9 @@ void draw_ring(Kit& k, ImDrawList* dl, const Box& box, const etude::ProgressView
     const std::string month = etude::minutes_words(view.me.minutes_month);
     FitText sub;
     sub.format("this week \xC2\xB7 %s this month", month.c_str());
-    const FitText sub_cut = fit(k.regular, k.s(tok::kCaption), sub.view(), inner.x1 - text_x);
-    label_at(k, dl, k.regular, k.s(tok::kCaption),
-             {text_x, inner.y0 + line_h * 1.2f, inner.x1, inner.y0 + line_h * 2.1f}, LabelAlign::Left,
-             col::kText2, sub_cut.c_str());
+    face_label(k, dl, k.regular, k.s(tok::kCaption),
+               {text_x, inner.y0 + line_h * 1.2f, inner.x1, inner.y0 + line_h * 2.1f},
+               LabelAlign::Left, col::kText2, sub.view());
     FitText goal;
     if (!view.goal.has_goal) {
         goal.format("no daily goal");
@@ -324,10 +340,9 @@ void draw_ring(Kit& k, ImDrawList* dl, const Box& box, const etude::ProgressView
     } else {
         goal.format("today %d of %d min", view.me.minutes_today, view.goal.goal_minutes);
     }
-    const FitText goal_cut = fit(k.regular, k.s(tok::kCaption), goal.view(), inner.x1 - text_x);
-    label_at(k, dl, k.regular, k.s(tok::kCaption),
-             {text_x, inner.y0 + line_h * 2.1f, inner.x1, inner.y1}, LabelAlign::Left,
-             met ? progress_col::kTeal : col::kText3, goal_cut.c_str());
+    face_label(k, dl, k.regular, k.s(tok::kCaption),
+               {text_x, inner.y0 + line_h * 2.1f, inner.x1, inner.y1}, LabelAlign::Left,
+               met ? progress_col::kTeal : col::kText3, goal.view());
 }
 
 void draw_tile(Kit& k, ImDrawList* dl, const Box& box, const char* icon_glyph, const char* bold,
@@ -340,11 +355,9 @@ void draw_tile(Kit& k, ImDrawList* dl, const Box& box, const char* icon_glyph, c
                       u32(with_alpha(col::kText, 0.06f)), k.s(tok::kRadiusControl));
     glyph(k, dl, icon_glyph, c, k.s(tok::kIcon), col::kAccent);
     const Box text{inner.x0 + d + k.s(tok::kS2), inner.y0, inner.x1, inner.y1};
-    const FitText head = fit(k.bold, k.s(pg::kTileHead), bold, text.w());
-    const FitText tail = fit(k.regular, k.s(tok::kCaption), caption, text.w());
-    const StackLine top{k.bold, k.s(pg::kTileHead), col::kText, head.c_str()};
-    const StackLine bottom{k.regular, k.s(tok::kCaption), col::kText2, tail.c_str()};
-    label_stack(k, dl, text, top, &bottom);
+    const StackLine top{k.bold, k.s(pg::kTileHead), col::kText, bold};
+    const StackLine bottom{k.regular, k.s(tok::kCaption), col::kText2, caption};
+    face_stack(k, dl, text, top, &bottom);
 }
 
 } // namespace etude::app::ui
