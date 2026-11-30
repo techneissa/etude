@@ -18,10 +18,10 @@ K:G
 V:1 clef=treble name="Right hand"
 D2 | G2 G2 B2 | A2 A2 c2 | F2 F2 A2 | G4 D2 |
 G2 G2 B2 | A2 A2 c2 | F2 F2 A2 | G4 d2 |
-B2 B2 d2 | c2 c2 d2 | c2 c2 B2 | A4 G2 |
+A2 A2 d2 | B2 B2 d2 | c2 c2 B2 | A4 D2 |
 G2 GABc | d2 B2 G2 | c2 A2 F2 | G4 |]
 V:2 clef=bass name="Left hand"
 z2 | G,6 | D,6 | D,6 | G,6 |
 G,6 | D,6 | D,6 | G,6 |
-G,6 | C,4 G,2 | C,4 G,2 | D,4 z2 |
+D,6 | G,6 | C,4 G,2 | D,4 z2 |
 G,6 | G,6 | C,2 D,4 | G,4 |]

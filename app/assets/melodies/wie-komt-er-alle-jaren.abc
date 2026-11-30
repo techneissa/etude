@@ -15,10 +15,10 @@ L:1/8
 Q:1/4=116
 K:C
 V:1 clef=treble name="Right hand"
-G2 | C2 C2 D2 D2 | E4 D2 C2 | F2 F2 E2 C2 | D4 C4 |
-C4 D2 E2 | A2 A2 G2 G2 | B3 G F2 G2 | c8 |
-C4 D2 E2 | A2 A2 G2 G2 | B3 G F2 G2 | c6 G2 | c6 |]
+G2 | C2 C2 D2 D2 | E4 D2 C2 | F2 F2 E2 C2 | E4 D4 |
+D4 E2 F2 | A2 A2 G2 G2 | c3 G E2 G2 | c8 |
+D4 E2 F2 | A2 A2 G2 G2 | c3 G E2 G2 | c6 G2 | c6 |]
 V:2 clef=bass name="Left hand"
-z2 | C,4 G,,4 | C,8 | F,4 C,4 | G,,4 C,4 |
-C,8 | F,4 C,4 | G,,8 | C,8 |
-C,8 | F,4 C,4 | G,,8 | C,6 G,,2 | C,6 |]
+z2 | C,4 G,,4 | C,8 | F,4 C,4 | C,4 G,,4 |
+G,,8 | F,4 C,4 | C,8 | C,8 |
+G,,8 | F,4 C,4 | C,8 | C,6 G,,2 | C,6 |]

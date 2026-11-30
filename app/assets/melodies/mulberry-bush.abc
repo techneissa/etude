@@ -16,7 +16,7 @@ V:1 clef=treble name="Right hand"
 CCC C2E | G2E C2C | D2D D2E | D2B, G,3 |
 CCC C2E | G2E C2E | DED CB,A, | G,3 G,2z |
 DDD D2E | D2B, G,3 | GGG G2A | G2E C3 |
-DDE F2G | A2B c2A | GBG FED | C3 C2z |]
+DDE F2G | A2B c2A | GAG FED | C3 C2z |]
 V:2 clef=bass name="Left hand"
 C,6 | C,6 | G,,6 | G,,6 |
 C,6 | C,6 | G,,6 | G,,6 |

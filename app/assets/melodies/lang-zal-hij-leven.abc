@@ -16,8 +16,8 @@ L:1/8
 Q:1/4=112
 K:G
 V:1 clef=treble name="Right hand"
-G2 (3GGG G2 D2 | A2 (3AAA A2 F2 | B2 (3BBB dc BA | G2 d2 d2 c2 |
+G2 (3GGG G2 D2 | B2 (3BBB B2 G2 | d2 (3ddd ed cB | A2 d2 d2 c2 |
 B4 A4 | G4 d2 c2 | B4 A4 | G8 |]
 V:2 clef=bass name="Left hand"
-G,8 | D,8 | G,4 D,4 | G,6 D,2 |
+G,8 | G,8 | G,8 | D,8 |
 G,4 D,4 | G,6 D,2 | G,4 D,4 | G,8 |]
