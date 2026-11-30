@@ -1,0 +1,22 @@
+% Traditional Songs: Wel, wat zeg je van mijn kippen
+% Melody checked note by note against:
+%   J. van Vloten and M.A. Brandts Buys, Nederlandsche baker- en kinderrijmen, 4th ed.,
+%   Leiden 1894 (DBNL facsimile, https://www.dbnl.org/tekst/vlot002nede11_01/),
+%   p. 50, in its key of G.
+% Melody: public domain (traditional).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:Wel, wat zeg je van mijn kippen
+C:Traditional
+M:3/8
+L:1/8
+Q:3/8=48
+K:G
+V:1 clef=treble name="Right hand"
+d2B | d2B | ABc | B2G | d2B | d2B | ABA | G2z |
+GFG | E2E | A2G | F2D | GFG | E2E | A2G | F3 |
+d2B | d2B | ABc | B2G | d2B | d2B | ABA | G3 |]
+V:2 clef=bass name="Left hand"
+G,3 | G,3 | D,3 | G,3 | G,3 | G,3 | D,3 | G,3 |
+G,3 | C,3 | D,3 | D,3 | G,3 | C,3 | D,3 | D,3 |
+G,3 | G,3 | D,3 | G,3 | G,3 | G,3 | D,3 | G,3 |]

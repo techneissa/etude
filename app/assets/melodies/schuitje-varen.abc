@@ -1,0 +1,22 @@
+% Traditional Songs: Schuitje varen over de zee
+% Melody checked note by note against:
+%   J. van Vloten and M.A. Brandts Buys, Nederlandsche baker- en kinderrijmen, 4th ed.,
+%   Leiden 1894 (DBNL facsimile, https://www.dbnl.org/tekst/vlot002nede11_01/),
+%   p. 20, in its key of F, the repeat written out.
+% Melody: public domain (traditional).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:Schuitje varen over de zee
+C:Traditional
+M:6/8
+L:1/8
+Q:3/8=50
+K:F
+V:1 clef=treble name="Right hand"
+F2C F2G | A>A G F2z | AAA ABc | cBA G2z |
+F3 CCC | F3 B2B | B2B G>GG | F3 z3 |
+F3 CCC | F3 B2B | B2B G>GG | F3 z3 |]
+V:2 clef=bass name="Left hand"
+F,6 | F,6 | F,6 | C,6 |
+F,6 | F,3 B,,3 | B,,3 C,3 | F,6 |
+F,6 | F,3 B,,3 | B,,3 C,3 | F,6 |]

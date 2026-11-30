@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The list of the bundled songs (app/assets/melodies/manifest.txt): the Learn screen's melodies and
-// the tutorial paths through them, and the library's "Songs of the World", each file with where it
+// the tutorial paths through them, and the library's "Traditional Songs", each file with where it
 // came from and what lets us bundle it. Pure text in, values out: the app reads the files
 // themselves.
 //

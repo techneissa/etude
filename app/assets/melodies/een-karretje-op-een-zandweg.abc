@@ -1,0 +1,25 @@
+% Traditional Songs: Een karretje op een zandweg reed
+% Melody checked note by note against:
+%   K. de Boer and J. Veldkamp, Kun je nog zingen, zing dan mee!, P. Noordhoff, Groningen,
+%   23rd printing or later (preface of September 1924), p. 61 (Wikimedia Commons, File:49 De Waldhoorn, pagina 60 &
+%   50 Twee Voerlui, pagina 61.jpg), the voice line, transposed from E up a semitone to F.
+%   The pauses (fermatas) are left out.
+% Melody: public domain (J.J. Viotta, d. 1859).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:Een karretje op een zandweg reed
+C:J.J. Viotta
+M:6/8
+L:1/8
+Q:3/8=60
+K:F
+V:1 clef=treble name="Right hand"
+C | FFF F2F | A2F F2A | A2A AAA | c2A A2c |
+c2c c2c | f6 | c3- c2A | A2A AG F |
+G2A G2c | c2A AG F | G3- G2 B/A/ | G3- G2C |
+FFF F2A | A2c f2c | cBA A2G | F3- F2 |]
+V:2 clef=bass name="Left hand"
+z | F,6 | F,6 | F,6 | F,6 |
+C,6 | F,6 | C,6 | F,6 |
+C,6 | F,6 | C,6 | C,6 |
+F,6 | F,6 | C,3 F,2 C, | F,5 |]

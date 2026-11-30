@@ -484,18 +484,24 @@ TEST_CASE("bundled songs: a file the list no longer names moves to Removed songs
     TempDir t;
     const fs::path root = t.path / "Bundled songs";
     const fs::path removed = t.path / "Removed songs";
-    const fs::path world = root / "Songs of the World";
-    write_file(world / "old.abc", "the old name");
-    write_file(world / "kept.abc", "an older version");
+    const fs::path songs = root / "Traditional Songs";
+    write_file(songs / "old.abc", "the old name");
+    write_file(songs / "kept.abc", "an older version");
+    write_file(root / "Songs of the World" / "kept.abc", "the old folder");
+    write_file(removed / "Songs of the World" / "earlier.abc", "removed before");
     const std::string now = "X:1\n";
     write_bundled_songs(root, removed, "song | kept.abc | Japan | A song | A print | CC0-1.0\n",
                         [&](std::string_view) {
                             return std::span(reinterpret_cast<const std::uint8_t*>(now.data()),
                                              now.size());
                         });
-    CHECK_FALSE(fs::exists(world / "old.abc"));
-    CHECK(read_file(removed / "Songs of the World" / "old.abc") == "the old name");
-    CHECK(read_file(world / "kept.abc") == now); // a changed song is written again
+    CHECK_FALSE(fs::exists(songs / "old.abc"));
+    CHECK(read_file(removed / "Traditional Songs" / "old.abc") == "the old name");
+    CHECK(read_file(songs / "kept.abc") == now); // a changed song is written again
+    // the folder of the pack's old name moves whole, beside one already there
+    CHECK_FALSE(fs::exists(root / "Songs of the World"));
+    CHECK(read_file(removed / "Songs of the World (2)" / "kept.abc") == "the old folder");
+    CHECK(read_file(removed / "Songs of the World" / "earlier.abc") == "removed before");
 }
 
 TEST_CASE("the file mover runs its jobs off the caller's thread and reports each once") {

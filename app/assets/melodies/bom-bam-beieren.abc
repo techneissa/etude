@@ -1,0 +1,20 @@
+% Traditional Songs: Bom, bam, beieren
+% Melody checked note by note against:
+%   J. van Vloten and M.A. Brandts Buys, Nederlandsche baker- en kinderrijmen, 4th ed.,
+%   Leiden 1894 (DBNL facsimile, https://www.dbnl.org/tekst/vlot002nede11_01/),
+%   p. 25, in its key of C.
+% Melody: public domain (traditional).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:Bom, bam, beieren
+C:Traditional
+M:6/8
+L:1/8
+Q:3/8=56
+K:C
+V:1 clef=treble name="Right hand"
+D3 E3 | D2D C2C | D2D E2E | D2D C2E |
+D2D C2z | D>DD C2z | D>DD E>EE | D2D C2z |]
+V:2 clef=bass name="Left hand"
+G,,3 C,3 | G,,3 C,3 | G,,3 C,3 | G,,3 C,3 |
+G,,3 C,3 | G,,3 C,3 | G,,3 C,3 | G,,3 C,3 |]

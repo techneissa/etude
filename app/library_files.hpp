@@ -34,6 +34,10 @@ struct MoveDone {
 // leaves it where it was (a developer run).
 MoveDone move_into(const std::filesystem::path& file, const std::filesystem::path& to,
                    std::string* error, std::string_view name = {}, bool keep_original = false);
+// Moves the folder `folder` whole into the folder `to` (made when missing), under its own name or
+// "name (2)" and so on. One rename that replaces nothing; it fails across disks.
+MoveDone move_folder_into(const std::filesystem::path& folder, const std::filesystem::path& to,
+                          std::string* error);
 // Renames `file` inside its folder to `new_name`, never over another file: false, with the reason
 // in `error`, when the name is taken or the rename fails.
 bool rename_in_place(const std::filesystem::path& file, const std::string& new_name,

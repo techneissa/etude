@@ -12,7 +12,6 @@
 #include "kit_core.hpp"
 #include "kit_fit.hpp"
 #include "kit_icon.hpp"
-#include "kit_label_stack.hpp"
 #include "kit_press.hpp"
 #include "kit_state.hpp"
 #include "kit_text.hpp"
@@ -100,7 +99,6 @@ float LibraryScreen::draw_get_songs(Kit& k, UiModel& model, LibraryPort& port, I
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const float pad = k.s(lib_tok::kSidePad);
     const float hit = k.s(tok::kHit);
-    const float row_h = k.s(lib_tok::kGetRowH);
     const float gap = k.s(lib_tok::kGetRowGap);
     const float x0 = at.x + pad;
     const float row_w = width - 2.0f * pad;
@@ -262,6 +260,7 @@ float LibraryScreen::draw_get_songs(Kit& k, UiModel& model, LibraryPort& port, I
     }
 
     // The matches.
+    trim_wrapped_lines();
     if (snap != nullptr && current && get_list_.empty() && !snap->entries.empty()) {
         FitText line;
         // With filters on, the search text stays in its field: a short line is never cut.
@@ -281,12 +280,13 @@ float LibraryScreen::draw_get_songs(Kit& k, UiModel& model, LibraryPort& port, I
             y = std::round(y);
             // A piece with versions has a row of chips under its text.
             const float chips_h = r.group != CatalogueVersions::kNone ? k.s(lib_tok::kGetChipsH) : 0.0f;
-            if (in_view(y, y + row_h + chips_h)) {
-                draw_get_row(k, port, r.entry, r.group, get_rows_, {x0, y},
-                             {x0 + row_w, y + row_h + chips_h}, chips_h);
+            const GetRowText text = get_row_text(k, port, r.entry, r.group, row_w);
+            if (in_view(y, y + text.height + chips_h)) {
+                draw_get_row(k, port, r.entry, r.group, get_rows_, text, {x0, y},
+                             {x0 + row_w, y + text.height + chips_h}, chips_h);
             }
             ++get_rows_;
-            y += row_h + chips_h + gap;
+            y += text.height + chips_h + gap;
         }
         ImGui::PopID();
     }
@@ -359,15 +359,65 @@ void LibraryScreen::draw_get_chips(Kit& k, LibraryPort& port, std::uint32_t grou
     }
 }
 
+LibraryScreen::GetRowText LibraryScreen::get_row_text(Kit& k, LibraryPort& port,
+                                                      std::uint32_t entry, std::uint32_t group,
+                                                      float row_w) {
+    const etude::CatalogueEntry& e = port.catalogue_songs()->entries[entry];
+    const CatalogueInfo& info = catalogue_info(e.source);
+    const float ts = k.s(tok::kBody);
+    const float cs = k.s(tok::kCaption);
+    GetRowText t;
+    t.text_x = k.s(tok::kS4);
+    // A dead gap before the button at the right end; the source before that where the row is wide.
+    t.text_right = row_w - 2.0f * k.s(tok::kS2) - k.s(tok::kHit);
+    const float source_w = k.s(lib_tok::kGetSourceW);
+    t.column = t.text_right - t.text_x - source_w - k.s(tok::kS3) >= k.s(lib_tok::kGetLeastTextW);
+    if (t.column) {
+        t.text_right -= source_w + k.s(tok::kS3);
+    }
+    const float text_w = std::max(1.0f, t.text_right - t.text_x);
+    const float source_text_w = t.column ? source_w : text_w;
+    // The title over the composer and what it is, or why the download failed.
+    t.title = &wrapped_lines(k.bold, ts,
+                             group != CatalogueVersions::kNone
+                                 ? std::string_view(port.catalogue_songs()->versions.pieces[group])
+                                 : std::string_view(e.title),
+                             text_w);
+    t.failed = port.catalogue_file(entry).state == CatalogueFile::State::Failed;
+    if (t.failed) {
+        get_sub_ = port.catalogue_file_reason(entry);
+    } else {
+        get_sub_ = e.composer.empty() ? std::string_view("Composer not known")
+                                      : std::string_view(e.composer);
+        if (!e.detail.empty()) {
+            get_sub_ += " \xC2\xB7 ";
+            get_sub_ += e.detail;
+        }
+    }
+    t.sub = &wrapped_lines(k.regular, cs, get_sub_, text_w);
+    t.source =
+        &wrapped_lines(k.regular, cs, info.name, source_text_w - 2.0f * k.s(lib_tok::kGetTagPadX));
+    t.licence = &wrapped_lines(k.regular, cs, e.licence, source_text_w);
+    t.words_h = lines_height(ts, t.title->size()) + lines_height(cs, t.sub->size());
+    t.source_h =
+        source_tag_size(k, *t.source).y + k.s(tok::kS1) + lines_height(cs, t.licence->size());
+    if (!t.column) {
+        t.words_h += k.s(tok::kS1) + t.source_h;
+    }
+    // The source's column may sit a little closer to the row's edges than the words.
+    t.height = std::round(std::max({k.s(lib_tok::kGetRowH), t.words_h + 2.0f * k.s(tok::kS3),
+                                    t.column ? t.source_h + 2.0f * k.s(tok::kS2) : 0.0f}));
+    return t;
+}
+
 void LibraryScreen::draw_get_row(Kit& k, LibraryPort& port, std::uint32_t entry,
-                                 std::uint32_t group, int row, ImVec2 a, ImVec2 b,
-                                 float chips_h) {
+                                 std::uint32_t group, int row, const GetRowText& text, ImVec2 a,
+                                 ImVec2 b, float chips_h) {
     const etude::CatalogueEntry& e = port.catalogue_songs()->entries[entry];
     const bool versions = group != CatalogueVersions::kNone;
     // The text and the button sit in the row's top; the chips are under them.
     const ImVec2 full_b = b;
     b.y -= chips_h;
-    const CatalogueInfo& info = catalogue_info(e.source);
     ImGui::PushID(static_cast<int>(entry));
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const float radius = k.s(tok::kRadiusControl);
@@ -377,21 +427,17 @@ void LibraryScreen::draw_get_row(Kit& k, LibraryPort& port, std::uint32_t entry,
     const std::optional<std::size_t> have = port.downloaded_song(entry);
     const bool kept = have.has_value() || f.state == CatalogueFile::State::Kept;
     const bool busy = file_busy(f) && f.keep;
-    const bool failed = f.state == CatalogueFile::State::Failed;
+    const bool failed = text.failed;
     char action_id[24];
     char card_id[24];
     std::snprintf(action_id, sizeof action_id, "##get-action-%d", row);
     std::snprintf(card_id, sizeof card_id, "##get-card-%d", row);
-    // The button at the right end; the catalogue and its licence before it where the row is wide.
+    // The button at the right end.
     const ImVec2 bc{b.x - k.s(tok::kS2) - hit * 0.5f, cy};
-    const float text_x = a.x + k.s(lib_tok::kBand) + k.s(tok::kS3);
-    float text_right = bc.x - hit * 0.5f - k.s(tok::kS2);
-    const float source_w = k.s(lib_tok::kGetSourceW);
-    const float tap_right = text_right; // the card's own tap area ends a dead gap before the button
-    const bool source = text_right - text_x - source_w - k.s(tok::kS3) >= k.s(lib_tok::kGetLeastTextW);
-    if (source) {
-        text_right -= source_w + k.s(tok::kS3);
-    }
+    const float text_x = a.x + text.text_x;
+    const float text_right = a.x + text.text_right;
+    // The card's own tap area ends a dead gap before the button.
+    const float tap_right = bc.x - hit * 0.5f - k.s(tok::kS2);
     const ImVec2 lo = dl->GetClipRectMin();
     const ImVec2 hi = dl->GetClipRectMax();
     if (cy > lo.y && cy < hi.y && a.x >= lo.x) {
@@ -426,46 +472,26 @@ void LibraryScreen::draw_get_row(Kit& k, LibraryPort& port, std::uint32_t entry,
     const State st = item_state(k, over_ == Over::Get && get_key_ != 0 &&
                                        port.catalogue_songs()->keys[entry] == get_key_);
     card_face(k, dl, a, full_b, radius);
-    dl->AddRectFilled({a.x, a.y + k.s(tok::kS3)},
-                      {a.x + k.s(lib_tok::kBand), full_b.y - k.s(tok::kS3)},
-                      u32(catalogue_colour(e.source)), k.s(lib_tok::kBand) * 0.5f);
     draw_state(k, dl, card_id, {a.x, a.y, full_b.x, full_b.y}, {a.x, a.y, full_b.x, full_b.y}, st,
                Idle::None, radius);
-    // The title over the composer and what it is, or why the download failed.
+    // The words, and the source's tag over the licence, each block centred beside the button.
     const float ts = k.s(tok::kBody);
     const float cs = k.s(tok::kCaption);
-    const float text_w = std::max(0.0f, text_right - text_x);
-    const FitText title = fit(k.bold, ts,
-                              versions ? std::string_view(port.catalogue_songs()->versions.pieces[group])
-                                       : std::string_view(e.title),
-                              text_w);
-    FitText sub;
-    if (failed) {
-        sub.assign(port.catalogue_file_reason(entry));
+    float y = std::round(cy - text.words_h * 0.5f);
+    text_lines(k, dl, k.bold, ts, text_x, text_right, y, col::kText, *text.title);
+    text_lines(k, dl, k.regular, cs, text_x, text_right, y, failed ? col::kWarning : col::kText2,
+               *text.sub);
+    float sx = text_x;
+    float source_right = text_right;
+    if (text.column) {
+        sx = text_right + k.s(tok::kS3);
+        source_right = sx + k.s(lib_tok::kGetSourceW);
+        y = std::round(cy - text.source_h * 0.5f);
     } else {
-        sub.assign(e.composer.empty() ? std::string_view("Composer not known")
-                                      : std::string_view(e.composer));
-        if (!e.detail.empty()) {
-            sub.append(" \xC2\xB7 ");
-            sub.append(e.detail);
-        }
-        if (!source) {
-            sub.append(" \xC2\xB7 ");
-            sub.append(info.name);
-        }
+        y += k.s(tok::kS1);
     }
-    const FitText sub_cut = fit(k.regular, cs, sub.view(), text_w);
-    const StackLine sub_line{k.regular, cs, failed ? col::kWarning : col::kText2, sub_cut.c_str()};
-    label_stack(k, dl, {text_x, a.y, text_right, b.y}, {k.bold, ts, col::kText, title.c_str()},
-                &sub_line);
-    if (source) {
-        const float sx = text_right + k.s(tok::kS3);
-        const FitText name = fit(k.regular, cs, info.name, source_w);
-        const FitText lic = fit(k.regular, cs, e.licence, source_w);
-        const StackLine lic_line{k.regular, cs, col::kText3, lic.c_str()};
-        label_stack(k, dl, {sx, a.y, sx + source_w, b.y}, {k.regular, cs, col::kText2, name.c_str()},
-                    &lic_line);
-    }
+    y += source_tag(k, dl, {sx, y}, *text.source, e.source).y + k.s(tok::kS1);
+    text_lines(k, dl, k.regular, cs, sx, source_right, y, col::kText2, *text.licence);
     // The download's progress along the row's bottom.
     if (busy) {
         const float bar = k.s(lib_tok::kGetProgress);

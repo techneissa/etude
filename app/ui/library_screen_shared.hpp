@@ -285,8 +285,25 @@ struct TitleLines {
 // not change is neither measured nor copied.
 const TitleLines& title_lines(ImFont* font, float size, std::string_view text, float first_w,
                               float rest_w);
-// Empties the title cache (its keys hold font addresses, see `forget_fonts`).
+// Empties the title caches (their keys hold font addresses, see `forget_fonts`).
 void forget_title_lines();
+
+// `text` whole, on as many lines as it takes at `width` as `label_at` draws it, broken between
+// words (inside one only where a word is wider than a line): for text that is never cut. Cached as
+// `title_lines` is; the reference stays good until the next `trim_wrapped_lines` or
+// `forget_title_lines`.
+const std::vector<std::string>& wrapped_lines(ImFont* font, float size, std::string_view text,
+                                              float width);
+// Empties that cache once it has grown large. Call it only while no reference from it is held.
+void trim_wrapped_lines();
+
+// The height of `lines` wrapped lines of `size`, one under the other.
+inline float lines_height(float size, std::size_t lines) {
+    return static_cast<float>(lines) * size * lib_tok::kGetLineLead;
+}
+// `lines` one under the other from `y`, which is left under the last.
+void text_lines(const Kit& k, ImDrawList* dl, ImFont* font, float size, float x, float right,
+                float& y, ImVec4 ink, const std::vector<std::string>& lines);
 
 // The view's icon and name.
 inline const char* view_icon(BrowseView v) {
@@ -361,7 +378,7 @@ inline ChipWidthCache::Widths& widths_of(ChipWidthCache& cache, const Kit& k, co
 VersionChips measure_version_chips(ChipWidthCache& cache, const Kit& k, const LibraryCatalogue& cat,
                                    std::size_t song, float width, bool wrap);
 
-// A catalogue's colour, for the band at its rows' left end.
+// A catalogue's colour, for its source tag.
 inline ImVec4 catalogue_colour(CatalogueId id) {
     switch (id) {
     case CatalogueId::Mutopia:
@@ -375,6 +392,13 @@ inline ImVec4 catalogue_colour(CatalogueId id) {
     }
     return col::kText3;
 }
+
+// The source's tag: the catalogue's name (`wrapped_lines` of it) on a tint of its colour. Not a
+// control. `source_tag_size` is its size; `source_tag` draws it, top left at `at`, and returns
+// that.
+ImVec2 source_tag_size(const Kit& k, const std::vector<std::string>& name);
+ImVec2 source_tag(const Kit& k, ImDrawList* dl, ImVec2 at, const std::vector<std::string>& name,
+                  CatalogueId source);
 
 inline bool file_busy(const CatalogueFile& f) {
     return f.state == CatalogueFile::State::Queued || f.state == CatalogueFile::State::Fetching;

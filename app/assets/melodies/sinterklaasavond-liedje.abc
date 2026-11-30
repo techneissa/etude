@@ -1,0 +1,44 @@
+% Traditional Songs: Sinterklaasavond-liedje
+% Melody checked note by note against:
+%   K. de Boer and J. Veldkamp, Kun je nog zingen, zing dan mee!, P. Noordhoff, Groningen,
+%   23rd printing or later, pp. 180-182 (Wikimedia Commons, File:125 Sinterklaasavond-liedje,
+%   pagina 180 & 181.jpg and File:125 Sinterklaasavond-liedje, pagina 182 & 126 Kerstlied I
+%   Stille nacht, pagina 183.jpg), the upper voice, in its key of C.
+%   The pause is left out.
+% Melody: public domain (Bernard Zweers, d. 1924).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:Sinterklaasavond-liedje
+C:Bernard Zweers
+M:3/4
+L:1/4
+Q:1/4=132
+K:C
+V:1 clef=treble name="Right hand"
+G | G>AG | G>AG | Gcd | ecG |
+G>AG | G>AG | Gcd | ecc |
+c2A | G2E | c2A | G2G |
+cde | dcB | cBA | GzA |
+A2A | A2A | cBA | GEG |
+A2A | A2A | cBA | G2E |
+D2D | E2E | F2F | E2E |
+D2D | E2E | FAG | FEG |
+c2c | c2c | c3 | CzG |
+c2c | c2c | c3 | CzC |
+DEF | EFG | FGA | B2G |
+c2c | c2c | c3 | czc |
+e3 | d3 | cz |]
+V:2 clef=bass name="Left hand"
+z | C,3 | C,3 | C,3 | C,3 |
+C,3 | C,3 | C,3 | C,3 |
+F,3 | C,3 | F,3 | C,3 |
+C,3 | G,,3 | D,3 | G,,3 |
+F,3 | F,3 | F,3 | C,3 |
+F,3 | F,3 | F,3 | C,3 |
+G,,3 | C,3 | G,,3 | C,3 |
+G,,3 | C,3 | G,,3 | C,3 |
+C,3 | C,3 | C,3 | C,3 |
+C,3 | F,3 | C,3 | C,3 |
+G,,3 | C,3 | F,3 | G,,3 |
+C,3 | C,3 | D,3 | D,3 |
+G,,3 | G,,3 | C,2 |]

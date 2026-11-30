@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "library_screen_shared.hpp"
 
+#include "crash_layout.hpp" // wrap_report
 #include "kit_chip.hpp"
 #include "kit_colour.hpp"
 #include "kit_core.hpp"
@@ -272,21 +273,19 @@ bool menu_row(Kit& k, const char* id, const char* glyph_text, const char* label,
     return enabled && pressed;
 }
 
-// `text` on at most two lines, the first `first_w` wide and the second `rest_w`, broken between
-// words, the second cut with an ellipsis. Cached by (font, size, widths, text): a card that did
-// not change is neither measured nor copied.
 namespace {
 std::unordered_map<std::uint64_t, TitleLines>& title_cache() {
     static std::unordered_map<std::uint64_t, TitleLines> cache;
     return cache;
 }
-} // namespace
+std::unordered_map<std::uint64_t, std::vector<std::string>>& wrap_cache() {
+    static std::unordered_map<std::uint64_t, std::vector<std::string>> cache;
+    return cache;
+}
 
-void forget_title_lines() { title_cache().clear(); }
-
-const TitleLines& title_lines(ImFont* font, float size, std::string_view text, float first_w,
-                              float rest_w) {
-    auto& cache = title_cache();
+// One key for (font, size, widths, text); widths to an eighth of a pixel.
+std::uint64_t lines_key(ImFont* font, float size, std::string_view text, float first_w,
+                        float rest_w) {
     std::uint64_t key = std::hash<std::string_view>{}(text);
     const auto mix_in = [&key](std::uint64_t v) {
         key ^= v + 0x9e3779b97f4a7c15ULL + (key << 6) + (key >> 2);
@@ -295,6 +294,73 @@ const TitleLines& title_lines(ImFont* font, float size, std::string_view text, f
     mix_in(static_cast<std::uint64_t>(size * 64.0f));
     mix_in(static_cast<std::uint64_t>(first_w * 8.0f));
     mix_in(static_cast<std::uint64_t>(rest_w * 8.0f));
+    return key;
+}
+} // namespace
+
+void text_lines(const Kit& k, ImDrawList* dl, ImFont* font, float size, float x, float right,
+                float& y, ImVec4 ink, const std::vector<std::string>& lines) {
+    const float line_h = lines_height(size, 1);
+    for (const std::string& line : lines) {
+        label_at(k, dl, font, size, {x, y, right, y + line_h}, LabelAlign::Left, ink, line.c_str());
+        y += line_h;
+    }
+}
+
+ImVec2 source_tag_size(const Kit& k, const std::vector<std::string>& name) {
+    const float size = k.s(tok::kCaption);
+    float w = 0.0f;
+    for (const std::string& line : name) {
+        w = std::max(w, label_width(k.regular, size, line.c_str()));
+    }
+    return {w + 2.0f * k.s(lib_tok::kGetTagPadX),
+            lines_height(size, name.size()) + 2.0f * k.s(lib_tok::kGetTagPadY)};
+}
+
+ImVec2 source_tag(const Kit& k, ImDrawList* dl, ImVec2 at, const std::vector<std::string>& name,
+                  CatalogueId source) {
+    const ImVec2 box = source_tag_size(k, name);
+    dl->AddRectFilled(at, {at.x + box.x, at.y + box.y},
+                      u32(with_alpha(catalogue_colour(source), lib_tok::kGetTagFill)),
+                      k.s(lib_tok::kGetTagRadius));
+    float y = at.y + k.s(lib_tok::kGetTagPadY);
+    text_lines(k, dl, k.regular, k.s(tok::kCaption), at.x + k.s(lib_tok::kGetTagPadX),
+               at.x + box.x - k.s(lib_tok::kGetTagPadX), y, col::kText, name);
+    return box;
+}
+
+void forget_title_lines() {
+    title_cache().clear();
+    wrap_cache().clear();
+}
+
+void trim_wrapped_lines() {
+    if (wrap_cache().size() > 4000) {
+        wrap_cache().clear(); // searches and window sizes come and go
+    }
+}
+
+const std::vector<std::string>& wrapped_lines(ImFont* font, float size, std::string_view text,
+                                              float width) {
+    const std::uint64_t key = lines_key(font, size, text, width, width);
+    auto& cache = wrap_cache();
+    if (const auto it = cache.find(key); it != cache.end()) {
+        return it->second;
+    }
+    return cache
+        .emplace(key, wrap_report(
+                          std::string(text), width,
+                          [&](const std::string& s) { return label_width(font, size, s.c_str()); }))
+        .first->second;
+}
+
+// `text` on at most two lines, the first `first_w` wide and the second `rest_w`, broken between
+// words, the second cut with an ellipsis. Cached by (font, size, widths, text): a card that did
+// not change is neither measured nor copied.
+const TitleLines& title_lines(ImFont* font, float size, std::string_view text, float first_w,
+                              float rest_w) {
+    auto& cache = title_cache();
+    const std::uint64_t key = lines_key(font, size, text, first_w, rest_w);
     if (const auto it = cache.find(key); it != cache.end()) {
         return it->second;
     }

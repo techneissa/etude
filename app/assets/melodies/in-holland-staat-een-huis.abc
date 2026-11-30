@@ -1,0 +1,20 @@
+% Traditional Songs: In Holland staat een huis
+% Melody checked note by note against:
+%   J. van Vloten and M.A. Brandts Buys, Nederlandsche baker- en kinderrijmen, 4th ed.,
+%   Leiden 1894 (DBNL facsimile, https://www.dbnl.org/tekst/vlot002nede11_01/),
+%   p. 104, in its key of G, the repeat written out.
+% Melody: public domain (traditional).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:In Holland staat een huis
+C:Traditional
+M:2/4
+L:1/8
+Q:1/4=76
+K:G
+V:1 clef=treble name="Right hand"
+G2 BB | GG DD/D/ | EE DD/D/ | EE DD | cA GF | G3 z |
+G2 BB | GG DD/D/ | EE DD/D/ | EE DD | cA GF | G3 z |]
+V:2 clef=bass name="Left hand"
+G,4 | G,4 | C,2 G,2 | C,2 G,2 | D,4 | G,4 |
+G,4 | G,4 | C,2 G,2 | C,2 G,2 | D,4 | G,3 z |]

@@ -1,0 +1,20 @@
+% Traditional Songs: Daar was een meisje loos
+% Melody checked note by note against:
+%   Old Dutch Nursery Rhymes, the original tunes harmonised by J. Roentgen, Augener, London, 1917,
+%   p. 5, "The Little Sailor" (Internet Archive, olddutchnurseryr00ront), the top line only,
+%   in its key of G, once through.
+% Melody: public domain (traditional).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:Daar was een meisje loos
+C:Traditional
+M:6/8
+L:1/8
+Q:3/8=60
+K:G
+V:1 clef=treble name="Right hand"
+B2A G2D | GBA G3 | BAB d2c | AGA B2G |
+B2A G2D | GBA G3 | BAB ded | cBA G3 |]
+V:2 clef=bass name="Left hand"
+G,6 | G,6 | G,3 D,3 | D,3 G,3 |
+G,6 | G,6 | G,6 | D,3 G,,3 |]

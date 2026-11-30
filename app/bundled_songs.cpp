@@ -19,7 +19,8 @@ namespace fs = std::filesystem;
 
 namespace {
 
-constexpr const char* kWorldFolder = "Songs of the World";
+constexpr const char* kTraditionalFolder = "Traditional Songs";
+constexpr const char* kOldTraditionalFolder = "Songs of the World"; // an older version's
 
 // The song files under `root` that are not in `named` (paths under `root`) go to `removed`.
 void move_unnamed(const fs::path& root, const fs::path& removed,
@@ -54,13 +55,21 @@ void write_bundled_songs(const fs::path& root, const fs::path& removed, std::str
     }
     std::set<std::string> named;
     for (const MelodySongEntry& song : list.songs) {
-        named.insert(std::string(kWorldFolder) + "/" + song.file);
+        named.insert(std::string(kTraditionalFolder) + "/" + song.file);
+    }
+    std::error_code ec;
+    if (fs::is_directory(root / kOldTraditionalFolder, ec)) {
+        std::string error;
+        if (move_folder_into(root / kOldTraditionalFolder, removed, &error).outcome ==
+            MoveOutcome::Failed) {
+            log_printf("etude: could not move the old bundled songs: %s\n", error.c_str());
+        }
     }
     // Before the writes: a name that changed only in its letters' case is then written afresh.
     move_unnamed(root, removed, named);
     for (const MelodySongEntry& song : list.songs) {
         const std::span<const std::uint8_t> bytes = files(song.file);
-        const fs::path to = root / kWorldFolder / song.file;
+        const fs::path to = root / kTraditionalFolder / song.file;
         std::vector<std::uint8_t> there;
         if (read_song_bytes(to, there, nullptr) && std::ranges::equal(there, bytes)) {
             continue; // left alone, so the library need not read it again

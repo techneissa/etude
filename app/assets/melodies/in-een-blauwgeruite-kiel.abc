@@ -1,0 +1,24 @@
+% Traditional Songs: In een blauwgeruite kiel
+% Melody checked note by note against:
+%   K. de Boer and J. Veldkamp, Kun je nog zingen, zing dan mee!, P. Noordhoff, Groningen,
+%   23rd printing or later, p. 17 (Wikimedia Commons, File:13 Mijn Nederland, pagina 16 &
+%   14 Een draaiersjongen, pagina 17.jpg), the voice line, in its key of C. Printed as "Een draaiersjongen".
+% Melody: public domain (Richard Hol, d. 1904).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:In een blauwgeruite kiel
+C:Richard Hol
+M:6/8
+L:1/8
+Q:3/8=66
+K:C
+V:1 clef=treble name="Right hand"
+GAB | c2c G2G | E2z GAB | c2c G2G | E2z c3 |
+B2A G2A | B3 A3 | G2z G2G | A2A d2d |
+B2z G2G | A2A d2d | B2z G3 | c2z G3 |
+c2G c2G | c2z |]
+V:2 clef=bass name="Left hand"
+z3 | C,6 | C,6 | C,6 | C,6 |
+G,6 | G,3 D,3 | G,6 | D,6 |
+G,6 | D,6 | G,6 | C,3 G,,3 |
+C,3 G,,3 | C,3 |]

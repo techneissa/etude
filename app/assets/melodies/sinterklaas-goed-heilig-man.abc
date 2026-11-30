@@ -1,0 +1,22 @@
+% Traditional Songs: Sinterklaas, goed heilig man
+% Melody checked note by note against:
+%   F. van Duyse, Het oude Nederlandsche lied, vol. 2, The Hague and Antwerp (1903-1908),
+%   p. 1355 (Internet Archive, hetoudenederlan01duysgoog), the tune given with "Sint Niklaas, goed
+%   heilig man, doet uwen besten tabbaard aan", in its key of C.
+% Melody: public domain (traditional).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:Sinterklaas, goed heilig man
+C:Traditional
+M:6/8
+L:1/8
+Q:3/8=60
+K:C
+V:1 clef=treble name="Right hand"
+G2A A2A | G2G E2z | GGG A2A | G2G E2E |
+G2G F2E | A3 A2A | GGG A2A | G3 E2z |
+G2G A2A | G3 E2z | G2G A2A | GGG E2z |]
+V:2 clef=bass name="Left hand"
+C,3 F,3 | C,6 | C,3 F,3 | C,6 |
+C,3 G,,3 | F,6 | C,3 F,3 | C,6 |
+C,3 F,3 | C,6 | C,3 F,3 | C,6 |]

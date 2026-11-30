@@ -332,9 +332,45 @@ void LibraryScreen::draw_credits(Kit& k, UiModel& model, LibraryPort& port, cons
     const auto about_h = [&](const CatalogueInfo& info) {
         return wrapped_height(k, inner, caption, info.about.data()) + caption * 0.4f;
     };
-    const auto block_h = [&](const CatalogueInfo& info) {
-        return body * 1.4f + licence_h(info) + about_h(info) + k.s(tok::kS4);
+    // The name's tag and, beside it, how the catalogue stands, on as many lines as it takes.
+    const auto tag_name = [&](const CatalogueInfo& info) -> const std::vector<std::string>& {
+        return wrapped_lines(k.regular, caption, info.name,
+                             inner - 2.0f * k.s(lib_tok::kGetTagPadX));
     };
+    const auto status_lines = [&](const CatalogueInfo& info) -> const std::vector<std::string>& {
+        const CatalogueIndexState& st = port.catalogue_state(info.id);
+        FitText made;
+        std::string_view words;
+        switch (st.kind) {
+        case CatalogueIndexState::Kind::Ready:
+            made.format("%zu songs", st.songs);
+            words = made.view();
+            break;
+        case CatalogueIndexState::Kind::Fetching:
+            made.format("Reading its listing\xE2\x80\xA6 %zu", st.songs);
+            words = made.view();
+            break;
+        case CatalogueIndexState::Kind::Failed:
+            words = st.reason;
+            break;
+        case CatalogueIndexState::Kind::Reading:
+            words = "Reading\xE2\x80\xA6";
+            break;
+        case CatalogueIndexState::Kind::None:
+            words = model.app.get_songs_online ? "Not read yet" : "Offline";
+            break;
+        }
+        const float room = inner - source_tag_size(k, tag_name(info)).x - k.s(tok::kS3);
+        return wrapped_lines(k.regular, caption, words, room);
+    };
+    const auto head_h = [&](const CatalogueInfo& info) {
+        const std::size_t more = std::max<std::size_t>(status_lines(info).size(), 1) - 1;
+        return body * 1.4f + lines_height(caption, more);
+    };
+    const auto block_h = [&](const CatalogueInfo& info) {
+        return head_h(info) + licence_h(info) + about_h(info) + k.s(tok::kS4);
+    };
+    trim_wrapped_lines();
     float blocks = 0.0f;
     for (const CatalogueInfo& info : catalogue_infos()) {
         blocks += info.enabled ? block_h(info) : 0.0f;
@@ -370,45 +406,19 @@ void LibraryScreen::draw_credits(Kit& k, UiModel& model, LibraryPort& port, cons
         if (!info.enabled) {
             continue;
         }
-        const CatalogueIndexState& st = port.catalogue_state(info.id);
-        cdl->AddRectFilled(
-            {tx - k.s(tok::kS3), cy + k.s(tok::kS1)},
-            {tx - k.s(tok::kS3) + k.s(lib_tok::kBand), cy + block_h(info) - k.s(tok::kS4)},
-            u32(catalogue_colour(info.id)), k.s(lib_tok::kBand) * 0.5f);
-        FitText name;
-        name.assign(info.name);
-        const float name_w = text_size(k.bold, body, name.c_str()).x;
-        const Box name_line{tx, cy, tx + name_w, cy + body * 1.4f};
-        label_at(k, cdl, k.bold, body, name_line, LabelAlign::Left, col::kText, name.c_str());
-        FitText status;
-        switch (st.kind) {
-        case CatalogueIndexState::Kind::Ready:
-            status.format("%zu songs", st.songs);
-            break;
-        case CatalogueIndexState::Kind::Fetching:
-            status.format("Reading its listing\xE2\x80\xA6 %zu", st.songs);
-            break;
-        case CatalogueIndexState::Kind::Failed:
-            status.assign(st.reason);
-            break;
-        case CatalogueIndexState::Kind::Reading:
-            status.assign("Reading\xE2\x80\xA6");
-            break;
-        case CatalogueIndexState::Kind::None:
-            status.assign(model.app.get_songs_online ? "Not read yet" : "Offline");
-            break;
-        }
-        const float sx = name_line.x1 + k.s(tok::kS3);
-        const FitText status_cut = fit(k.regular, caption, status.view(), tx + inner - sx);
-        label_at(k, cdl, k.regular, caption, {sx, name_line.y0, tx + inner, name_line.y1},
-                 LabelAlign::Left,
-                 st.kind == CatalogueIndexState::Kind::Failed ? col::kWarning : col::kText3,
-                 status_cut.c_str());
-        cy += body * 1.4f;
+        const std::vector<std::string>& name = tag_name(info);
+        const ImVec2 tag = source_tag_size(k, name);
+        const Box name_line{tx, cy, tx + inner, cy + body * 1.4f};
+        source_tag(k, cdl, {tx, std::round(name_line.cy() - tag.y * 0.5f)}, name, info.id);
+        const bool failed = port.catalogue_state(info.id).kind == CatalogueIndexState::Kind::Failed;
+        float sy = name_line.cy() - lines_height(caption, 1) * 0.5f; // its first line by the tag
+        text_lines(k, cdl, k.regular, caption, tx + tag.x + k.s(tok::kS3), tx + inner, sy,
+                   failed ? col::kWarning : col::kText2, status_lines(info));
+        cy += head_h(info);
         wrapped_text(k, cdl, {tx, cy + label * 0.2f}, inner, label, col::kText2,
                      licence_line(info).c_str());
         cy += licence_h(info);
-        wrapped_text(k, cdl, {tx, cy + caption * 0.2f}, inner, caption, col::kText3,
+        wrapped_text(k, cdl, {tx, cy + caption * 0.2f}, inner, caption, col::kText2,
                      info.about.data()); // a literal, so it ends with a NUL
         cy += about_h(info) + k.s(tok::kS4);
     }
@@ -435,7 +445,7 @@ void LibraryScreen::draw_credits(Kit& k, UiModel& model, LibraryPort& port, cons
                                         : "Off: nothing is fetched; saved listings are still searched",
                                  inner);
     label_at(k, cdl, k.regular, caption, {tx, cy, tx + inner, cy + caption * 1.6f},
-             LabelAlign::Left, col::kText3, note_cut.c_str());
+             LabelAlign::Left, col::kText2, note_cut.c_str());
     cy += caption * 1.6f;
     ImGui::SetCursorScreenPos({origin.x, cy + gap});
     ImGui::Dummy({1.0f, 1.0f});

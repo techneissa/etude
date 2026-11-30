@@ -244,11 +244,28 @@ class LibraryScreen {
     // "Get songs": the catalogues' matches for the search, under the library's own, `width` wide
     // from `at` (window coordinates, scrolled); its height.
     float draw_get_songs(Kit& k, UiModel& model, LibraryPort& port, ImVec2 at, float width);
+    // A result's words as they wrap in a row `row_w` wide, none cut, and the height they take
+    // (the version chips not counted). The lines are `wrapped_lines`' own.
+    struct GetRowText {
+        const std::vector<std::string>* title = nullptr;
+        const std::vector<std::string>* sub = nullptr; // composer and detail, or why it failed
+        const std::vector<std::string>* source = nullptr;
+        const std::vector<std::string>* licence = nullptr;
+        bool failed = false;
+        bool column = false; // the source in its own column at the right, else under the words
+        float text_x = 0.0f; // from the row's left, as is `text_right`
+        float text_right = 0.0f;
+        float words_h = 0.0f;  // the words' block, with the source's where it is under them
+        float source_h = 0.0f; // the tag and the licence under it
+        float height = 0.0f;
+    };
+    GetRowText get_row_text(Kit& k, LibraryPort& port, std::uint32_t entry, std::uint32_t group,
+                            float row_w);
     // Row `row` of them (its controls are named by it: "##get-action-2").
     // One result: the catalogue entry `entry` shown, `group` its piece's group (kNone when it is on
     // its own, else a row of version chips under it, `chips_h` tall, and `b` below them).
     void draw_get_row(Kit& k, LibraryPort& port, std::uint32_t entry, std::uint32_t group, int row,
-                      ImVec2 a, ImVec2 b, float chips_h);
+                      const GetRowText& text, ImVec2 a, ImVec2 b, float chips_h);
     // The version chips of a result's piece: the entry chosen is the one the row shows. A tap on
     // a chip chooses it; the "+k" chip chooses the next version after those shown.
     void draw_get_chips(Kit& k, LibraryPort& port, std::uint32_t group, std::uint32_t shown, int row,
@@ -433,6 +450,7 @@ class LibraryScreen {
     std::uint64_t get_choices_ = 0; // bumped when a version is chosen
     ChipWidthCache get_chip_widths_;
     int get_rows_ = 0;  // catalogue rows drawn last frame
+    std::string get_sub_; // a row's second line as it is put together, kept so none is allocated
 };
 
 } // namespace etude::app::ui

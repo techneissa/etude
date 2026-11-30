@@ -13,7 +13,7 @@
 #       a small tag the piece's tile wears beside its title ("Easy", "Original", at most 12 characters):
 #       which version a file is, for a piece listed twice under one title. Only those files have one.
 #   song | NAME.abc | country | english | source | licence
-#       one of the library's "Songs of the World", in no path: our own two-hand arrangement of a
+#       one of the library's "Traditional Songs", in no path: our own two-hand arrangement of a
 #       public-domain melody. The title and composer are the file's own; country shows where a song's
 #       genre does, english is its name in English. The melody of each was compared bar by bar with
 #       the print the source field names (read on 2026-11-30), which the file's comments give in full.
@@ -83,6 +83,26 @@ song | frere-jacques.abc | France | Brother John | Widor, Vieilles chansons et r
 song | i-saw-three-ships.abc | England | A New Year carol | Crane, The Baby's Opera, 1877, p. 18 (Internet Archive) | CC0-1.0; melody public domain (traditional)
 song | mulberry-bush.abc | England | A singing game | Crane, The Baby's Opera, 1877, p. 10 (Internet Archive); transposed from E to C | CC0-1.0; melody public domain (traditional)
 song | wilhelmus.abc | Netherlands | Dutch national anthem | Bos, Dutch Folk-Songs, Schirmer, 1917, pp. 2-3 (Wikimedia Commons) | CC0-1.0; melody public domain (traditional, c. 1568)
+# Traditional Songs: the Netherlands (#711)
+song | sinterklaas-goed-heilig-man.abc | Netherlands | Saint Nicholas, good holy man | Van Duyse, Het oude Nederlandsche lied, vol. 2, 1903-1908, p. 1355 (Internet Archive) | CC0-1.0; melody public domain (traditional)
+song | zie-de-maan-schijnt.abc | Netherlands | See, the moon shines through the trees | De Boer and Veldkamp, Kun je nog zingen, zing dan mee!, Noordhoff, 1924 or later, p. 176 (Wikimedia Commons); transposed from A to G | CC0-1.0; melody public domain (J.J. Viotta, d. 1859)
+song | sinterklaasavond-liedje.abc | Netherlands | A song for Saint Nicholas' Eve | De Boer and Veldkamp, Kun je nog zingen, zing dan mee!, Noordhoff, 1924 or later, pp. 180-182 (Wikimedia Commons) | CC0-1.0; melody public domain (Zweers, d. 1924)
+song | een-karretje-op-een-zandweg.abc | Netherlands | A little cart on a sandy road | De Boer and Veldkamp, Kun je nog zingen, zing dan mee!, Noordhoff, 1924 or later, p. 61 (Wikimedia Commons); transposed from E to F | CC0-1.0; melody public domain (J.J. Viotta, d. 1859)
+song | de-zilvervloot.abc | Netherlands | The silver fleet | De Boer and Veldkamp, Kun je nog zingen, zing dan mee!, Noordhoff, 1924 or later, pp. 20-21 (Wikimedia Commons); transposed from E-flat to C | CC0-1.0; melody public domain (J.J. Viotta, d. 1859)
+song | in-een-blauwgeruite-kiel.abc | Netherlands | In a blue checked smock | De Boer and Veldkamp, Kun je nog zingen, zing dan mee!, Noordhoff, 1924 or later, p. 17 (Wikimedia Commons) | CC0-1.0; melody public domain (Hol, d. 1904)
+song | waar-de-blanke-top-der-duinen.abc | Netherlands | Where the white tops of the dunes | De Boer and Veldkamp, Kun je nog zingen, zing dan mee!, Noordhoff, 1924 or later, p. 16 (Wikimedia Commons) | CC0-1.0; melody public domain (Hol, d. 1904)
+song | alle-eendjes-zwemmen-in-het-water.abc | Netherlands | All the ducks swim in the water | Old Dutch Nursery Rhymes, Augener, 1917, p. 9 (Internet Archive) | CC0-1.0; melody public domain (traditional)
+song | altijd-is-kortjakje-ziek.abc | Netherlands | Kortjakje is always ill | Old Dutch Nursery Rhymes, Augener, 1917, p. 17 (Internet Archive) | CC0-1.0; melody public domain (traditional)
+song | daar-was-een-meisje-loos.abc | Netherlands | The girl who went to sea | Old Dutch Nursery Rhymes, Augener, 1917, p. 5 (Internet Archive) | CC0-1.0; melody public domain (traditional)
+song | klein-klein-kleutertje.abc | Netherlands | Tiny little toddler | Vloten and Brandts Buys, Nederlandsche baker- en kinderrijmen, 1894, p. 40 (DBNL) | CC0-1.0; melody public domain (traditional)
+song | schuitje-varen.abc | Netherlands | Sailing a little boat | Vloten and Brandts Buys, Nederlandsche baker- en kinderrijmen, 1894, p. 20 (DBNL) | CC0-1.0; melody public domain (traditional)
+song | in-holland-staat-een-huis.abc | Netherlands | In Holland stands a house | Vloten and Brandts Buys, Nederlandsche baker- en kinderrijmen, 1894, p. 104 (DBNL) | CC0-1.0; melody public domain (traditional)
+song | wat-zeg-je-van-mijn-kippen.abc | Netherlands | What do you say of my hens? | Vloten and Brandts Buys, Nederlandsche baker- en kinderrijmen, 1894, p. 50 (DBNL) | CC0-1.0; melody public domain (traditional)
+song | daar-waren-zeven-kikkertjes.abc | Netherlands | Seven little frogs | Vloten and Brandts Buys, Nederlandsche baker- en kinderrijmen, 1894, p. 37 (DBNL) | CC0-1.0; melody public domain (traditional)
+song | hop-marjannetje.abc | Netherlands | Hop, little Marianne | Vloten and Brandts Buys, Nederlandsche baker- en kinderrijmen, 1894, p. 107 (DBNL) | CC0-1.0; melody public domain (traditional)
+song | bom-bam-beieren.abc | Netherlands | Ding, dong, bells | Vloten and Brandts Buys, Nederlandsche baker- en kinderrijmen, 1894, p. 25 (DBNL) | CC0-1.0; melody public domain (traditional)
+song | daar-komt-pauwel-jonas-aan.abc | Netherlands | Here comes Paul Jonas | Vloten and Brandts Buys, Nederlandsche baker- en kinderrijmen, 1894, p. 31 (DBNL) | CC0-1.0; melody public domain (traditional)
+song | rom-bom-bom.abc | Netherlands | Rub-a-dub, the drum | Vloten and Brandts Buys, Nederlandsche baker- en kinderrijmen, 1894, p. 57 (DBNL) | CC0-1.0; melody public domain (traditional)
 song | la-marseillaise.abc | France | French national anthem | The National Anthems of the Allies, Schirmer, 1917, pp. 6-7 (Wikimedia Commons) | CC0-1.0; melody public domain (Rouget de Lisle, d. 1836)
 song | deutschlandlied.abc | Germany | German national anthem | Erk's song book of 1839, no. 43 (Wikimedia Commons) | CC0-1.0; melody public domain (Haydn, d. 1809)
 song | kimigayo.abc | Japan | Japanese national anthem | The notice of 1893 redrawn, and Eckert's print of 1888, which writes bars 3 to 11 an octave higher (Wikimedia Commons) | CC0-1.0; melody public domain (Hayashi, d. 1896, and Oku, d. 1933)

@@ -1,0 +1,24 @@
+% Traditional Songs: Klein, klein kleutertje
+% Melody checked note by note against:
+%   J. van Vloten and M.A. Brandts Buys, Nederlandsche baker- en kinderrijmen, 4th ed.,
+%   Leiden 1894 (DBNL facsimile, https://www.dbnl.org/tekst/vlot002nede11_01/),
+%   p. 40, in its key of F.
+% Melody: public domain (traditional).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:Klein, klein kleutertje
+C:Traditional
+M:2/4
+L:1/8
+Q:1/4=80
+K:F
+V:1 clef=treble name="Right hand"
+F2 A2 | c>c Ac | BABG | A3 C |
+F>F A>A | c>c Ac | BABG | F3 C |
+F>F AA | c2 Ac | B>A BG | A3 z |
+F2 A2 | c>c dc | BGcc | F3 z |]
+V:2 clef=bass name="Left hand"
+F,4 | F,4 | C,4 | F,4 |
+F,4 | F,4 | C,4 | F,4 |
+F,4 | F,4 | C,4 | F,4 |
+F,4 | F,4 | C,4 | F,3 z |]

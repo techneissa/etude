@@ -1,0 +1,22 @@
+% Traditional Songs: Altijd is Kortjakje ziek
+% Melody checked note by note against:
+%   Old Dutch Nursery Rhymes, the original tunes harmonised by J. Roentgen, Augener, London, 1917,
+%   p. 17, "Weekday and Sunday" (Internet Archive, olddutchnurseryr00ront), the top line only,
+%   in its key of F.
+% Melody: public domain (traditional).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:Altijd is Kortjakje ziek
+C:Traditional
+M:2/4
+L:1/8
+Q:1/4=92
+K:F
+V:1 clef=treble name="Right hand"
+FF cc | dd c2 | BB AA | GG F2 |
+cc BB | AA G2 | cc BB | AA G2 |
+FF cc | dd c2 | BB AA | GG F2 |]
+V:2 clef=bass name="Left hand"
+F,4 | B,,2 F,2 | B,,2 F,2 | C,2 F,2 |
+F,2 C,2 | F,2 C,2 | F,2 C,2 | F,2 C,2 |
+F,4 | B,,2 F,2 | B,,2 F,2 | C,2 F,2 |]

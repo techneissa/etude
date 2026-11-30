@@ -68,12 +68,20 @@ inline constexpr float kPreviewH = 132.0f;
 // Sheet music in the preview: staff spaces in its height, and the least space, in points.
 inline constexpr float kPreviewSheetSpaces = 24.0f;
 inline constexpr float kPreviewSheetLeastSpace = 3.0f;
-// Get songs: a catalogue song's row, its catalogue's name and licence beside
+// Get songs: a catalogue song's row, its catalogue's tag over the licence beside
 // the button where the row is wide enough, and the credits card.
 inline constexpr float kGetSourceW = 132.0f;
-// A Get songs row (title over composer, the round Download at the end) and the space between two.
+// A Get songs row (title over composer, the round Download at the end), at its least: words that
+// wrap make it taller. And the space between two.
 inline constexpr float kGetRowH = 56.0f;
 inline constexpr float kGetRowGap = tok::kHitGap;
+// Its wrapped lines' pitch, in their size.
+inline constexpr float kGetLineLead = 1.2f;
+// The source's tag: its name on a tint of the catalogue's colour.
+inline constexpr float kGetTagPadX = tok::kS2;
+inline constexpr float kGetTagPadY = 2.0f;
+inline constexpr float kGetTagFill = 0.18f; // the tint's alpha
+inline constexpr float kGetTagRadius = 5.0f;
 // A result with versions: its row of chips under the text (a chip is tok::kHit tall).
 inline constexpr float kGetChipsH = tok::kHit + tok::kHitGap; // the version chips and the dead gap above them
 inline constexpr float kGetLeastTextW = 200.0f;

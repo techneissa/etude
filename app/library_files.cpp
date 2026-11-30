@@ -148,6 +148,26 @@ MoveDone move_into(const fs::path& file, const fs::path& to, std::string* error,
     return fail("Too many files of that name in " + to.filename().string());
 }
 
+MoveDone move_folder_into(const fs::path& folder, const fs::path& to, std::string* error) {
+    std::error_code ec;
+    fs::create_directories(to, ec);
+    const std::string name = folder.filename().string();
+    for (int n = 1; !ec && n < kMaxNameTries; ++n) {
+        const fs::path target = to / (n == 1 ? name : name + " (" + std::to_string(n) + ")");
+        const Step step = rename_no_replace(folder, target, ec);
+        if (step == Step::Done) {
+            return {MoveOutcome::Moved, target};
+        }
+        if (step != Step::Taken) {
+            break;
+        }
+    }
+    if (error != nullptr) {
+        *error = "Could not move the folder " + name + (ec ? ": " + ec.message() : "");
+    }
+    return {MoveOutcome::Failed, {}};
+}
+
 bool rename_in_place(const fs::path& file, const std::string& new_name, std::string* error) {
     const auto fail = [&](std::string why) {
         if (error != nullptr) {

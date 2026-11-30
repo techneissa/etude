@@ -1,0 +1,20 @@
+% Traditional Songs: Rom, bom, bom, zo slaat de trom
+% Melody checked note by note against:
+%   J. van Vloten and M.A. Brandts Buys, Nederlandsche baker- en kinderrijmen, 4th ed.,
+%   Leiden 1894 (DBNL facsimile, https://www.dbnl.org/tekst/vlot002nede11_01/),
+%   p. 57, in its key of G.
+% Melody: public domain (traditional).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:Rom, bom, bom, zo slaat de trom
+C:Traditional
+M:2/4
+L:1/8
+Q:1/4=80
+K:G
+V:1 clef=treble name="Right hand"
+DGGG | FGA2 | DAAA | GAB2 |
+BdcB | AGA2 | cABG | AFG2 |]
+V:2 clef=bass name="Left hand"
+G,4 | D,4 | D,4 | G,4 |
+G,4 | D,4 | C,2G,2 | D,2G,2 |]

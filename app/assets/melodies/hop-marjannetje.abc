@@ -1,0 +1,20 @@
+% Traditional Songs: Hop, Marjannetje
+% Melody checked note by note against:
+%   J. van Vloten and M.A. Brandts Buys, Nederlandsche baker- en kinderrijmen, 4th ed.,
+%   Leiden 1894 (DBNL facsimile, https://www.dbnl.org/tekst/vlot002nede11_01/),
+%   p. 107, in its key of G; the small note for the second verse is left out.
+% Melody: public domain (traditional).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:Hop, Marjannetje
+C:Traditional
+M:6/8
+L:1/8
+Q:3/8=60
+K:G
+V:1 clef=treble name="Right hand"
+B2G GFG | B2G GFG | A2A d>dd | B3 G2z |
+e2c cde | d2B B2B | c2A G2F | A3 G2z |]
+V:2 clef=bass name="Left hand"
+G,6 | G,6 | D,6 | G,6 |
+C,6 | G,6 | D,6 | D,3 G,2z |]

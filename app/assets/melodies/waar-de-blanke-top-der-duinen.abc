@@ -1,0 +1,24 @@
+% Traditional Songs: Waar de blanke top der duinen
+% Melody checked note by note against:
+%   K. de Boer and J. Veldkamp, Kun je nog zingen, zing dan mee!, P. Noordhoff, Groningen,
+%   23rd printing or later, p. 16 (Wikimedia Commons, File:13 Mijn Nederland, pagina 16 &
+%   14 Een draaiersjongen, pagina 17.jpg), the voice line, in its key of C. Printed as "Mijn Nederland".
+% Melody: public domain (Richard Hol, d. 1904).
+% The left hand and the tempo are our own. This file: CC0-1.0.
+X:1
+T:Waar de blanke top der duinen
+C:Richard Hol
+M:3/4
+L:1/8
+Q:1/4=84
+K:C
+V:1 clef=treble name="Right hand"
+c>B | c>G E2 EF | A2 Gz G>c | B>c d2 F2 | E4 c>B |
+c>G E2 EF | A2 Gz G>c | B>c d2 ^F2 | G4 (3GBA |
+G>A B>c d>^c | d4 (3Bdc | B>c d>e f>e | f4 G>G |
+c3 c (3cec | A4 A>_A | G4 G2 | f2 e2 d2 | c4 |]
+V:2 clef=bass name="Left hand"
+z2 | C,6 | F,2 C,4 | G,,6 | C,6 |
+C,6 | F,2 C,4 | G,,4 D,2 | G,6 |
+G,6 | G,6 | G,6 | G,6 |
+C,6 | F,6 | C,6 | G,,6 | C,4 |]

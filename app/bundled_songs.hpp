@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The songs that come with the app, the manifest's `song` lines ("Songs of the World"): written
+// The songs that come with the app, the manifest's `song` lines ("Traditional Songs"): written
 // into a folder of the app's own, which the library lists like any other, and known by content hash
 // for what the library shows beside them. The caller hands in the manifest's text and its files.
 #pragma once
@@ -28,8 +28,8 @@ using BundledSongs = std::unordered_map<std::uint64_t, BundledSong>;
 // The folder's name inside the settings folder.
 inline constexpr const char* kBundledFolder = "Bundled songs";
 
-// Writes each song into `root`/Songs of the World, only where the file there differs. A song file
-// under `root` that the manifest does not name (an older version's) moves into `removed`, in the
+// Writes each song into `root`/Traditional Songs, only where the file there differs. The folder of the
+// pack's old name moves whole into `removed`. A song file under `root` that the manifest does not name (an older version's) moves into `removed`, in the
 // folders it had; nothing is erased. A manifest with errors changes nothing.
 void write_bundled_songs(const std::filesystem::path& root, const std::filesystem::path& removed,
                          std::string_view manifest, const MelodyFileFn& files);

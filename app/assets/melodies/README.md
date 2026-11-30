@@ -44,10 +44,12 @@ bar; `melody_book_test.cpp` holds both.
 
 The "From your library" row and "Add to Melodies" are the other two ways in; they need no file here.
 
-## A song of the world
+## A traditional song
 
-The library's "Songs of the World" are the manifest's `song` lines: an ABC file here and one line, in
+The library's "Traditional Songs" are the manifest's `song` lines: an ABC file here and one line, in
 no path. No code changes.
+A new file's first line is `% Traditional Songs: TITLE`; the pilot's 12 files keep their old first
+line so their history carries over.
 
 1. Pick a melody that can be checked against a dated public-domain print, and compare every bar with
    it. A modern anthem or an official arrangement that is still protected stays out.
