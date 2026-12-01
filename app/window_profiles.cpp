@@ -184,7 +184,7 @@ void WindowBase::refresh_profile_titles(bool panel_open) {
     }
     titles_panel_open = true;
     if (titles_asked.due(active, goal, today, people)) {
-        library_view.request_progress(goal);
+        library_view.request_progress(goal, false);
         titles_asked.note(active, goal, today, people);
     }
     const std::shared_ptr<const etude::ProgressView> view = library_view.progress();
@@ -225,7 +225,7 @@ void WindowBase::refresh_icon_title() {
     }
     icon_page_open = true;
     if (icon_asked.due(active, goal, today, people)) {
-        library_view.request_progress(goal);
+        library_view.request_progress(goal, false);
         icon_asked.note(active, goal, today, people);
     }
     const std::shared_ptr<const etude::ProgressView> view = library_view.progress();

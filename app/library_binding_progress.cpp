@@ -21,8 +21,9 @@ void LibraryBinding::request_new_medals(int goal_minutes, std::int64_t since_utc
     history_.request_progress(std::move(request));
 }
 
-void LibraryBinding::request_progress(int goal_minutes) {
-    const ProgressRequest request = progress_request(goal_minutes);
+void LibraryBinding::request_progress(int goal_minutes, bool recent) {
+    ProgressRequest request = progress_request(goal_minutes);
+    request.recent = recent;
     progress_serial_ = history_.request_progress(request);
     progress_failed_ = progress_serial_ == 0; // the store takes no more work
 }

@@ -87,7 +87,7 @@ class LibraryBinding final : public ui::LibraryPort {
     std::int32_t today() const override { return today_; }
     void open(std::size_t i) override;
     void open_at_section(std::size_t i, double start_s, double end_s, int section_id) override;
-    void request_progress(int goal_minutes) override;
+    void request_progress(int goal_minutes, bool recent) override;
     std::shared_ptr<const ProgressView> progress() override;
     // Asks the history for the medals the active profile earned since `since_utc_ms`
     // (HistoryStore::take_new_medals), counted as the page counts them.

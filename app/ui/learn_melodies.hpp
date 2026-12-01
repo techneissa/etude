@@ -94,7 +94,6 @@ class MelodiesView {
         bool stacked = false; // "Next ·" on a line of its own, the words under it
         float grow = 0.0f;    // over a hit, in points
     };
-    void row_pointer(Kit& k, std::size_t path, const Box& view);
     void wrap_titles(Kit& k, const std::vector<MelodyPiece>& pieces, std::vector<Title>& out,
                      const MelodyTileBoxes& shape, float size, bool goal, bool library);
     void wrap_head(Kit& k, Head& head, const MelodySectionBoxes& s, const char* name,

@@ -414,6 +414,10 @@ void Ui::draw(UiModel& model, SongPort& song, SectionsPort& sections, InputPort&
     im.celebration.draw(d.k, d.f.display, keys_hidden ? d.f.row_max.y : bar_end,
                         keys_hidden ? 0.0f : names_end,
                         keys_hidden ? d.f.display.y : d.f.keyboard_top);
+    // "See all in Medals" on a group of new medals.
+    if (im.celebration.take_see_all()) {
+        open_medals(-1);
+    }
     im.draw_crash(d);
     im.place_toasts(d);
     im.end_frame(d);

@@ -18,6 +18,7 @@
 #include "learn_lit.hpp"
 #include "learn_types.hpp"
 #include "note_name.hpp"
+#include "strip_view.hpp"
 #include "tap.hpp"
 #include "tokens.hpp"
 #include "tokens_learn.hpp"
@@ -279,49 +280,6 @@ void LearnScreen::draw_scale_name(Kit& k, const AppSettings& app, const LearnCar
     }
 }
 
-// The pointer on the strip: a press on it may become a scroll (the chip under it then lets go), the
-// wheel scrolls it too.
-void LearnScreen::strip_pointer(Kit& k, const Box& view) {
-    k.block_edge_swipe({view.x0, view.y0, view.w(), view.h()});
-    const ImGuiIO& io = ImGui::GetIO();
-    const bool hovered = ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem) &&
-                         view.holds({io.MousePos.x, io.MousePos.y, io.MousePos.x, io.MousePos.y});
-    const float px = io.MousePos.x / k.u;
-    const float py = io.MousePos.y / k.u;
-    if (ImGui::IsMouseClicked(0) && hovered) {
-        strip_.press(px, py, k.now, io.MouseSource != ImGuiMouseSource_Mouse);
-    }
-    if (hovered && (io.MouseWheelH != 0.0f || io.MouseWheel != 0.0f)) {
-        strip_.scroll_by(-(io.MouseWheelH + io.MouseWheel) * learn_tok::kStripWheel);
-    }
-    if (strip_.busy()) {
-        if (ImGui::IsMouseDown(0)) {
-            strip_.move(px, py, k.now);
-        } else {
-            strip_.release(px, py, k.now);
-        }
-    }
-    if (strip_.update(k.now)) {
-        ImGui::ClearActiveID();
-    }
-}
-
-// A fade at each clipped edge of the strip, so it is clear there is more.
-void LearnScreen::strip_fades(Kit& k, const Box& view) {
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    const float fade = k.s(learn_tok::kStripFade);
-    const ImU32 solid = u32(col::kScreenBg);
-    const ImU32 clear = u32(with_alpha(col::kScreenBg, 0.0f));
-    if (strip_.offset() > 0.5f / k.u) {
-        dl->AddRectFilledMultiColor({view.x0, view.y0}, {view.x0 + fade, view.y1}, solid, clear,
-                                    clear, solid);
-    }
-    if (strip_.offset() < strip_.max_offset() - 0.5f / k.u) {
-        dl->AddRectFilledMultiColor({view.x1 - fade, view.y0}, {view.x1, view.y1}, clear, solid,
-                                    solid, clear);
-    }
-}
-
 int LearnScreen::draw_strip(Kit& k, const Box& view, const char* const* ids,
                             const char* const* words, int count, int current, bool squared,
                             const char* const* info, const InfoArt* art) {
@@ -353,7 +311,7 @@ int LearnScreen::draw_strip(Kit& k, const Box& view, const char* const* ids,
         strip_.show(x0[place] / k.u, x1[place] / k.u, learn_tok::kStripMargin);
         strip_shown_ = current;
     }
-    strip_pointer(k, view);
+    strip_pointer(k, strip_, view, true);
     // The chips, clipped to the strip; one that the edge cuts is shown but is not the audit's.
     const float shift = view.x0 - strip_.offset() * k.u;
     int tapped_place = -1;
@@ -386,7 +344,7 @@ int LearnScreen::draw_strip(Kit& k, const Box& view, const char* const* ids,
         }
         audit::set_quiet(was_quiet);
     }
-    strip_fades(k, view);
+    strip_fades(k, strip_, view);
     ImGui::PopClipRect();
     return tapped_place;
 }

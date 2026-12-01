@@ -15,10 +15,8 @@ namespace etude::app::ui {
 void melody_draw_ring(ImDrawList* dl, ImVec2 c, float r, float thick, float share, ImU32 fill,
                       ImU32 track);
 
-// A fade into the screen's colour at the left and right edges of `view` where the row has more.
-void melody_draw_fades(const Kit& k, const Box& view, bool more_left, bool more_right);
-
-// The same at the top and bottom edges of `body` where the page has more to scroll to.
+// A fade into the screen's colour at the top and bottom edges of `body` where the page has more to
+// scroll to.
 void melody_draw_page_fades(const Kit& k, const Box& body, bool more_up, bool more_down);
 
 // The Melodies tile's picture inside `box`, in `own` (the player's pick for Melodies): no frame, as

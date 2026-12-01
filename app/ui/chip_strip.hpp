@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// A strip of chips that scrolls sideways (the Learn cards' scale types and chord qualities): the
-// chips sit side by side in their own widths, a drag or a swipe scrolls them (and coasts after a
-// finger's fast swipe), a wheel scrolls them, and the chip last picked is scrolled into view. A
-// press that turned into a scroll is no tap on the chip under it: the strip takes the touch from it
-// (`took_touch`), as the library's shelves do. No ImGui here; the screen feeds it the pointer (learn_screen.cpp).
+// A strip that scrolls sideways (the Learn cards' scale types and chord qualities, the Melodies
+// rows, the Medals page's recent row). Its chips or cards sit side by side in their own widths, a
+// drag or a swipe scrolls them (and coasts after a finger's fast swipe), a wheel scrolls them, and
+// the chip last picked is scrolled into view. A press that turned into a scroll is no tap on the
+// chip under it: the strip takes the touch from it (`took_touch`), as the library's shelves do.
+// No ImGui here; strip_view.hpp feeds it the pointer.
 //
 // Positions are in design points: `x` along the strip from the first chip's left edge, the offset
 // how far the strip is scrolled (0 at its start).

@@ -345,6 +345,7 @@ add_executable(etude
   ui/medal_demo.cpp
   ui/medal_draw.cpp
   ui/medal_emblem.cpp
+  ui/medal_recent.cpp
   ui/medal_wall.cpp
   ui/morph.cpp
   ui/morph_glyphs.cpp

@@ -67,6 +67,8 @@ class ProgressPage {
     ProgressTab tab_ = ProgressTab::Me;
     MedalWall wall_;
     ProgressAsked asked_; // what the last request was for
+    // The view without recent medals that was last asked again.
+    std::shared_ptr<const etude::ProgressView> lacking_;
     Ask ask_;
     std::string continue_line_; // "Continue <title>", made when the title changes
 };

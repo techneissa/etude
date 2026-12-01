@@ -375,44 +375,57 @@ WallLines MedalWall::lines_under(const Kit& k, const Box& body,
 }
 
 void MedalWall::draw(Kit& k, ImDrawList* dl, const Box& body, etude::AppSettings& app,
-                     const etude::MedalSet& set) {
+                     const etude::ProgressView& shown) {
+    const etude::MedalSet& set = shown.me.medals;
     refresh(set);
+    recent_.update(shown, app);
     std::array<int, kWallCategories> counts{};
     for (std::size_t i = 0; i < counts.size(); ++i) {
         counts[i] = static_cast<int>(members_[i].size());
+    }
+    if (ladder_ >= 0) { // the ladder has the body to itself: no words of the wall under its card
+        draw_ladder(k, dl, body, set);
+        return;
     }
     // The rows view needs every row a hit tall: a short body shows the category view whatever was
     // chosen.
     const BadgeWallView view = wall_rows_fit(body, k.u) ? app.badge_wall_view : BadgeWallView::Category;
     const WallLines under = lines_under(k, body, counts);
-    const auto plan = [&](const Box& in) {
-        return plan_wall(in, k.u, view, counts, category_, static_cast<int>(near_.size()), under);
+    // The wall takes what the recent medals leave; where that is too little for it, it keeps the
+    // whole body's room under them and the page scrolls.
+    const float above = recent_.height(k, body.w());
+    const Box rest{body.x0, body.y0 + above, body.x1, body.y1};
+    const bool shares =
+        view == BadgeWallView::Rows ? wall_rows_fit(rest, k.u) : !wall_short(rest, k.u);
+    const float room = shares ? rest.h() : body.h();
+    const auto plan = [&](float top) {
+        return plan_wall({body.x0, top + above, body.x1, top + above + room}, k.u, view, counts,
+                         category_, static_cast<int>(near_.size()), under);
     };
-    WallLayout lay = plan(body);
-    if (ladder_ >= 0) { // the ladder has the body to itself: no words of the wall under its card
-        draw_ladder(k, dl, body, set);
-        return;
-    }
-    if (view == BadgeWallView::Rows) {
-        draw_rows(k, dl, lay, set);
-        return;
-    }
-    // A short body: the tabs and the stacked medals scroll under the header (a drag, or the wheel).
-    const bool scrolls = lay.height > body.h();
+    WallLayout lay = plan(body.y0);
+    float top = body.y0;
+    // A short body: the page scrolls under the header (a drag, or the wheel).
+    const float tall = above + std::max(room, lay.height);
+    const bool scrolls = tall > body.h() + 0.5f;
     if (scrolls) {
         ImGui::SetCursorScreenPos({body.x0, body.y0});
         ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, 0.0f);
         ImGui::BeginChild("##wall-scroll", {body.w(), body.h()}, ImGuiChildFlags_None,
                           ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoNav);
-        drag_scroll(k);
-        ImGui::Dummy({body.w(), lay.height});
-        const float top = body.y0 - ImGui::GetScrollY();
-        lay = plan({body.x0, top, body.x1, top + body.h()});
+        drag_scroll(k, true); // a sideways drag is the recent row's
+        ImGui::Dummy({body.w(), tall});
+        top = body.y0 - ImGui::GetScrollY();
+        lay = plan(top);
         dl = ImGui::GetWindowDrawList();
     }
-    draw_tabs(k, dl, lay);
-    draw_category(k, dl, lay, set);
-    draw_strip(k, dl, lay);
+    recent_.draw(k, {body.x0, top, body.x1, top + above}, body, !scrolls);
+    if (view == BadgeWallView::Rows) {
+        draw_rows(k, dl, lay, set);
+    } else {
+        draw_tabs(k, dl, lay);
+        draw_category(k, dl, lay, set);
+        draw_strip(k, dl, lay);
+    }
     if (scrolls) {
         ImGui::EndChild();
         ImGui::PopStyleVar();

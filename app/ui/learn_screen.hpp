@@ -151,8 +151,6 @@ class LearnScreen {
     int draw_strip(Kit& k, const Box& view, const char* const* ids, const char* const* words,
                    int count, int current, bool squared = false, const char* const* info = nullptr,
                    const InfoArt* art = nullptr);
-    void strip_pointer(Kit& k, const Box& view);
-    void strip_fades(Kit& k, const Box& view);
     const ChordDiagram& chord_view(const AppSettings& app);
     // The scale of the settings as a diagram, made again only when the key or the type changed.
     const ScaleDiagram& diagram(const AppSettings& app);

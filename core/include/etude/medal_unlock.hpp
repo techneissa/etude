@@ -7,6 +7,8 @@
 
 #include <cstdint>
 #include <span>
+#include <string>
+#include <string_view>
 #include <vector>
 
 namespace etude {
@@ -31,5 +33,28 @@ std::vector<NewMedal> medals_earned_since(std::vector<RunRecord> runs,
 // Adds `more` to medals still waiting to be shown: an achievement stands once, at its highest tier,
 // and the list stays lowest tier first.
 void merge_new_medals(std::vector<NewMedal>& waiting, std::span<const NewMedal> more);
+
+// The days a medal stays in "Recently earned": today and the six before it.
+inline constexpr int kRecentMedalDays = 7;
+
+// A tier reached in the last kRecentMedalDays days, and the local day it was reached.
+struct RecentMedal {
+    Achievement achievement = Achievement::Streak;
+    int tier = 1;
+    std::int32_t day = 0;
+
+    friend bool operator==(const RecentMedal&, const RecentMedal&) = default;
+};
+
+// One entry an achievement that rose in those days, at its highest tier and the day it got there:
+// newest first, then the highest tier. The medals as they stood at the end of each day, counted
+// with the same goal and pieces; `context.today` is the last day and `context.ear` is not read.
+std::vector<RecentMedal> recent_medals(std::span<const RunRecord> runs,
+                                       std::span<const EarAnswer> answers, MedalContext context);
+
+// The tiers held, a digit an achievement: what the Medals page keeps of a visit.
+std::string medal_tiers_text(const MedalSet& set);
+// Whether `medal` was reached after the visit that kept `seen` (empty: no visit yet).
+bool medal_unseen(std::string_view seen, const RecentMedal& medal);
 
 } // namespace etude

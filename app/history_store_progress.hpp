@@ -30,6 +30,8 @@ struct ProgressRequest {
     // (the library's grouping, by content hash): both from the frame thread, like `people`.
     std::int32_t utc_offset_s = 0;
     std::shared_ptr<const PieceMap> pieces{};
+    // The Medals tab asks: also work out the view's recent medals.
+    bool recent = false;
     // Not 0: instead of the page's numbers, answer take_new_medals() with the medals that
     // `profile_id` earned by what it played since this moment (UTC milliseconds).
     std::int64_t new_since_ms = 0;

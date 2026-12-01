@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-#include "etude/medal_eval.hpp"
 #include "etude/leaderboard.hpp"
+#include "etude/medal_eval.hpp"
+#include "etude/medal_unlock.hpp"
 #include "etude/progress.hpp"
 #include "etude/run_record.hpp"
 
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -114,6 +116,8 @@ struct ProgressView {
     int household_size = 0;      // profiles with a line in `household`
     ProfileProgress me;          // the same as the profile's line in `household`
     DailyGoalProgress goal;      // of `me`, against the goal given
+    // Of `me` (etude::recent_medals): filled in by the store only where the request asks for it.
+    std::optional<std::vector<RecentMedal>> recent_medals;
     std::vector<CalendarCell> calendar; // kCalendarDays days ending today, oldest first
     std::vector<SongBestRow> bests;     // by points, best first, at most kBestSongs
     std::vector<PractiseSpot> practise; // at most kPractiseSpots, the newest run's song first

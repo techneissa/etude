@@ -95,6 +95,7 @@ struct AchievementInfo {
     std::string_view name; // "Streak" (a view of a literal: null-terminated, for drawing)
     std::string_view icon; // a Lucide icon name, which the app maps to its glyph
     std::string_view rule; // "Practise {n} days in a row"; {n} is the tier's number
+    std::string_view brief; // the rule in a few words, read under the name: "{n} in a row"
     MedalUnit unit;
     std::array<std::int64_t, kTierCount> tiers; // what tier 1 .. 8 asks for, strictly rising
 };
@@ -111,6 +112,7 @@ std::int64_t next_threshold(const AchievementInfo& a, int tier);
 // 60), the rule with {n} filled in.
 std::string threshold_words(const AchievementInfo& a, std::int64_t n);
 std::string rule_words(const AchievementInfo& a, int tier);
+std::string brief_words(const AchievementInfo& a, int tier);
 
 // ---- The overall title ---------------------------------------------------------------------------
 

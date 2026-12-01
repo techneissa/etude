@@ -131,8 +131,9 @@ class LibraryPort {
 
     // ---- The Progress page (#348). The numbers are built on the history thread from every
     // profile's runs; the page asks when it opens and takes the answer a few frames later.
-    // `goal_minutes` is the daily goal of the profile in use (0: none).
-    virtual void request_progress(int goal_minutes) = 0;
+    // `goal_minutes` is the daily goal of the profile in use (0: none); `recent` asks for the
+    // Medals tab's recent medals too.
+    virtual void request_progress(int goal_minutes, bool recent) = 0;
     // The numbers last built, answers that came in since taken (null before the first), for the
     // profile that was in use when asked: a page of another profile stays until the new answer replaces it.
     virtual std::shared_ptr<const ProgressView> progress() = 0;

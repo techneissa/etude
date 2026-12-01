@@ -660,6 +660,7 @@ template <class V, class S> void visit_app(V& v, S& s) {
     v.integer("learn_inversion", s.learn_inversion, 0, 4);
     v.text("melody_added", s.melody_added, kMaxMelodyAddedBytes, TextKind::Name);
     v.choice("badge_wall_view", s.badge_wall_view, Names(kBadgeWallViewNames));
+    v.text("medals_seen", s.medals_seen, kMaxMedalsSeenBytes, TextKind::Name);
     v.choice("runs_chart_view", s.runs_chart_view, Names(kRunsChartViewNames));
 }
 

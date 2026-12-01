@@ -562,7 +562,8 @@ SCENARIOS=(
     # strip), a tab and a medal tapped (the ladder), every category in rows, and the ladder open.
     "medals-wall|strip|false|--panel medals --profiles-demo"
     "medals-tab|strip|false|--panel medals --profiles-demo --audit-tap ##wall-tab-1"
-    "medals-ladder-tap|strip|false|--panel medals --profiles-demo --audit-tap ##wall-medal-0"
+    # (on the small window the first medal is under the recent row, so the tap scrolls to it)
+    "medals-ladder-tap|strip|false|--panel medals --profiles-demo --audit-tap scroll:##wall-medal-0"
     "medals-rows|strip|false|--panel medals --profiles-demo|badge_wall_view = rows"
     # The rows view and its toggle are there only where five rows and six medals each fit a hit (not on
     # the 7 inch panel at 800x480, which shows the category view alone): a last field names the sizes.

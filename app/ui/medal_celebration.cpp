@@ -48,6 +48,11 @@ void MedalCelebration::show(std::span<const etude::NewMedal> medals,
     medals_.assign(medals.begin(), medals.end());
     style_ = style;
     at_ = 0;
+    see_all_ = false;
+    briefs_.clear();
+    for (const etude::NewMedal& m : medals_) {
+        briefs_.push_back(etude::brief_words(etude::achievement_info(m.achievement), m.tier));
+    }
     restart();
     words();
 }
@@ -319,9 +324,12 @@ void MedalCelebration::draw(Kit& k, ImVec2 display, float top, float names_end, 
         }
     }
     // A tap anywhere is the celebration's: nothing under it is pressed.
+    see_all_ = false;
+    see_all_hit_ = {};
     if (begin_layer("##medal-celebration", {0.0f, 0.0f}, display)) {
         ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());
         ImGui::SetCursorScreenPos({0.0f, 0.0f});
+        ImGui::SetNextItemAllowOverlap(); // the pill of a group lies on it
         const bool pressed = ImGui::InvisibleButton("##medal-celebration-tap", display);
         // Over everything, the top row's words too; the window only takes the taps.
         ImDrawList* dl = ImGui::GetForegroundDrawList();
@@ -332,7 +340,15 @@ void MedalCelebration::draw(Kit& k, ImVec2 display, float top, float names_end, 
             grouped() ? draw_middle_group(k, dl, display, std::max(top, names_end), keys_top)
                       : draw_middle(k, dl, display, top, names_end, keys_top);
         }
-        if (tapped(pressed)) {
+        // The gap round the pill is neither's: a near miss closes nothing.
+        const float gap = k.s(tok::kHitGap);
+        const auto near_pill = [&](ImVec2 p) {
+            return see_all_hit_.w() > 0.0f && see_all_hit_.holds({p.x, p.y, p.x, p.y}, -gap);
+        };
+        if (see_all_) {
+            medals_.clear();
+        } else if (tapped(pressed) && !near_pill(tap_start()) &&
+                   !near_pill(ImGui::GetIO().MousePos)) {
             tap();
         }
     }

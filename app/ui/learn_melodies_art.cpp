@@ -38,22 +38,9 @@ void melody_draw_ring(ImDrawList* dl, ImVec2 c, float r, float thick, float shar
     dl->PathStroke(fill, 0, thick);
 }
 
-void melody_draw_fades(const Kit& k, const Box& view, bool more_left, bool more_right) {
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    const float fade = k.s(learn_tok::kStripFade);
-    const ImU32 solid = u32(col::kScreenBg);
-    const ImU32 clear = u32(with_alpha(col::kScreenBg, 0.0f));
-    if (more_left) {
-        dl->AddRectFilledMultiColor({view.x0, view.y0}, {view.x0 + fade, view.y1}, solid, clear, clear, solid);
-    }
-    if (more_right) {
-        dl->AddRectFilledMultiColor({view.x1 - fade, view.y0}, {view.x1, view.y1}, clear, solid, solid, clear);
-    }
-}
-
 void melody_draw_page_fades(const Kit& k, const Box& body, bool more_up, bool more_down) {
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    const float fade = k.s(learn_tok::kStripFade);
+    const float fade = k.s(tok::kStripFade);
     const ImU32 solid = u32(col::kScreenBg);
     const ImU32 clear = u32(with_alpha(col::kScreenBg, 0.0f));
     if (more_up) {

@@ -15,6 +15,7 @@
 #include "learn_melodies_art.hpp"
 #include "learn_screen.hpp"
 #include "library_screen_shared.hpp"
+#include "strip_view.hpp"
 #include "tokens.hpp"
 #include "tokens_learn.hpp"
 #include "tokens_melody.hpp"
@@ -136,34 +137,6 @@ void MelodiesView::cancel() {
 }
 
 // ---- Touch --------------------------------------------------------------------------------------
-
-// The pointer on one path's row: a press on it may become a sideways scroll (the tile under it lets
-// go), and the wheel's sideways turn scrolls it.
-void MelodiesView::row_pointer(Kit& k, std::size_t path, const Box& view) {
-    k.block_edge_swipe({view.x0, view.y0, view.w(), view.h()});
-    ChipStrip& strip = strips_[path];
-    const ImGuiIO& io = ImGui::GetIO();
-    const bool hovered = ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem) &&
-                         view.holds({io.MousePos.x, io.MousePos.y, io.MousePos.x, io.MousePos.y});
-    const float px = io.MousePos.x / k.u;
-    const float py = io.MousePos.y / k.u;
-    if (ImGui::IsMouseClicked(0) && hovered) {
-        strip.press(px, py, k.now, io.MouseSource != ImGuiMouseSource_Mouse);
-    }
-    if (hovered && io.MouseWheelH != 0.0f) {
-        strip.scroll_by(-io.MouseWheelH * learn_tok::kStripWheel);
-    }
-    if (strip.busy()) {
-        if (ImGui::IsMouseDown(0)) {
-            strip.move(px, py, k.now);
-        } else {
-            strip.release(px, py, k.now);
-        }
-    }
-    if (strip.update(k.now)) {
-        ImGui::ClearActiveID();
-    }
-}
 
 MelodiesLayout MelodiesView::begin(Kit& k, const Box& area, MelodyNeeds needs,
                                    const MelodyBook& book, const LibraryTiles& library) {
@@ -581,15 +554,8 @@ template <class One>
 void MelodiesView::draw_row(Kit& k, const MelodiesLayout& lay, const MelodySectionBoxes& s,
                             std::size_t strip_at, std::size_t count, One&& one) {
     ChipStrip& strip = strips_[strip_at];
-    strip.set_extent(s.content_w / k.u, s.row.w() / k.u);
-    if (s.scrolls) {
-        row_pointer(k, strip_at, clipped(s.row, lay.body));
-    } else {
-        strip.cancel();
-    }
-    const float offset = s.scrolls ? strip.offset() * k.u : 0.0f;
     const Box view = clipped(s.row, lay.body);
-    ImGui::PushClipRect({view.x0, view.y0}, {view.x1, view.y1}, true);
+    const float offset = strip_begin(k, strip, view, s.content_w, s.row.w(), s.scrolls, false);
     const bool was_quiet = audit::quiet();
     for (std::size_t place = 0; place < count; ++place) {
         const Box tile =
@@ -604,11 +570,7 @@ void MelodiesView::draw_row(Kit& k, const MelodiesLayout& lay, const MelodySecti
         one(place, tile, visible);
     }
     audit::set_quiet(was_quiet);
-    if (s.scrolls) {
-        melody_draw_fades(k, view, strip.offset() > 0.5f / k.u,
-                          strip.offset() < strip.max_offset() - 0.5f / k.u);
-    }
-    ImGui::PopClipRect();
+    strip_end(k, strip, view, s.scrolls);
 }
 
 void MelodiesView::draw_section(Kit& k, const MelodyBook& book,

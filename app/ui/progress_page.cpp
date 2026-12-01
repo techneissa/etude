@@ -247,11 +247,18 @@ bool ProgressPage::draw(Kit& k, LibraryPort& port, const Box& area, etude::AppSe
     // the household gains or loses a profile, and when the local day turns over (the calendar, the
     // streak and the week move on).
     const std::size_t people = port.profiles().size();
-    if (asked_.due(active, goal_minutes, port.today(), people)) {
-        port.request_progress(goal_minutes);
-        asked_.note(active, goal_minutes, port.today(), people);
-    }
     const std::shared_ptr<const etude::ProgressView> held = port.progress();
+    // The recent medals are worked out only for the Medals tab: a view without them (asked for
+    // another tab, or by the profile switcher) is asked for again, once.
+    const bool medals = tab_ == ProgressTab::Medals;
+    const bool lacks = medals && held != nullptr && !held->recent_medals && held != lacking_;
+    if (lacks || asked_.due(active, goal_minutes, port.today(), people)) {
+        port.request_progress(goal_minutes, medals);
+        asked_.note(active, goal_minutes, port.today(), people);
+        if (medals) {
+            lacking_ = held;
+        }
+    }
     const bool loaded = held != nullptr && held->profile_id == active;
     ImDrawList* dl = ImGui::GetWindowDrawList();
     ProgressContent content;
@@ -286,7 +293,7 @@ bool ProgressPage::draw(Kit& k, LibraryPort& port, const Box& area, etude::AppSe
     if (tab_ == ProgressTab::Household) {
         draw_household(k, dl, port, lay, *held);
     } else if (tab_ == ProgressTab::Medals) {
-        wall_.draw(k, dl, lay.wall, app, held->me.medals);
+        wall_.draw(k, dl, lay.wall, app, *held);
     } else {
         draw_me(k, dl, port, lay, *held);
     }

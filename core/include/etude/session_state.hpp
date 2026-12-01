@@ -135,6 +135,7 @@ inline constexpr int kMinResumeCountdownS = 1;
 inline constexpr int kMaxResumeCountdownS = 10;
 // The longest a medal's moment waits before it closes by itself.
 inline constexpr int kMaxMedalCloseS = 15;
+inline constexpr std::size_t kMaxMedalsSeenBytes = 64; // a digit an achievement, with room for more
 
 struct AppSettings {
     int hit_window_ms = 80;        // 20 .. 250: Flow Mode's window either side of a note
@@ -265,6 +266,9 @@ struct AppSettings {
     // The medal wall of the Progress page (#396): the view last chosen with its toggle, kept like
     // `library_view` (not a row of a settings page).
     BadgeWallView badge_wall_view = BadgeWallView::Category;
+    // The tiers held when the Medals page was last opened (medal_tiers_text), so what was earned
+    // since reads "New" (not a row of a settings page).
+    std::string medals_seen;
     // The song-runs chart of the summary page's Board tab (#396): the view last chosen with its
     // button, kept per profile like `badge_wall_view`.
     RunsChartView runs_chart_view = RunsChartView::Bars;

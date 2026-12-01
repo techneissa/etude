@@ -23,7 +23,8 @@ namespace etude {
 //             library_filter, library_levels, library_hands, library_styles, library_eras,
 //             library_lengths, library_view, library_scroll, group_versions) and the free-play
 //             scale overlay (scale_overlay, scale_root, scale_type, scale_fingers) and the
-//             new-medal celebration (medal_animation, medal_corner, medal_close_s)
+//             new-medal celebration (medal_animation, medal_corner, medal_close_s) and what the
+//             Medals page has shown (medals_seen)
 //   [session] every key: the song the person left, its position, speed, hands, loop, auto
 //             speed-up, count-in, mode, transposition, section and plan item, and the keyboard
 //             choice and range

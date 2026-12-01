@@ -26,7 +26,7 @@ class BenchLibrary final : public ui::LibraryPort {
     std::int32_t today() const override { return kToday; }
     void open(std::size_t) override {}
     void open_at_section(std::size_t, double, double, int) override {}
-    void request_progress(int) override {}
+    void request_progress(int, bool) override {}
     std::shared_ptr<const ProgressView> progress() override { return nullptr; }
     bool progress_failed() const override { return false; }
     const ProfileSet& profiles() const override { return profiles_; }

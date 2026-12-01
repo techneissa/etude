@@ -31,7 +31,7 @@ struct PageScroll {
             drag.press(px, py, k.now, io.MouseSource != ImGuiMouseSource_Mouse);
         }
         if (hovered && io.MouseWheel != 0.0f) {
-            at = std::clamp(at - io.MouseWheel * learn_tok::kStripWheel, 0.0f, max_dp);
+            at = std::clamp(at - io.MouseWheel * tok::kStripWheel, 0.0f, max_dp);
         }
         if (drag.busy()) {
             if (ImGui::IsMouseDown(0)) {

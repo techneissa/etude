@@ -88,8 +88,16 @@ int HistoryStore::run_progress_job(const Job& job) {
     if (const int rc = read_all_runs(stored); rc != SQLITE_OK) {
         return rc;
     }
+    const std::int64_t asked = stored_profile(job.profile_id);
     std::map<std::int64_t, EarTally> ear;
-    if (const int rc = read_ear_tallies(ear); rc != SQLITE_OK) {
+    std::vector<EarAnswer> answers; // `asked`'s own, for the recent medals
+    if (const int rc = for_each_ear_answer([&](std::int64_t profile, const EarAnswer& a) {
+            ear[profile].add(a);
+            if (job.progress.recent && profile == asked) {
+                answers.push_back(a);
+            }
+        });
+        rc != SQLITE_OK) {
         return rc;
     }
     std::vector<std::int64_t> ids = thread_profile_ids_;
@@ -119,9 +127,21 @@ int HistoryStore::run_progress_job(const Job& job) {
         }
         household.push_back(one);
     }
-    auto view = std::make_shared<const ProgressView>(build_progress_view(
-        household, stored_profile(job.profile_id), job.progress.today, job.progress.goal_minutes,
-        MedalOptions{job.progress.utc_offset_s, job.progress.pieces.get()}));
+    ProgressView built =
+        build_progress_view(household, asked, job.progress.today, job.progress.goal_minutes,
+                            MedalOptions{job.progress.utc_offset_s, job.progress.pieces.get()});
+    if (job.progress.recent) {
+        built.recent_medals.emplace(); // asked for: there, even when empty
+        for (const ProfileRuns& one : household) {
+            if (one.profile_id == asked) {
+                built.recent_medals = recent_medals(one.runs, answers,
+                                                    {job.progress.today, job.progress.goal_minutes,
+                                                     one.created_utc_s, job.progress.utc_offset_s,
+                                                     job.progress.pieces.get(), EarTally{}});
+            }
+        }
+    }
+    auto view = std::make_shared<const ProgressView>(std::move(built));
     std::lock_guard lock(mutex_);
     progress_answers_.push_back({job.serial, std::move(view)});
     return SQLITE_OK;
