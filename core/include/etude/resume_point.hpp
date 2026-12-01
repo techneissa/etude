@@ -27,8 +27,8 @@ inline constexpr std::size_t kMaxResumeBytes = 4096;
 
 // The screens a point names: "play" (the practice screen: nothing else open), "library", "learn" and its
 // cards ("learn-scales", "learn-chords", "learn-ear", "learn-melodies"), and the settings pages
-// ("notes", "effects", "view", "practice", "input", "presets", "add-songs", "about"). Any other name
-// is damage.
+// ("notes", "sheet-music", "effects", "view", "practice", "input", "presets", "add-songs", "about").
+// Any other name is damage.
 bool resume_screen_known(std::string_view name);
 
 struct ResumePoint {

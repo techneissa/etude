@@ -18,10 +18,10 @@ struct DemoRun {
     std::shared_ptr<const RunReplay> replay;
 };
 
-// Both hands, Flow Mode at full speed, over at most `max_notes` of the song's played notes: most
-// Perfect, some Good, Early and Late, a few missed and a few wrong presses, deterministic. Notes
-// of the song `song`, played through `transposition`.
-DemoRun make_demo_run(const Song& song, const Transposition& transposition,
-                      std::uint64_t song_hash, std::size_t max_notes = 600);
+// Both hands at full speed, Flow Mode or (with `follow`) a Follow Mode run that eased, over at most
+// `max_notes` of the song's played notes: most Perfect, some Good, Early and Late, a few missed and
+// a few wrong presses, deterministic. Notes of the song `song`, played through `transposition`.
+DemoRun make_demo_run(const Song& song, const Transposition& transposition, std::uint64_t song_hash,
+                      std::size_t max_notes = 600, bool follow = false);
 
 } // namespace etude::app

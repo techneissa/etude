@@ -19,8 +19,8 @@ namespace etude::app {
 //   out-of-range warning.
 //
 // What the bar's own buttons show (sound, hands, mode, speed, state) goes before what only the line
-// says (the bar, the loop, a transposition). The title is cut with an ellipsis before it goes, and
-// is the last of the song's line to go.
+// says (the bar, the loop, a transposition). When the title is the only note left it wraps before
+// it goes; beside other notes it drops whole.
 enum class StatusRank : std::uint8_t {
     Effects,
     Sound,

@@ -9,7 +9,6 @@
 #include "kit_buttons.hpp"
 #include "kit_colour.hpp"
 #include "kit_core.hpp"
-#include "kit_fit.hpp"
 #include "kit_icon.hpp"
 #include "kit_scroll.hpp"
 #include "kit_state.hpp"
@@ -151,7 +150,8 @@ void LibraryScreen::draw_flat(Kit& k, UiModel& model, LibraryPort& port, const B
     const ImVec2 origin = ImGui::GetWindowPos();
     const float top_pad = compact ? 0.0f : tok::kS1 * k.u; // the strip is one row, no room to spare
     const float view_h = cards.h();
-    const float scroll = keep_scroll(k, model, restore_waits(k, view_h));
+    const float rest_h = compact ? view_h : view_h + slide_y_;
+    const float scroll = keep_scroll(k, model, restore_waits(k, rest_h));
     // The places (the Inbox, the collections, the groups, or the way back) above the songs.
     const float places_h = compact ? 0.0f : places_height(k, cat, view); // none in the strip
     if (places_h > 0.0f) {
@@ -215,18 +215,18 @@ void LibraryScreen::draw_flat(Kit& k, UiModel& model, LibraryPort& port, const B
                        "Put song files (MIDI, MusicXML, MuseScore, ABC) in the Songs folder");
     } else if (order.empty() && cat.searching() && !port.catalogue_hits().empty()) {
         // The catalogues have it: a line, so their matches come up into view.
-        FitText line;
+        static FitText line; // kept: a long query would allocate each frame
         line.format("None of your songs match \xE2\x80\x9C%s\xE2\x80\x9D",
                     cat.shown_query().c_str());
         note_line(line);
     } else if (order.empty() && cat.searching()) {
-        FitText line;
+        static FitText line;
         line.format("No songs match \xE2\x80\x9C%s\xE2\x80\x9D", cat.shown_query().c_str());
         lead = message(lib_icon::kSearch, line.c_str(), nullptr);
     } else if (order.empty() && !cat.view_stale()) {
         lead = message(lib_icon::kFunnelX, "No songs here", nullptr);
     } else if (near) {
-        FitText line;
+        static FitText line;
         line.format("No songs match \xE2\x80\x9C%s\xE2\x80\x9D. The closest:",
                     cat.shown_query().c_str());
         note_line(line);
@@ -246,7 +246,7 @@ void LibraryScreen::draw_flat(Kit& k, UiModel& model, LibraryPort& port, const B
     const float grid_top = lead > 0.0f ? lead + k.s(tok::kS2) : top_pad;
     grid_top_ = grid_top;
     // The rows in view take their words' height before anything is placed by them.
-    measure_view(k, cat, order, scroll - grid_top, scroll - grid_top + view_h + card_h);
+    measure_view(k, cat, order, scroll - grid_top, scroll - grid_top + rest_h + card_h);
     // Scroll the open song into view the first time, and a page on PageUp/PageDown.
     if (reveal_current_ && !order.empty()) {
         reveal_current_ = false;
@@ -257,7 +257,7 @@ void LibraryScreen::draw_flat(Kit& k, UiModel& model, LibraryPort& port, const B
             if (it != order.end()) {
                 const GridRows::Place p =
                     rows_.place(static_cast<std::uint32_t>(it - order.begin()));
-                ImGui::SetScrollY(std::max(0.0f, grid_top + p.y - (view_h - p.height) * 0.5f));
+                ImGui::SetScrollY(std::max(0.0f, grid_top + p.y - (rest_h - p.height) * 0.5f));
             }
         }
     }
@@ -326,14 +326,14 @@ void LibraryScreen::draw_group_heads(Kit& k, ImDrawList* dl, LibraryCatalogue& c
         const float ts = k.s(tok::kLabel);
         FitText count;
         count.format("%u", sections[sec].end - sections[sec].begin);
-        const ImVec2 cs = text_size(k.regular, ts, count.c_str());
+        const float count_w = label_width(k.regular, ts, count.c_str());
         const std::vector<std::string>& name =
             wrapped_lines(k.bold, ts, label, size.x - 3.0f * pad - k.s(tok::kHit));
         const float name_w = widest_line(k.bold, ts, name);
         label_lines(k, dl, k.bold, ts, {at.x + pad, hy, at.x + pad + name_w, hy + head_h},
                     LabelAlign::Left, col::kText2, name);
         const float count_x = at.x + pad + name_w + k.s(tok::kS2);
-        label_at(k, dl, k.regular, ts, {count_x, hy, count_x + cs.x, hy + head_h},
+        label_at(k, dl, k.regular, ts, {count_x, hy, count_x + count_w, hy + head_h},
                  LabelAlign::Left, col::kText3, count.c_str());
     }
 }
@@ -502,12 +502,12 @@ void LibraryScreen::draw_shelves(Kit& k, UiModel& model, LibraryPort& port, cons
             const std::string_view label = cat.shelf_label(sh);
             FitText count;
             count.format("%u", sh.total);
-            const ImVec2 cs = text_size(k.regular, ts, count.c_str());
+            const float count_w = label_width(k.regular, ts, count.c_str());
             const std::vector<std::string>& name = wrapped_lines(k.bold, ts, label, name_room);
             const float name_w = widest_line(k.bold, ts, name);
             const float head = shelf_head_h;
             float hx = origin.x + pad;
-            const float hw = name_w + k.s(tok::kS2) + cs.x +
+            const float hw = name_w + k.s(tok::kS2) + count_w +
                              (opens ? k.s(tok::kS2) + k.s(tok::kIconSm) : 0.0f) + k.s(tok::kS3);
             bool pressed = false;
             State st{};
@@ -525,9 +525,9 @@ void LibraryScreen::draw_shelves(Kit& k, UiModel& model, LibraryPort& port, cons
             label_lines(k, dl, k.bold, ts, {hx, sy, hx + name_w, sy + head}, LabelAlign::Left,
                         opens ? state_ink(st, col::kText) : col::kText2, name);
             hx += name_w + k.s(tok::kS2);
-            label_at(k, dl, k.regular, ts, {hx, sy, hx + cs.x, sy + head}, LabelAlign::Left,
+            label_at(k, dl, k.regular, ts, {hx, sy, hx + count_w, sy + head}, LabelAlign::Left,
                      col::kText3, count.c_str());
-            hx += cs.x + k.s(tok::kS2);
+            hx += count_w + k.s(tok::kS2);
             if (opens) {
                 glyph(k, dl, icon::kChevron, {hx + k.s(tok::kIconSm) * 0.5f, sy + head * 0.5f},
                       k.s(tok::kIconSm), state_ink(st, col::kText2));

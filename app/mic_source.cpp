@@ -2,6 +2,7 @@
 #include "mic_source.hpp"
 
 #include "log_ring.hpp"
+#include "thread_priority.hpp"
 #include "wav_file.hpp"
 
 #include <SDL3/SDL.h>
@@ -273,6 +274,7 @@ void MicSource::note_midi_press(int note, std::int64_t time_ns) {
 
 void MicSource::poll(std::int64_t now_ns, std::vector<MidiEvent>& events,
                      std::vector<UnsureMark>& marks) {
+    flush_thread_priority_log();
     if (!pipeline_) {
         inbox_.flush(events); // the releases of a microphone that has just closed
         return;

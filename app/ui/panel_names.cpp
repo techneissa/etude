@@ -54,6 +54,9 @@ bool parse_panel_tab(const char* text, PanelTab* out) {
     case ui::Page::Notes:
         *out = PanelTab::Notes;
         break;
+    case ui::Page::SheetMusic:
+        *out = PanelTab::SheetMusic;
+        break;
     case ui::Page::Colours:
         *out = PanelTab::Colours;
         break;

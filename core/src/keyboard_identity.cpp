@@ -261,4 +261,13 @@ std::optional<SysfsUsbDevice> usb_device_from_sysfs(
     return std::nullopt;
 }
 
+bool may_be_keyboard_port(std::string_view port_name, std::string_view device_name, bool alsa) {
+    constexpr std::string_view kLoopback = "Midi Through";
+    return !port_name.empty() && !port_name.starts_with("etude") &&
+           !device_name.starts_with("etude") &&
+           port_name.find(kLoopback) == std::string_view::npos &&
+           device_name.find(kLoopback) == std::string_view::npos &&
+           !(alsa && port_name == "libremidi-observe");
+}
+
 } // namespace etude

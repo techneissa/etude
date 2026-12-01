@@ -37,7 +37,7 @@ void blend(std::vector<std::uint8_t>& dst, const std::vector<std::uint8_t>& src,
             const std::size_t i = (static_cast<std::size_t>(y) * static_cast<std::size_t>(w) + static_cast<std::size_t>(x)) * 4;
             const int a = src[i + 3];
             for (int c = 0; c < 3; ++c) {
-                const int s = tint != nullptr ? tint[c] * src[i + static_cast<std::size_t>(c)] / 255 : src[i + static_cast<std::size_t>(c)];
+                const int s = tint[c] * src[i + static_cast<std::size_t>(c)] / 255;
                 dst[i + static_cast<std::size_t>(c)] = static_cast<std::uint8_t>((s * a + dst[i + static_cast<std::size_t>(c)] * (255 - a)) / 255);
             }
         }
@@ -246,7 +246,8 @@ int run_sheet_dump(const SheetDumpOptions& o) {
             rgba[i + 2] = 0xF8;
             rgba[i + 3] = 0xFF;
         }
-        blend(rgba, pic.base, pic.width, 0, 0, pic.width, pic.height, nullptr);
+        static constexpr std::uint8_t kPage[3] = {0, 0, 0};
+        blend(rgba, pic.base, pic.width, 0, 0, pic.width, pic.height, kPage);
         const double mid = static_cast<double>(load.song.song.end_tick) * 0.5;
         for (std::uint32_t m = 0; m < layout.marks.size(); ++m) {
             const SheetMark& mk = layout.marks[m];

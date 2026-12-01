@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "osk.hpp"
 
+#include "etude/arabic_text.hpp"
 #include "icon_audit.hpp"
 #include "icons.hpp"
 #include "kit_buttons.hpp"
@@ -151,17 +152,18 @@ bool Keyboard::draw(Kit& k, const Box& box, float full, std::string& text, const
     const Layer layer = numbers ? Layer::Numbers : layer_;
     const std::span<const KeyRow> rows = keyboard_rows(layer);
     const float row_pitch =
-        (keys.h() - 2.0f * k.s(osk_tok::kKeyPad)) / static_cast<float>(rows.size());
+        (keys.h() - 2.0f * osk_tok::kKeyPad * k.u_min) / static_cast<float>(rows.size());
     const KeyInk ink_size = key_ink(row_pitch, k.u);
     bool done_pressed = false;
     for (std::size_t r = 0; r < rows.size(); ++r) {
         for (std::size_t i = 0; i < rows[r].count; ++i) {
             const KeySpec& key = rows[r].keys[i];
-            const Box cell = keyboard_key(keys, k.u, layer, r, i);
+            // The pad and the gap are real millimetres: a larger UI takes no key's room.
+            const Box cell = keyboard_key(keys, k.u_min, layer, r, i);
             char id[48]; // "##key-" and two 20-digit numbers
             std::snprintf(id, sizeof id, "##key-%zu-%zu", r, i);
             // The key's face is its hit area: the cell less half the dead gap on each side.
-            const Box face = keyboard_key_hit(cell, k.s(osk_tok::kKeyGap));
+            const Box face = keyboard_key_hit(cell, osk_tok::kKeyGap * k.u_min);
             ImGui::SetCursorScreenPos({face.x0, face.y0});
             const bool pressed = ImGui::InvisibleButton(id, {face.w(), face.h()});
             // A letter types when the finger lifts on the key it landed on (the tap rule), like
@@ -216,14 +218,16 @@ void field_text(Kit& k, ImDrawList* dl, const Box& slot, const std::string& text
     const float size = k.s(size_pt > 0.0f ? size_pt : tok::kBody);
     float caret_x = slot.x0;
     if (!text.empty()) {
-        const ImVec2 ts = text_size(k.regular, size, text.c_str());
-        const float shift = std::max(0.0f, ts.x - slot.w());
+        const float tw = label_width(k.regular, size, text.c_str());
+        // An Arabic name ends at its left: the caret stands there, and that end shows.
+        const bool at_left = ends_at_left(text);
+        const float shift = at_left ? 0.0f : std::max(0.0f, tw - slot.w());
         // A hairline of room on the left: a letter that starts on the edge (an A) is not cut by it.
         dl->PushClipRect({slot.x0 - k.s(tok::kHairline), slot.y0}, {slot.x1, slot.y1}, true);
         label_at(k, dl, k.regular, size, {slot.x0 - shift, slot.y0, slot.x1, slot.y1},
                  LabelAlign::Left, col::kText, text.c_str());
         dl->PopClipRect();
-        caret_x = slot.x0 + std::min(ts.x, slot.w());
+        caret_x = at_left ? slot.x0 - 2.0f * k.s(tok::kHairline) : slot.x0 + std::min(tw, slot.w());
     } else if (hint != nullptr &&
                widest_word(k.regular, label_size(k.s(tok::kCaption)), hint) <= slot.w()) {
         // A field too narrow for a word of the hint shows none.
@@ -243,15 +247,16 @@ NameDrawn draw_name_card(Kit& k, const Box& area, float keys_top, std::string& t
                          const NameCard& c) {
     NameDrawn out;
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    const float title_w = text_size(k.bold, k.s(tok::kLabel), c.title).x;
+    const float title_w = label_width(k.bold, k.s(tok::kLabel), c.title);
     NameCardSpec spec;
     spec.quick = static_cast<int>(c.quick.size());
     spec.own = c.own != nullptr;
     spec.width = c.width;
     spec.top = c.top;
     spec.above = c.above;
-    const NameCardPlan p = plan_name_card(area, k.u, keys_top, spec, title_w);
+    const NameCardPlan p = plan_name_card(area, k.u, keys_top, spec, title_w, k.u_min);
     out.card = p.card;
+    k.cover_top_row = k.cover_top_row || (p.squeezed && p.card.y0 < k.top_row_bottom);
     sheet_card(k, dl, {p.card.x0, p.card.y0}, {p.card.x1, p.card.y1}, k.s(tok::kRadiusSheet),
                c.fill);
     k.toast_avoid({p.card.x0, p.card.y0, p.card.w(), p.card.h()});
@@ -291,7 +296,7 @@ NameDrawn draw_name_card(Kit& k, const Box& area, float keys_top, std::string& t
             out.result = NameResult::Cancel;
         }
         const State st = item_state(k, false);
-        const float half = k.s(tok::kFace) * 0.5f;
+        const float half = std::min(k.s(tok::kFace), p.cancel.h()) * 0.5f;
         const Box face{cc.x - half, cc.y - half, cc.x + half, cc.y + half};
         draw_state(k, dl, "##name-cancel", face, p.cancel, st, Idle::Fill, half);
         audit::note("##name-cancel", {face.x0, face.y0}, {face.x1, face.y1});
@@ -376,7 +381,7 @@ NameResult NameDialog::draw(Kit& k, const char* popup_id, const NameCard& card_i
     card.focused = focused_;
     // The keyboard leaves room for the card's one-row form at least, which may reach over the top
     // row where the window is short.
-    const float full = name_keyboard_height(display.x, display.y, k.u);
+    const float full = name_keyboard_height(display.x, display.y, k.u, k.u_min);
     const float up = keyboard_.step(k, keys_);
     const float shown = full * up;
     const float keys_top = keys_ ? area.y1 - full : area.y1 - shown;

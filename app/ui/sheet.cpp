@@ -16,6 +16,7 @@
 #include "kit_scroll.hpp"
 #include "kit_state.hpp"
 #include "kit_text.hpp"
+#include "pages_split.hpp"
 #include "row_layout.hpp"
 #include "settings_catalogue.hpp"
 #include "sheet_layout.hpp"
@@ -36,6 +37,7 @@ void SettingsSheet::open_at(Page p) {
     reveal_rail_row_ = true;
     raise_ = true;
     learn_colours_sheet_opened(); // the View page's Learn colours tab starts on Scales again
+    panes_sheet_opened();         // a split page starts on its first pane again
 }
 
 namespace {
@@ -101,11 +103,11 @@ void scroll_cue(const Kit& k) {
 // A wide rail row: the page's icon, then its name beside it in the row `a`..`b`.
 void rail_row_wide(const Kit& k, ImDrawList* rdl, Page p, bool on, ImVec2 a, ImVec2 b,
                    ImVec4 ink) {
-    glyph(k, rdl, page_icon(p), {a.x + k.s(22.0f), (a.y + b.y) * 0.5f}, k.s(tok::kIcon), ink);
+    glyph(k, rdl, page_icon(p), {a.x + k.s(19.0f), (a.y + b.y) * 0.5f}, k.s(tok::kIcon), ink);
     // The rail is as wide as the longest name needs; a name that did not fit would break in two,
     // then get smaller.
     ImFont* const face = on ? k.bold : k.regular;
-    const float text_x = a.x + k.s(44.0f);
+    const float text_x = a.x + k.s(39.0f);
     face_label(k, rdl, face, k.s(tok::kBody), {text_x, a.y, b.x, b.y}, LabelAlign::Left,
                on ? col::kText : col::kText2, page_title(p));
 }
@@ -261,7 +263,6 @@ bool SettingsSheet::draw(Kit& k, UiModel& model, const Frame& f, float open) {
     }
 
     if (begin_layer("##sheet", {x, y}, {w, h})) {
-        const audit::SettingsScope audit_scope; // the audit reports what this sheet cuts
         if (raise_) {
             ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());
             raise_ = false;
@@ -375,7 +376,7 @@ bool SettingsSheet::draw(Kit& k, UiModel& model, const Frame& f, float open) {
         // a page that nearly fits does not flip between whole and split during the slide.
         const float lift = (1.0f - ease_out(nav_.t)) * k.s(6.0f);
         const LiftedBody body = lifted_body(area, nav_.dir == 0.0f ? lift : 0.0f);
-        draw_page_header(k, nav_.page, {cw, body.layout_h}, area.columns);
+        draw_page_header(k, nav_.page, model, area.columns, {cw, body.layout_h});
         ImGui::EndChild();
         if (hd == 1) {
             nav_.go(parent_of(nav_.page), -1.0f);

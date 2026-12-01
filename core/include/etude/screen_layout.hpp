@@ -4,7 +4,7 @@
 #include <cstdint>
 
 #include "etude/look.hpp"
-#include "etude/session_state.hpp"
+#include "etude/session_modes.hpp"
 
 namespace etude {
 

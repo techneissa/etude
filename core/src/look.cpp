@@ -120,6 +120,11 @@ LookSettings LookSettings::clamped() const {
     s.names_spelling = enum_or(s.names_spelling, NameSpelling::Flats, d.names_spelling);
     s.sheet_naming = enum_or(s.sheet_naming, SheetNaming::Solfege, d.sheet_naming);
     s.sheet_chords = enum_or(s.sheet_chords, SheetChords::Symbols, d.sheet_chords);
+    s.sheet_bar_numbers =
+        enum_or(s.sheet_bar_numbers, SheetBarNumbers::EveryBar, d.sheet_bar_numbers);
+    s.sheet_size = enum_or(s.sheet_size, SheetSize::Large, d.sheet_size);
+    s.sheet_colour_by = enum_or(s.sheet_colour_by, SheetColourBy::Hand, d.sheet_colour_by);
+    s.sheet_paper = enum_or(s.sheet_paper, SheetPaper::Dark, d.sheet_paper);
     s.background = enum_or(s.background, BackgroundStyle::Motion, d.background);
     s.octave_numbering = enum_or(s.octave_numbering, OctaveNumbering::Yamaha, d.octave_numbering);
     s.key_size = enum_or(s.key_size, KeySize::ExtraLarge, d.key_size);
@@ -157,6 +162,22 @@ void set_sheet_names_choice(LookSettings& look, int choice) {
         look.sheet_naming = SheetNaming::Letters;
     } else if (choice == 2) {
         look.sheet_naming = SheetNaming::Solfege;
+    }
+}
+
+int sheet_colour_choice(const LookSettings& look) {
+    if (!look.sheet_note_colours) {
+        return 0;
+    }
+    return look.sheet_colour_by == SheetColourBy::Note ? 1 : 2;
+}
+
+void set_sheet_colour_choice(LookSettings& look, int choice) {
+    look.sheet_note_colours = choice != 0;
+    if (choice == 1) {
+        look.sheet_colour_by = SheetColourBy::Note;
+    } else if (choice == 2) {
+        look.sheet_colour_by = SheetColourBy::Hand;
     }
 }
 

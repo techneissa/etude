@@ -68,6 +68,9 @@ void SongController::pump(std::int64_t now_ns) {
         if (op.kind == TransportOp::Kind::Play) {
             start_run_if_needed(op.at_ns);
         }
+        if (run_active_) {
+            follow_pace_.apply(op);
+        }
         // Nothing is graded while watching, so a wrap is the only sign of a pass.
         if (op.kind == TransportOp::Kind::Wrap && mode_ == PracticeMode::FreePlay) {
             loop_passes_.push_back({false, op.at_ns});

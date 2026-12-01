@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "midi_output.hpp"
 
+#include "midi_port_identity.hpp"
 #include "port_watcher.hpp"
 
 #include <libremidi/libremidi.hpp>
@@ -9,7 +10,6 @@
 
 #include <algorithm>
 #include <atomic>
-#include <string_view>
 #include <vector>
 
 namespace etude::app {
@@ -22,15 +22,6 @@ constexpr std::uint8_t kStatusControl = 0xB0;
 
 std::string label(const libremidi::output_port& port) {
     return port.display_name.empty() ? port.port_name : port.display_name;
-}
-
-// Ports the settings page offers: not the app's own, a loopback or a nameless one.
-bool offered(const libremidi::output_port& port) {
-    const std::string_view name = port.port_name;
-    const std::string_view device = port.device_name;
-    return !name.empty() && !name.starts_with("etude") && !device.starts_with("etude") &&
-           name.find("Midi Through") == std::string_view::npos &&
-           device.find("Midi Through") == std::string_view::npos;
 }
 
 } // namespace
@@ -77,7 +68,7 @@ class MidiOutput::Scanner {
         if (choice_ != nullptr) {
             std::vector<std::string> names;
             for (const auto& p : ports) {
-                if (offered(p)) {
+                if (may_be_keyboard_port(p)) {
                     names.push_back(label(p));
                 }
             }

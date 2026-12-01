@@ -40,7 +40,8 @@
 //   --audit-tap NAME[,NAME]   first tap the first button whose name contains each NAME (opens a
 //                             popover or card before the audit looks at the screen); "touch:NAME"
 //                             taps with a finger, "right:NAME" with the right button (a hold menu);
-//                             "scroll:NAME" first scrolls down until the button is on screen
+//                             "scroll:NAME" first scrolls down until the button is on screen;
+//                             "if:NAME" taps only a button that is there
 //   --audit-wheel N           after the taps, scroll the window under the middle of the screen by N
 //                             wheel clicks (negative: down), so the rows below the fold are drawn
 //   --audit-png FILE.png      also save the settled frame
@@ -205,30 +206,13 @@ struct Chip {
 void chip(const char* name, ImVec2 face_min, ImVec2 face_max, bool words, bool bar);
 const std::vector<Chip>& chips();
 
-// What the settings sheet's fit looks like this frame (settings_fit.hpp): the texts the kit cut to their
-// room while the sheet drew, and the pages that scroll. `SettingsScope` marks the sheet's own drawing
-// (its rail, header and page), so a cut elsewhere is not the sheet's. All no-ops unless an audit run
-// is on.
-class SettingsScope {
-  public:
-    SettingsScope();
-    ~SettingsScope();
-    SettingsScope(const SettingsScope&) = delete;
-    SettingsScope& operator=(const SettingsScope&) = delete;
-};
-// `shown` is what `text` was cut to; noted only inside a `SettingsScope` and when they differ.
-void cut(std::string_view text, std::string_view shown);
+// The settings pages that scroll this frame (settings_fit.hpp). A no-op unless an audit run is on.
 // The page `page` is drawn open with `max_scroll` points it can scroll (0 when it fits).
 void page_scroll(const char* page, float max_scroll);
-struct TextCut {
-    std::string text;
-    std::string shown;
-};
 struct PageScroll {
     std::string page;
     float max_scroll = 0.0f;
 };
-const std::vector<TextCut>& cuts();
 const std::vector<PageScroll>& page_scrolls();
 void clear_settings_fit(); // the audit's own, at the start of a frame
 
@@ -283,7 +267,6 @@ class IconAudit {
     std::vector<ui::audit::Label> settled_labels_;
     std::vector<ui::audit::Face> settled_faces_; // the faces the settled labels sit on
     std::vector<ui::audit::Chip> settled_chips_;
-    std::vector<ui::audit::TextCut> settled_cuts_;
     std::vector<ui::audit::PageScroll> settled_scrolls_;
     void snapshot_settled();
     bool frames_match(const SDL_Surface* again) const;

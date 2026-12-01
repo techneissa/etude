@@ -21,13 +21,26 @@ namespace etude::app::ui {
 // letter can be placed by its ink. False when the font has no such glyph.
 bool font_ink(ImFont* font, float size, char c, ImVec2* min, ImVec2* max);
 // `text` as the screen shows it: a note named in it ("Prelude in Bb", "C#4") carries the signs ♭
-// and ♯, never the letter b or a number sign (core `accidental_display_text_into`). Text with no
-// note name comes back as it was (no copy); the rest is written into one of a few strings kept
-// between calls, valid until the eighth call after it. Every text the kit draws or measures goes
-// through it (`text_at`, `text_size`, `label_at`, `label_stack`, `fit`), so the same words measure
-// and draw alike; text drawn straight with `AddText` calls it first.
+// and ♯, never the letter b or a number sign (core `accidental_display_text_into`), a Japanese,
+// Cyrillic or Greek letter stored apart from its mark is one letter (core
+// `join_split_letters_into`), and Arabic letters take their joined shapes (core
+// `shape_arabic_into`), still in the order written. Text with none of these comes back as it was
+// (no copy). Arabic is shaped once and kept until `trim_wrapped_lines`; the rest is written into
+// one of a few strings kept between calls, valid until the eighth call after it. Every text the kit
+// draws or measures goes through it (`text_at`, `text_size`, `label_at`, `label_stack`, `fit`), so
+// the same words measure, wrap and draw alike; text drawn another way calls it first and draws with
+// `put_text`.
 const char* screen_text(const char* text);
 std::string_view screen_text(std::string_view text);
+// `shown` (one line, as `screen_text` answered it) with its glyphs in the order they are drawn from
+// the left: Arabic runs turned round (core `visual_order_into`). The same view when there is none,
+// else a string made once and kept until `trim_wrapped_lines`. For the drawer only: never wrap it
+// or pass it here again.
+std::string_view drawn_order(std::string_view shown);
+// `AddText` of `shown` (as `screen_text` answered it) in `drawn_order`; wrapped at `wrap` wide when
+// that is over 0, each line broken where `CalcTextSizeA` breaks it, then ordered on its own.
+void put_text(ImDrawList* dl, ImFont* font, float size, ImVec2 at, ImU32 colour,
+              std::string_view shown, float wrap = 0.0f);
 void text_at(const Kit& k, ImDrawList* dl, ImFont* font, float size, ImVec2 pos, ImVec4 colour,
              const char* text);
 ImVec2 text_size(ImFont* font, float size, const char* text);
@@ -93,7 +106,7 @@ struct SteppedLines {
 };
 SteppedLines stepped_lines(ImFont* font, float size, float floor, std::string_view text,
                            float width);
-// The widest word of `text` at `size`: a width under it breaks that word.
+// The widest word of `text` as `label_at` draws it at `size`: a width under it breaks that word.
 float widest_word(ImFont* font, float size, std::string_view text);
 // Words for a face `height` tall: at `size` where they take one line (drawn whatever the face's
 // height) or lines that fit it; else at the largest whole size down to `floor` that holds them
@@ -107,7 +120,8 @@ SteppedLines face_lines(ImFont* font, float size, float floor, std::string_view 
 // and nothing is allocated once the words have been broken.
 void face_label(const Kit& k, ImDrawList* dl, ImFont* font, float size, const Box& box,
                 LabelAlign align, ImVec4 colour, std::string_view text);
-// Empties that cache once it has grown large. Call it only while no reference from it is held.
+// Empties that cache, and the Arabic kept by `screen_text` and `drawn_order`, once they have grown
+// large. Call it only while no reference from them is held.
 void trim_wrapped_lines();
 // `lines` as one block centred vertically in `slot`, each placed by `label_at`.
 void label_lines(const Kit& k, ImDrawList* dl, ImFont* font, float size, const Box& slot,

@@ -36,13 +36,14 @@ int ear_white_index(int low_note, int note) {
 EarSettings ear_settings(const EarConfig& c) {
     EarSettings s;
     s.range = KeyRange{c.low_note, ear_top_note(c)};
-    s.kind = c.mode == LearnEarMode::Note ? EarQuestionKind::Note : EarQuestionKind::Interval;
+    s.kind = c.mode == LearnEarMode::Note    ? EarQuestionKind::Note
+             : c.mode == LearnEarMode::Chord ? EarQuestionKind::Chord
+                                             : EarQuestionKind::Interval;
     s.min_interval = 1;
     s.max_interval = c.max_interval;
-    // Down asks downward only; up and together ask upward, so the starting note is the lower one.
     s.allow_ascending = c.mode != LearnEarMode::IntervalDown;
     s.allow_descending = c.mode == LearnEarMode::IntervalDown;
-    s.harmonic = c.mode == LearnEarMode::Together;
+    s.chord_set = c.chord_set;
     return s;
 }
 
@@ -61,10 +62,16 @@ bool EarSession::configure(const EarConfig& config) {
         return false; // only the window changed: the question in hand stays
     }
     phase_ = EarPhase::Idle;
-    answered_ = -1;
-    hinted_ = false;
-    view_first_ = 0;
+    drop_progress();
     return true;
+}
+
+void EarSession::drop_progress() {
+    answered_ = -1;
+    hint_level_ = 0;
+    hint_note_ = -1;
+    chord_ = {};
+    view_first_ = 0;
 }
 
 // Keeps the notes of the question in hand on the keys on view after a resize: the view moves by white
@@ -72,7 +79,9 @@ bool EarSession::configure(const EarConfig& config) {
 bool EarSession::fit_view() {
     int lo = ear_white_index(config_.low_note, question_.first);
     int hi = lo + (ear_is_black_note(question_.first) ? 1 : 0);
-    for (const int note : {expected(), answered_}) {
+    // The second note (a chord's top one), the answer, and a chord's notes found.
+    const auto& in = chord_.keys;
+    for (const int note : {question_.second, answered_, in[0], in[1], in[2], in[3]}) {
         if (note < 0) {
             continue;
         }
@@ -106,9 +115,7 @@ bool EarSession::next() {
     message_.clear();
     question_ = r.question;
     phase_ = EarPhase::Asked;
-    answered_ = -1;
-    hinted_ = false;
-    view_first_ = 0;
+    drop_progress();
     return true;
 }
 
@@ -124,12 +131,37 @@ bool EarSession::is_expected(int note) const {
     return check_pitch_answer(question_, note, config_.any_octave);
 }
 
+int EarSession::expected() const {
+    const EarChordTones tones = ear_chord_tones(question_);
+    for (std::size_t i = 0; i < tones.size(); ++i) {
+        if (chord_.keys[i] < 0) {
+            return tones[i];
+        }
+    }
+    return expected_pitch(question_);
+}
+
+void EarSession::restart(int streak, int best) {
+    streak_ = streak;
+    best_ = std::max(best, streak);
+    answers_ = 0;
+    rights_ = 0;
+    dots_ = {};
+}
+
 EarPhase EarSession::press(int note) {
     if (phase_ != EarPhase::Asked || note < view_low() || note > view_top() || note == start_note()) {
         return phase_;
     }
+    bool right = is_expected(note);
+    if (question_.kind == EarQuestionKind::Chord) {
+        const EarChordPress did = chord_.press(question_, note, config_.any_octave);
+        if (did == EarChordPress::Repeat || did == EarChordPress::Found) {
+            return phase_; // notes still to find
+        }
+        right = did == EarChordPress::Complete;
+    }
     answered_ = note;
-    const bool right = is_expected(note);
     phase_ = right ? EarPhase::Right : EarPhase::Wrong;
     ++answers_;
     if (right) {
@@ -138,7 +170,7 @@ EarPhase EarSession::press(int note) {
     if (!right) {
         streak_ = 0;
         mark(EarMark::Wrong);
-    } else if (hinted_) {
+    } else if (hinted()) {
         mark(EarMark::Hinted); // a hinted answer neither adds to the streak nor breaks it
     } else {
         ++streak_;
@@ -150,26 +182,52 @@ EarPhase EarSession::press(int note) {
 
 EarKeyRole EarSession::key_role(int note) const {
     const bool done = phase_ == EarPhase::Right || phase_ == EarPhase::Wrong;
+    const bool chord = question_.kind == EarQuestionKind::Chord;
+    if (phase_ == EarPhase::Idle) {
+        return EarKeyRole::Plain;
+    }
+    if (chord && chord_.holds(note)) {
+        return EarKeyRole::Found;
+    }
     if (done && note == answered_) {
         return EarKeyRole::Tapped;
     }
-    if (done && phase_ == EarPhase::Wrong && note == expected()) {
-        return EarKeyRole::Missed;
+    if (done && phase_ == EarPhase::Wrong) {
+        if (chord) {
+            // The asked octave's key of every note not found.
+            const EarChordTones tones = ear_chord_tones(question_);
+            for (std::size_t i = 0; i < tones.size(); ++i) {
+                if (chord_.keys[i] < 0 && tones[i] == note) {
+                    return EarKeyRole::Missed;
+                }
+            }
+        } else if (note == expected()) {
+            return EarKeyRole::Missed;
+        }
     }
     if (done && note == start_note()) {
         return EarKeyRole::Start;
     }
-    if (phase_ == EarPhase::Asked && hinted_ && note == expected()) {
+    if (phase_ == EarPhase::Asked && note == hint_note_) {
         return EarKeyRole::Hint;
     }
     return EarKeyRole::Plain;
 }
 
+bool EarSession::hint_left() const {
+    const int levels = question_.kind == EarQuestionKind::Chord ? 2 : 1;
+    return phase_ == EarPhase::Asked && hint_level_ < levels;
+}
+
 bool EarSession::hint() {
-    if (phase_ != EarPhase::Asked || hinted_) {
+    if (!hint_left()) {
         return false;
     }
-    hinted_ = true;
+    ++hint_level_;
+    // A chord's first hint is its name only; its key comes with the second.
+    if (question_.kind != EarQuestionKind::Chord || hint_level_ == 2) {
+        hint_note_ = expected();
+    }
     return true;
 }
 

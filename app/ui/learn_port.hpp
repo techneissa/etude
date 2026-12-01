@@ -7,10 +7,12 @@
 #include "../melody_book.hpp"
 
 #include "etude/drill.hpp"
+#include "etude/ear_record.hpp"
 #include "etude/ear_training.hpp"
 #include "etude/exercise_sound.hpp"
 
 #include <cstddef>
+#include <cstdint>
 #include <span>
 #include <string>
 
@@ -35,11 +37,22 @@ class LearnPort {
     // fingers, graded like a song. True when it is accepted; else `why` says what cannot be played.
     // The screen closes itself once it is.
     virtual bool practise(const DrillSpec& spec, std::string& why) = 0;
-    // Ear: sounds the question (a note, or two notes one after the other or together) on the same
-    // piano, stopping what was playing. Returns its length in seconds, or 0 with the reason in `why`.
+    // Ear: sounds the question (a note, two notes one after the other, or a chord) on the same
+    // piano, stopping what was playing. Returns its length in seconds, or 0 with the reason in
+    // `why`.
     virtual double ask_ear(const EarQuestion& question, std::string& why) = 0;
     // A key the player tapped on the Ear card, sounded for a moment over whatever plays.
     virtual void sound_key(int note) = 0;
+    // Ear: a question was answered; the app keeps the answer in the practice history.
+    virtual void ear_answered(LearnEarMode mode, bool correct, bool hinted) = 0;
+    // The profile's streak and best streak from the history. `serial` changes when they are another
+    // profile's, or the history has just been read.
+    struct EarRecord {
+        std::uint64_t serial = 0;
+        int streak = 0;
+        int best = 0;
+    };
+    virtual EarRecord ear_record() const = 0;
     // Melodies: how many paths and pieces the manifest lists, from its text alone (no file is read),
     // for the gallery's tile.
     struct MelodyCounts {

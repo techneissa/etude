@@ -67,8 +67,8 @@ ScoreLoadResult score_from_musicxml(const pugi::xml_document& doc) {
     const bool timewise = is(root, "score-timewise");
     if (!partwise && !timewise) {
         return make_error(ScoreFileError::NotScore,
-                          std::string("the XML root is <") + root.name() +
-                              ">, not a MusicXML score (score-partwise or score-timewise)");
+                          "the XML root is" + quote_short(" <", root.name(), ">,") +
+                              " not a MusicXML score (score-partwise or score-timewise)");
     }
 
     RawScore raw;

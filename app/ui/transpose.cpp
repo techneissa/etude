@@ -8,7 +8,6 @@
 #include "kit_chip.hpp"
 #include "kit_colour.hpp"
 #include "kit_core.hpp"
-#include "kit_fit.hpp"
 #include "kit_icon.hpp"
 #include "kit_label_stack.hpp"
 #include "kit_motion.hpp"
@@ -212,26 +211,58 @@ struct OfferShift {
     int step;
 };
 
-void draw_offer_words(Kit& k, ImDrawList* dl, const etude::ShiftFits* fits, const OfferShift& shift,
-                      const Box& slot) {
-    char title[text::kLong];
-    char detail[text::kLong];
+struct OfferWords {
+    char title[text::kLong] = {};
+    char detail[text::kLong] = {};
+    float title_size = 0.0f;
+    float detail_size = 0.0f;
+};
+
+OfferWords offer_words(const Kit& k, const etude::ShiftFits* fits, const OfferShift& shift) {
+    OfferWords w;
     if (fits == nullptr) {
-        text::keyboard_shifted(title, sizeof title, shift.octaves);
-        std::snprintf(detail, sizeof detail, "The keys will follow what it sends");
+        text::keyboard_shifted(w.title, sizeof w.title, shift.octaves);
+        std::snprintf(w.detail, sizeof w.detail, "The keys will follow what it sends");
     } else {
-        text::option(title, sizeof title, shift.octaves, fits->outside_at(shift.target));
+        text::option(w.title, sizeof w.title, shift.octaves, fits->outside_at(shift.target));
         char now[text::kShort];
         text::outside(now, sizeof now, fits->outside_at(shift.from));
-        std::snprintf(detail, sizeof detail, "%s now", now);
+        std::snprintf(w.detail, sizeof w.detail, "%s now", now);
     }
-    const float title_size = k.s(tok::popup_type(tok::kLabel, shift.step, tok::PopupText::Title));
-    const float detail_size = k.s(tok::popup_type(tok::kCaption, shift.step, tok::PopupText::Text));
-    const FitText top_cut = fit(k.bold, title_size, title, slot.w());
-    const FitText bottom_cut = fit(k.regular, detail_size, detail, slot.w());
-    const StackLine top{k.bold, title_size, col::kText, top_cut.c_str()};
-    const StackLine bottom{k.regular, detail_size, col::kText2, bottom_cut.c_str()};
-    label_stack(k, dl, slot, top, &bottom);
+    w.title_size = k.s(tok::popup_type(tok::kLabel, shift.step, tok::PopupText::Title));
+    w.detail_size = k.s(tok::popup_type(tok::kCaption, shift.step, tok::PopupText::Text));
+    return w;
+}
+
+float offer_words_extra_h(const Kit& k, const OfferWords& w, float max_w, float hit) {
+    const std::size_t n1 = wrapped_count(k.bold, w.title_size, w.title, max_w);
+    const std::size_t n2 = wrapped_count(k.regular, w.detail_size, w.detail, max_w);
+    if (n1 <= 1 && n2 <= 1) {
+        return 0.0f;
+    }
+    const float need = lines_height(w.title_size, n1) + lines_height(w.detail_size, n2);
+    return std::max(0.0f, need - hit);
+}
+
+void draw_offer_words(Kit& k, ImDrawList* dl, const OfferWords& w, const Box& slot) {
+    const std::vector<std::string>& top_lines =
+        wrapped_lines(k.bold, w.title_size, w.title, slot.w());
+    const std::vector<std::string>& bot_lines =
+        wrapped_lines(k.regular, w.detail_size, w.detail, slot.w());
+    if (top_lines.size() <= 1 && bot_lines.size() <= 1) {
+        const StackLine top{k.bold, w.title_size, col::kText, w.title};
+        const StackLine bottom{k.regular, w.detail_size, col::kText2, w.detail};
+        label_stack(k, dl, slot, top, &bottom);
+        return;
+    }
+    const float top_h = lines_height(w.title_size, top_lines.size());
+    const float bot_h = lines_height(w.detail_size, bot_lines.size());
+    const float all_h = top_h + bot_h;
+    const float y = slot.cy() - all_h * 0.5f;
+    label_lines(k, dl, k.bold, w.title_size, {slot.x0, y, slot.x1, y + top_h}, LabelAlign::Left,
+                col::kText, top_lines);
+    label_lines(k, dl, k.regular, w.detail_size, {slot.x0, y + top_h, slot.x1, y + all_h},
+                LabelAlign::Left, col::kText2, bot_lines);
 }
 
 } // namespace
@@ -271,9 +302,11 @@ void TransposeMenu::popover(Kit& k, SongPort& song, const Frame& f, float below_
         const float hit = k.s(tok::kHit);
         const float gap = plan.gap;       // between two rows
         const float side = k.s(tok::kHitGap); // between two cells of a row: the dead gap
+        const bool scrolls = plan.h > shown_h + 0.5f;
+        const float scroll = scrolls ? ImGui::GetScrollY() : 0.0f;
         const float left = x + plan.pad;
         const float right = x + w - plan.pad;
-        float row = y + plan.pad;
+        float row = y + plan.pad - scroll;
 
         // The stepper: minus, the shift in force with its name, plus; then Keys (the fit strip) and
         // Reset (only while a shift is in force), each an icon.
@@ -356,6 +389,10 @@ void TransposeMenu::popover(Kit& k, SongPort& song, const Frame& f, float below_
                        std::span<const StripBar>(bars.data(), static_cast<std::size_t>(bar_count)));
         }
 
+        if (scrolls) {
+            ImGui::SetCursorScreenPos({left, y + plan.h - scroll});
+            ImGui::Dummy({1.0f, 0.0f});
+        }
         drag_scroll(k);
         dl->ChannelsSetCurrent(0);
         const ImVec2 wp = ImGui::GetWindowPos();
@@ -415,8 +452,14 @@ void ShiftOfferCard::draw(Kit& k, SongPort& song, const Frame& f, float below_y,
     const float inner_w = std::min(k.s(card_w), std::max(f.display.x - k.s(tok::kS5), 0.0f)) -
                           2.0f * k.s(tok::kS2);
     const bool one_row = aw + dw + nw + 2.0f * side <= inner_w;
-    const TransposeCardPlan plan =
-        plan_offer_card(f.display.x, below_y, f.keyboard_top, u, one_row ? 1 : 2, strip_, step);
+    const OfferWords words =
+        offer_words(k, from_keys_ ? nullptr : fits, {from_, target_, octave_move, step});
+    const float words_w =
+        std::max(1.0f, inner_w - (hit + k.s(tok::kS1)) - (from_keys_ ? 0.0f : hit + k.s(tok::kS1)));
+    const float extra_h = offer_words_extra_h(k, words, words_w, hit);
+    const float header_h = hit + extra_h;
+    const TransposeCardPlan plan = plan_offer_card(
+        f.display.x, below_y, f.keyboard_top, u, one_row ? 1 : 2, strip_, step, extra_h);
     const float gap = plan.gap; // between two rows
     const float t = ease_out(shown_p_);
     const float w = plan.w;
@@ -429,18 +472,19 @@ void ShiftOfferCard::draw(Kit& k, SongPort& song, const Frame& f, float below_y,
         ImDrawList* dl = ImGui::GetWindowDrawList();
         dl->ChannelsSplit(2);
         dl->ChannelsSetCurrent(1);
+        const bool scrolls = plan.h > shown_h + 0.5f;
+        const float scroll = scrolls ? ImGui::GetScrollY() : 0.0f;
         const float left = x + plan.pad;
         const float right = x + w - plan.pad;
-        float row = y + plan.pad;
+        float row = y + plan.pad - scroll;
 
         // What is proposed, and what it leaves off the keyboard.
         {
-            glyph(k, dl, icon::kHeight, {left + hit * 0.5f, row + hit * 0.5f}, k.s(tok::kIcon),
+            glyph(k, dl, icon::kHeight, {left + hit * 0.5f, row + header_h * 0.5f}, k.s(tok::kIcon),
                   col::kAccent);
             const float text_x = left + hit + k.s(tok::kS1);
             const float text_right = from_keys_ ? right : right - hit - k.s(tok::kS1);
-            draw_offer_words(k, dl, from_keys_ ? nullptr : fits, {from_, target_, octave_move, step},
-                             {text_x, row, text_right, row + hit});
+            draw_offer_words(k, dl, words, {text_x, row, text_right, row + header_h});
             if (!from_keys_) {
                 ChipOpts keys;
                 keys.icon = icon::kPiano;
@@ -450,11 +494,12 @@ void ShiftOfferCard::draw(Kit& k, SongPort& song, const Frame& f, float below_y,
                     keys.hit_h = hit;
                     keys.face_h = k.s(tok::kFace) * tok::popup_grow(step);
                 }
-                if (chip(k, "##offer-keys", "", {right - hit, row}, keys)) {
+                if (chip(k, "##offer-keys", "", {right - hit, row + (header_h - hit) * 0.5f},
+                         keys)) {
                     strip_ = !strip_;
                 }
             }
-            row += hit + gap;
+            row += header_h + gap;
         }
 
         // The answers.
@@ -489,6 +534,10 @@ void ShiftOfferCard::draw(Kit& k, SongPort& song, const Frame& f, float below_y,
                        pair);
         }
 
+        if (scrolls) {
+            ImGui::SetCursorScreenPos({left, y + plan.h - scroll});
+            ImGui::Dummy({1.0f, 0.0f});
+        }
         drag_scroll(k);
         dl->ChannelsSetCurrent(0);
         const ImVec2 wp = ImGui::GetWindowPos();

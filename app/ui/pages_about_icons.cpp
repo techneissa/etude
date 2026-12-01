@@ -13,7 +13,6 @@
 #include "icon_port.hpp"
 #include "kit_colour.hpp"
 #include "kit_core.hpp"
-#include "kit_fit.hpp"
 #include "kit_internal.hpp"
 #include "kit_press.hpp"
 #include "kit_state.hpp"

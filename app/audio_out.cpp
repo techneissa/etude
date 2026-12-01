@@ -3,6 +3,7 @@
 #include "crash_thread.hpp"
 #include "log_ring.hpp"
 #include "loop_wake.hpp"
+#include "thread_priority.hpp"
 
 #include <SDL3/SDL.h>
 
@@ -307,6 +308,7 @@ void AudioOut::play_midi(const MidiEvent& event) {
 }
 
 void AudioOut::callback(void* userdata, SDL_AudioStream* stream, int additional_amount, int) {
+    ensure_realtime_callback_priority(ThreadPriority::RealtimeAudio);
     auto* self = static_cast<AudioOut*>(userdata);
     const std::int64_t start = steady_ns();
     if (self->last_callback_ns_ != 0 && self->late_ns_ > 0 &&
@@ -338,6 +340,7 @@ void AudioOut::callback(void* userdata, SDL_AudioStream* stream, int additional_
 }
 
 void AudioOut::update(std::int64_t now_ns) {
+    flush_thread_priority_log();
     if (!running()) {
         reopen_lost_output();
         return;

@@ -59,11 +59,17 @@ std::vector<std::string> heading_lines(const Kit& k, const Profile& who, float t
                                        bool tight) {
     const auto wrap = [&](const std::string& text) {
         return wrap_report(text, room, [&](const std::string& line) {
-            return text_size(k.bold, k.s(title_pt), line.c_str()).x;
+            return label_width(k.bold, k.s(title_pt), line.c_str());
         });
     };
     std::vector<std::string> lines = wrap("Delete " + who.name + "?");
-    return tight && lines.size() > 1 ? wrap("Delete this profile?") : lines;
+    if (tight && lines.size() > 1) {
+        lines = wrap("Delete this profile?");
+        if (lines.size() > 1) {
+            lines = wrap("Delete profile?");
+        }
+    }
+    return lines;
 }
 
 // What is lost: the whole sentence where there is room for two lines, a shorter one where not.
@@ -122,9 +128,10 @@ void ProfileUi::draw_confirm_field(Kit& k, ImDrawList* dl, const Profile& who,
     const float inner = k.s(tok::kS3);
     std::string hint = "Type " + who.name + " to confirm";
     // A field two lines do not fit asks for "the name" where the card says it above.
-    const bool named = plan.form == ConfirmForm::Roomy || plan.lines > 1 ||
-                       heading_lines(k, who, plan.title_pt, plan.title.w(), true).front() !=
-                           "Delete this profile?";
+    const bool named =
+        plan.form == ConfirmForm::Roomy || plan.lines > 1 ||
+        heading_lines(k, who, plan.title_pt, plan.title.w(), true).front().find(who.name) !=
+            std::string::npos;
     if (named && wrapped_count(k.regular, label_size(k.s(tok::kCaption)), hint,
                                plan.field.w() - 2.0f * inner) > 2) {
         hint = "Type the name";
@@ -157,26 +164,31 @@ void ProfileUi::draw_confirm(Kit& k, const ProfileInfo& info, const Box& display
     if (typed.any) {
         keys_ = false; // a computer keyboard is in use: the on-screen one steps aside
     }
-    const float full = profile_keyboard_height(display.x1, display.y1, k.u);
+    const float full = profile_keyboard_height(display.x1, display.y1, k.u, k.u_min);
     const float shown = full * keyboard_.step(k, keys_);
     const float keys_top = keys_ ? display.y1 - full : display.y1 - shown;
     // The tight card's warning stands at the right of the heading's row: it is as wide as its words.
     const float warning_w =
-        text_size(k.bold, k.s(profile_confirm_text(tok::wide_step(display.w()))), "This can't be undone.").x + 1.0f;
-    ProfileConfirmPlan plan = plan_profile_confirm(anchor_x, top_y, display, k.u, keys_top, 1, warning_w);
+        label_width(k.bold, k.s(profile_confirm_text(tok::wide_step(display.w()))),
+                    "This can't be undone.") +
+        1.0f;
+    const auto planned = [&](int title_lines, int said_lines) {
+        return plan_profile_confirm(anchor_x, top_y, display, k.u, keys_top, title_lines, warning_w,
+                                    said_lines, k.u_min);
+    };
+    ProfileConfirmPlan plan = planned(1, 1);
     // A long name's heading takes more lines: the card is planned again with them.
     const auto lines = static_cast<int>(
         heading_lines(k, *who, plan.title_pt, plan.title.w(), plan.form == ConfirmForm::Tight).size());
     if (lines > 1 && plan.form == ConfirmForm::Roomy) {
-        plan = plan_profile_confirm(anchor_x, top_y, display, k.u, keys_top, lines, warning_w);
+        plan = planned(lines, 1);
     }
     // So with the tight card's line of what is lost, which has one line unless it asks for more.
     if (plan.form == ConfirmForm::Tight && plan.lines > 1) {
         const auto said = static_cast<int>(wrapped_count(
             k.regular, label_size(k.s(tok::kCaption)), lost_words(*who, false), plan.line[0].w()));
         if (said > 1) {
-            plan =
-                plan_profile_confirm(anchor_x, top_y, display, k.u, keys_top, 1, warning_w, said);
+            plan = planned(1, said);
         }
     }
     covers_top_ = plan.card.y0 < top_y - 0.5f;

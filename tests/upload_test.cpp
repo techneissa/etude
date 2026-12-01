@@ -22,11 +22,13 @@
 #include <cstdint>
 #include <cstdlib>
 #include <functional>
+#include <future>
 #include <memory>
 #include <netinet/in.h>
 #include <string>
 #include <sys/socket.h>
 #include <sys/time.h>
+#include <thread>
 #include <unistd.h>
 #include <vector>
 
@@ -44,7 +46,7 @@ struct Setup {
     fs::path removed = root.path / "Removed songs";
     fs::path outside = root.path / "outside";
     UploadApi api{UploadApi::Options{songs, removed, [this] { return now; },
-                                     [this] { return counter += 1234567u; }, nullptr, nullptr}};
+                                     [this] { return counter += 1234567u; }, nullptr, nullptr, nullptr, nullptr}};
     UploadService service{songs, removed};
     Setup() { fs::create_directories(outside); }
     std::string sign_in() {
@@ -439,6 +441,134 @@ TEST_CASE("upload: the song the piano has open is not renamed, moved or deleted"
     CHECK(service.remove("Classical/open.mid").ok);
 }
 
+TEST_CASE("upload: a pasted link's song lands in Songs/Inbox under the upload's rules, one at a time") {
+    // Stands in for the network: gives back `reply`, as if the link ended at `reply.final_url`.
+    struct FakeFetcher final : Fetcher {
+        FetchResult reply;
+        std::function<void()> during;
+        int fetches = 0;
+        FetchResult fetch(std::string_view, std::span<const std::string_view>, std::uint64_t,
+                          const FetchProgress&) override {
+            return {};
+        }
+        FetchResult fetch_link(std::string_view, std::uint64_t max_bytes, const FetchProgress&) override {
+            CHECK(max_bytes == kMaxFetchedBytes);
+            ++fetches;
+            if (during) {
+                during();
+            }
+            return reply;
+        }
+    } net;
+    TempDir root;
+    const fs::path songs = root.path / "Songs";
+    std::vector<std::string> linked;
+    UploadMs now = 0;
+    UploadApi::Options o{songs, root.path / "Removed songs", [&now] { return now; },
+                         [] { return std::uint32_t{1}; }, nullptr, nullptr, &net, nullptr};
+    o.linked = [&](const std::string& saved_as, const std::string& address) {
+        linked.push_back(saved_as + " <- " + address);
+    };
+    UploadApi api(o);
+    const auto fetch = [&](const std::string& address, const std::string& ended_at, const std::string& body) {
+        net.reply = {};
+        net.reply.ok = true;
+        net.reply.final_url = ended_at.empty() ? address : ended_at;
+        net.reply.body = body;
+        return api.link(address, [] { return true; }).status;
+    };
+    CHECK(fetch(" https://a.example/Minuet%20in%20G.mid#top ", "https://a.example/Minuet%20in%20G.mid",
+                midi_bytes("one")) == 200);
+    CHECK(read_file(songs / "Inbox/Minuet in G.mid") == midi_bytes("one"));
+    // The name the link ends at wins; a taken name is not replaced; an ending with no song's name
+    // leaves the pasted one.
+    CHECK(fetch("https://a.example/get.php?id=4", "https://cdn.example/Minuet%20in%20G.mid", midi_bytes("two")) == 200);
+    CHECK(read_file(songs / "Inbox/Minuet in G (2).mid") == midi_bytes("two"));
+    CHECK(read_file(songs / "Inbox/Minuet in G.mid") == midi_bytes("one"));
+    CHECK(fetch("https://a.example/Air.mid", "https://cdn.example/8f3a", midi_bytes()) == 200);
+    CHECK(linked == std::vector<std::string>{"Minuet in G.mid <- https://a.example/Minuet%20in%20G.mid",
+                                             "Minuet in G (2).mid <- https://a.example/get.php?id=4",
+                                             "Air.mid <- https://a.example/Air.mid"});
+    const std::string before = tree(root.path);
+    for (const char* address : {"https://a.example/page.html", "https://a.example/score.pdf", "https://a.example/",
+                                "https://a.example/..%2F..%2Fevil.mid", "https://a.example/.hidden.mid",
+                                "https://a.example/a%00b.mid"}) {
+        CAPTURE(address);
+        CHECK(fetch(address, "", midi_bytes()) >= 400);
+    }
+    CHECK(fetch("https://a.example/fake.mid", "", "<html>not found</html>") == 415);
+    net.reply = {};
+    net.reply.reason = "The file is too large";
+    CHECK(api.link("https://a.example/big.mid", [] { return true; }).body == "{\"error\":\"The file is too large\"}");
+    int second = 0;
+    net.during = [&] { second = api.link("https://a.example/other.mid", [] { return true; }).status; };
+    api.link("https://a.example/big.mid", [] { return true; });
+    CHECK(second == 409);
+    net.during = nullptr;
+    // A PDF or a picture is refused by its name, and a link over the limit by its length, unfetched.
+    const std::string long_link = "https://a.example/" + std::string(kMaxLinkBytes - 22, 'a') + ".mid";
+    REQUIRE(long_link.size() == kMaxLinkBytes);
+    const int fetched = net.fetches;
+    for (const std::string& address : {std::string("https://a.example/score.pdf"), std::string("https://a.example/p.PNG"),
+                                       std::string("https://a.example/p.jpg"), std::string("https://a.example/p.heic"),
+                                       "https://a.example/" + std::string(kMaxLinkBytes - 21, 'a') + ".mid"}) {
+        CAPTURE(address);
+        CHECK(fetch(address, "", midi_bytes()) >= 400);
+    }
+    CHECK(net.fetches == fetched);
+    // One time budget for the whole link, and a cut request saves nothing.
+    const UploadMs budget = std::chrono::milliseconds(kFetchTotalLimit).count();
+    net.during = [&] { now += budget; };
+    CHECK(fetch("https://a.example/late.mid", "", midi_bytes()) == 400);
+    net.during = nullptr;
+    net.reply = {true, false, 200, midi_bytes(), "", "", "https://a.example/cut.mid"};
+    CHECK(api.link("https://a.example/cut.mid", [] { return false; }).status == 400);
+    CHECK(tree(root.path) == before);
+    CHECK(linked.size() == 3);
+    // Just inside both limits it is stored.
+    net.during = [&] { now += budget - 1; };
+    CHECK(fetch(long_link, "https://a.example/long.mid", midi_bytes()) == 200);
+}
+
+TEST_CASE("upload server: when the phone's request is cut, a link's download stops and saves nothing") {
+    // Stands in for a site that never finishes: it runs until the progress says stop (or gives up).
+    struct SlowFetcher final : Fetcher {
+        std::promise<bool> stopped;
+        FetchResult fetch(std::string_view, std::span<const std::string_view>, std::uint64_t,
+                          const FetchProgress&) override {
+            return {};
+        }
+        FetchResult fetch_link(std::string_view url, std::uint64_t, const FetchProgress& progress) override {
+            bool cut = false;
+            for (int i = 0; i < 2000 && !cut; ++i) {
+                cut = !progress(0, 0);
+                std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            }
+            stopped.set_value(cut);
+            return {true, false, 200, midi_bytes(), "", "", std::string(url)};
+        }
+    };
+    const auto net = std::make_shared<SlowFetcher>();
+    std::future<bool> stopped = net->stopped.get_future();
+    Server s([&](UploadServerOptions& o) { o.links = net; });
+    const std::string cookie = s.sign_in();
+    const std::string form = "url=https%3A%2F%2Fa.example%2Fa.mid";
+    const std::string request = "POST /api/link HTTP/1.1\r\nHost: " + s.host() + "\r\nCookie: " + cookie +
+                                "\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: " +
+                                std::to_string(form.size()) + "\r\n\r\n" + form;
+    const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
+    sockaddr_in address{};
+    address.sin_family = AF_INET;
+    address.sin_port = htons(static_cast<std::uint16_t>(s.server.port()));
+    ::inet_pton(AF_INET, "127.0.0.1", &address.sin_addr);
+    REQUIRE(::connect(fd, reinterpret_cast<sockaddr*>(&address), sizeof address) == 0);
+    REQUIRE(::send(fd, request.data(), request.size(), 0) == static_cast<ssize_t>(request.size()));
+    ::close(fd); // the phone gives up
+    CHECK(stopped.get());
+    s.server.stop(); // joins the request's thread
+    CHECK_FALSE(fs::exists(s.root.path / "Songs/Inbox/a.mid"));
+}
+
 TEST_CASE("upload: the phone page's script reaches no other server and writes text, not markup") {
     const std::string html(upload_page_html());
     CHECK(html.size() > 10000);
@@ -470,6 +600,7 @@ TEST_CASE("upload server: the page is public, everything else needs the PIN, fiv
         CHECK(s.request("GET", path).status == 401);
     }
     CHECK(s.post("/api/delete", "path=a.mid", "").status == 401);
+    CHECK(s.post("/api/link", "url=https%3A%2F%2Fa.example%2Fa.mid", "").status == 401);
     CHECK(s.upload("filename=\"a.mid\"", midi_bytes(), "").status == 401);
     CHECK(s.post("/api/delete", "path=a.mid", "tv_session=" + s.server.pin()).status == 401); // the PIN is no cookie
     const std::string cookie = s.sign_in();

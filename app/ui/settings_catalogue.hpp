@@ -42,6 +42,16 @@ enum class Setting : std::uint8_t {
     SheetNaming,
     SheetChords,
     SheetNoteColours,
+    SheetColourBy,
+    SheetPlayedFade,
+    SheetPaper,
+    SectionsOnSheet,
+    SheetBarNumbers,
+    SheetSize,
+    SheetFingering,
+    SheetLyrics,
+    SheetDynamics,
+    SheetPedal,
     KeyLabel,
     // Effects
     ColourScheme,
@@ -69,8 +79,11 @@ enum class Setting : std::uint8_t {
     BarStyle,
     KeepBarShown,
     BandDifficulty,
-    Renderer, // a restart applies it
-    ScreenSize, // the display's width in mm, for a panel that reports the wrong one
+    MedalAnimations,
+    MedalPosition,
+    MedalCloses,
+    Renderer,     // a restart applies it
+    ScreenSize,   // the display's width in mm, for a panel that reports the wrong one
     LearnColours, // the shade of each Learn section: four rows of a palette and a reset
     // Practice
     Hands, // a song whose file does not name the hands: where the notes divide, kept per song
@@ -148,11 +161,14 @@ struct Drawn {
     Page page = Page::Notes; // when on neither the bar nor the library
     Setting setting = Setting::NoteStyle;
     bool in_library = false;
-    int column = 0; // the page's column the row was drawn in (0 left, 1 right), see `column_of`
+    // The page's column the row was drawn in (0 left, 1 right, see `column_of`); -1 in a pane of a
+    // split page, which lays its rows across both.
+    int column = 0;
 };
 
-// The column of its page a setting must be drawn in, when the page fixes it: the Practice page's
-// right column holds the metronome and the accompaniment, the sound that plays with the song.
+// The column of its page a setting must be drawn in, when the page fixes it: the whole Practice
+// page's right column holds the metronome and the accompaniment, the sound that plays with the song
+// (split, they are a pane of their own).
 // -1 for a setting whose column is not fixed.
 int fixed_column(Setting s);
 
@@ -180,6 +196,8 @@ void clear_page();
 // The page's rows go on in its next column (`Columns::next`, whether or not the window is wide
 // enough to draw two); `set_page` starts at the first.
 void next_column();
+// The rows from here on are in a pane of a split page, whose columns are not the page's.
+void in_pane(bool drawing);
 void set_library(bool drawing);
 void drawn(Setting s);
 } // namespace catalogue_sweep

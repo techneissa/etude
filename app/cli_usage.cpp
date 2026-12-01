@@ -19,6 +19,9 @@ void print_developer_options() {
         "  --ear-seed N   developer: the Learn ear card asks the same questions every run\n"
         "  --fake-clock-hz N  developer: the clock moves 1/N s a frame (scripted headless runs)\n"
         "  --combo-fixed N  developer: the scene shows combo N whatever the song does\n"
+        "  --medal-demo TIERS  developer: celebrate a medal of each tier named (5, or 1,5,8);\n"
+        "                 --medal-corner puts it at the top right, --medal-still stops its\n"
+        "                 motion and --medal-at MS holds it at that moment\n"
         "  --drill-demo   developer: a Learn drill (G major, right hand) open in the player with an\n"
         "                 invented run's \"How it went\" card over it\n"
         "  --melodies-demo  developer: the Learn Melodies page with invented best scores, some pieces\n"
@@ -86,7 +89,7 @@ void print_developer_options() {
         "  --crash-test segv|bus|ill|fpe|abort|throw  developer: crashes on purpose once started\n"
         "  --fake-volume DIR  developer: DIR is the only USB stick, while the folder exists\n"
         "  --fake-share running|none  developer: the network folder tile shows this answer\n"
-        "  --sources-open network|usb  developer: the Add songs page starts with that view open\n"
+        "  --sources-open network|usb|web  developer: the Add songs page starts with that view open\n"
         "  --watch-log DIR  developer: print what the folder watcher sees in DIR, until Ctrl-C\n");
 }
 

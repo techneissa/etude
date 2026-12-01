@@ -78,6 +78,7 @@ struct FollowRig {
     Song song = plain_song(20);
     FlowEvaluator targets;
     FollowTempo follow;
+    FollowPace pace;
     Transport t;
 
     explicit FollowRig(std::initializer_list<double> starts) {
@@ -97,6 +98,7 @@ struct FollowRig {
         for (const TransportOp& op : drain(t)) {
             targets.apply(op);
             follow.apply(op, targets);
+            pace.apply(op);
         }
         const FollowDirective d = follow.update(sec(s), targets);
         t.set_follow_percent(sec(s), d.percent);
@@ -573,6 +575,11 @@ TEST_CASE("follow tempo: two seconds of silence with a note due waits, and any k
     CHECK(go.excuse_from_ns == sec(10.125));
     CHECK(go.excuse_to_ns > sec(12.0)); // the press that started it again is not a wrong note
     CHECK(rig.run(12.125, 16.0) == 100); // caught up
+    // What the run keeps of it: the slowest speed and the share of the song played slower.
+    const RunFollow kept = rig.pace.result(100);
+    CHECK(kept.slowest_percent == 75);
+    CHECK(kept.slowed_percent > 0);
+    CHECK(kept.slowed_percent < 100);
 }
 
 TEST_CASE("follow tempo: a wait cut short by a pause releases the clock at the next play") {

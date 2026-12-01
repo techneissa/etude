@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// How the Effects page lays out in the body the sheet gives it, with no ImGui in it. Sizes in points; `u` is the
-// kit's unit (points per design point).
+// How the Effects page lays out in the body the sheet gives it, with no ImGui in it. Sizes in
+// points; `u` is the kit's unit (points per design point).
 //
 // The page is the live preview and six blocks. Colours: the scheme chips; the palettes (the six
 // built-in and the two saved ones); the scheme's swatches. Hit effects: the hit-effect tiles; the
@@ -13,16 +13,19 @@
 // screen to show the colour on a falling note, where it fits. The first of these arrangements that
 // fits the body's height, with nothing to scroll, in the picking state as well:
 // - Whole: two columns, the colours (chips, swatches, then the palettes or the colour control) left
-//   and the preview with the effects (or the quick picks) right. The swatches sit under the chips so
-//   they stay where they are when the control opens beneath them.
+//   and the preview with the effects (or the quick picks) right. The swatches sit under the chips
+//   so they stay where they are when the control opens beneath them.
 // - Split in two halves, a Colours | Hit effects switch in the header showing one at a time. The
-//   effects half is the preview, the hit tiles and the press rows beside the screen rows. The colours
-//   half is the chips and palettes (or the control) beside the preview and the swatches (or the
-//   quick picks) (`SplitColumns`), or, when that is too tall, the stacked form (`SplitStacked`): the
-//   preview across the full width at the top of both halves, and under it the chips, palettes and
-//   swatches (Colours) or the hit tiles and press rows beside the screen rows (Hit effects). While
-//   picking, the stacked form is the preview (where it fits) over the colour control and the quick
-//   picks in two columns with nothing else (no chips or swatches).
+//   effects half is the preview, the hit tiles and the press rows beside the screen rows. The
+//   colours half is the chips and palettes (or the control) beside the preview and the swatches (or
+//   the quick picks) (`SplitColumns`), or, when that is too tall, the stacked form
+//   (`SplitStacked`): the preview across the full width at the top of both halves, and under it the
+//   chips, palettes and swatches (Colours) or the hit tiles and press rows beside the screen rows
+//   (Hit effects). While picking, the stacked form is the preview (where it fits) over the colour
+//   control and the quick picks in two columns with nothing else (no chips or swatches). Where the
+//   preview would not fit over the chips, palettes and swatches one under the other, the chips and
+//   swatches go beside the palettes under it (`stacked_two`); a body shorter than the quick picks
+//   draws them without their heading (`short_picks`).
 #pragma once
 
 #include "tokens.hpp"
@@ -48,7 +51,7 @@ inline constexpr float kSquareMaxH = 260.0f;
 inline constexpr int kRecentRows = static_cast<int>(kRecentColours / kQuickColumns);
 inline constexpr int kMostSwatches = 12;
 inline constexpr float kPreviewAspect = 0.3f; // height over width
-inline constexpr float kPreviewMinH = 72.0f;
+inline constexpr float kPreviewMinH = 64.0f;
 inline constexpr float kPreviewMaxH = 160.0f;
 inline constexpr float kHitTileH = tok::kHit + tok::kS4; // a picture over its caption
 inline constexpr int kHitTiles = 4;
@@ -147,6 +150,8 @@ struct ColoursLayout {
     float stacked_preview_h = 0.0f;
     float stacked_pick_preview_h = 0.0f;
     float stacked_effects_h = 0.0f; // the stacked effects half: the preview over its two columns
+    bool stacked_two = false;       // stacked colours: chips and swatches beside the palettes
+    bool short_picks = false;       // stacked: the quick picks without their own heading
     // The tallest column of each arrangement, with the preview at its share of the width: the
     // height each needs.
     float whole_h = 0.0f;
@@ -200,17 +205,25 @@ inline ColoursLayout colours_layout(float w, float h, float u) {
     l.split_columns_h = std::max({l.chip_h + g + std::max(palettes, picker),
                                   preview + g + std::max(swatches, quicks), l.effects_half_h});
     const float stacked_closed = l.chip_h + g + palettes_height(w, u) + g + swatches_height(w, u);
-    const float stacked_pick = std::max(picker_height(l.pick_left_w, u), quicks);
+    // Quick picks taller than the whole body go without their heading, the grid saying what it is.
+    l.short_picks = h < quicks;
+    const float stacked_pick =
+        std::max(picker_height(l.pick_left_w, u), l.short_picks ? quicks - kSectionH * u : quicks);
     // Under the preview the effects half has the tiles and the press rows beside the screen rows.
     const float effects_below = std::max(l.tiles_h + g + l.press_h, l.screen_h);
-    const float stacked_body = std::max({stacked_closed, stacked_pick, effects_below});
+    // Two columns under the preview: the five chips need their hit areas in one.
+    const float two_closed = std::max(l.chip_h + g + swatches, palettes);
+    const float chips_w = (tok::kCell * static_cast<float>(kSchemeChips) - tok::kHitGap) * u;
+    l.stacked_two =
+        c >= chips_w && h - g - stacked_closed < kPreviewMinH * u && two_closed < stacked_closed;
+    const float closed = l.stacked_two ? two_closed : stacked_closed;
+    const float stacked_body = std::max({closed, stacked_pick, effects_below});
     l.stacked_preview_h = std::clamp(std::floor(h - g - stacked_body), kPreviewMinH * u,
                                      kPreviewMaxH * u);
     const bool pick_fits = h - g - stacked_pick >= l.stacked_preview_h;
     l.stacked_pick_preview_h = pick_fits ? l.stacked_preview_h : 0.0f;
-    const float stacked_h = std::max(
-        l.stacked_preview_h + g + stacked_closed,
-        stacked_pick + (pick_fits ? l.stacked_preview_h + g : 0.0f));
+    const float stacked_h = std::max(l.stacked_preview_h + g + closed,
+                                     stacked_pick + (pick_fits ? l.stacked_preview_h + g : 0.0f));
     l.stacked_effects_h = l.stacked_preview_h + g + effects_below;
     l.split_stacked_h = std::max(stacked_h, l.stacked_effects_h);
 

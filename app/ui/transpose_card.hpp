@@ -69,9 +69,11 @@ inline TransposeCardPlan plan_transpose_card(float display_w, float below_y, flo
 
 // The offer card: what it proposes (with the strip toggle), then its answers in `answer_rows` rows
 // (one when the three chips share a line, two when they wrap), then the strip. `step` is
-// `tok::wide_step` of the window (the popup rule): a wider card with taller rows.
+// `tok::wide_step` of the window (the popup rule): a wider card with taller rows. `extra_h` is the
+// height wrapped offer words need past one row.
 inline TransposeCardPlan plan_offer_card(float display_w, float below_y, float keyboard_top,
-                                         float u, int answer_rows, bool strip, int step = 0) {
+                                         float u, int answer_rows, bool strip, int step = 0,
+                                         float extra_h = 0.0f) {
     TransposeCardPlan p;
     p.pad = tok::kS2 * u;
     p.gap = tok::kHitGap * u;
@@ -79,7 +81,7 @@ inline TransposeCardPlan plan_offer_card(float display_w, float below_y, float k
                    std::max(display_w - tok::kS5 * u, 0.0f));
     const int rows = 1 + std::max(answer_rows, 1);
     p.h = 2.0f * p.pad + static_cast<float>(rows) * tok::kHit * tok::popup_grow(step) * u +
-          static_cast<float>(rows - 1) * p.gap;
+          static_cast<float>(rows - 1) * p.gap + std::max(0.0f, extra_h);
     if (strip) {
         p.h += p.gap + strip_height(2, u);
     }

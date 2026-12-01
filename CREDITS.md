@@ -24,6 +24,8 @@ Etude is free software under the GPL-3.0-or-later; see [LICENSE](LICENSE). It is
 | [KISS FFT](https://github.com/mborgerding/kissfft) | BSD-3-Clause |
 | [Monocypher](https://monocypher.org) | BSD-2-Clause or CC0 |
 
+The licence texts are in [`third_party/licences`](third_party/licences) and, for the fonts and icons, [`third_party/font-licences`](third_party/font-licences); every release carries both.
+
 Sheet music is engraved by Verovio in the Bravura music font, drawn by lunasvg and plutovg. Since Verovio is LGPL-3.0, a binary that includes it is conveyed under the GPL-3.0.
 
 ## Fonts and icons
@@ -33,6 +35,8 @@ Sheet music is engraved by Verovio in the Bravura music font, drawn by lunasvg a
 | [Bravura](https://github.com/steinbergmedia/bravura) music font, whose treble clef is also the app icon | OFL, Steinberg Media Technologies GmbH |
 | [Atkinson Hyperlegible](https://brailleinstitute.org/freefont), the app's font | OFL, Braille Institute |
 | [Noto Music](https://fonts.google.com/noto/specimen/Noto+Music), the flat and sharp signs | OFL |
+| [M PLUS 1p](https://fonts.google.com/specimen/M+PLUS+1p), Greek, Cyrillic and Japanese letters | OFL, The M+ Project Authors |
+| [Noto Naskh Arabic](https://fonts.google.com/noto/specimen/Noto+Naskh+Arabic), Arabic letters | OFL, The Noto Project Authors |
 | [Lucide](https://lucide.dev) icons, also the small icons in the README (`docs-public/icons`, from Lucide 1.55.0) | ISC |
 | The hands | drawn in-house |
 | The icons that change state morph with a C++ port of the technique of [morphicons](https://github.com/guillermolg00/morphicons) | MIT, Copyright (c) 2026 Guillermo |
@@ -48,6 +52,10 @@ terms: [`app/assets/brands/README.md`](app/assets/brands/README.md).
 | [OpenScore](https://github.com/OpenScore), from the picture of its GitHub account | logo of OpenScore, used only to name and link to the source; no stated licence |
 | [DCMLab](https://github.com/DCMLab), from the picture of its GitHub account | logo of DCMLab, used only to name and link to the source; no stated licence |
 | [HymnWiki](https://www.hymnwiki.org), from https://www.hymnwiki.org/wiki/hymnwiki.png | logo of HymnWiki, used only to name and link to the source; no stated licence |
+| [The Session](https://thesession.org), from https://thesession.org/apple-touch-icon.png | logo of The Session, used only to name and link to the site; no stated licence |
+| [IMSLP](https://imslp.org), from https://imslp.org/imslp.png | logo of IMSLP, used only to name and link to the site; no stated licence |
+| [CPDL](https://www.cpdl.org): "CPDL logo" by Susan Partlan, from https://commons.wikimedia.org/wiki/File:CPDL_logo.png | [CC BY-SA 3.0](http://creativecommons.org/licenses/by-sa/3.0/), unchanged |
+| [MuseScore.com](https://musescore.com), from https://commons.wikimedia.org/wiki/File:MuseScore_Logo_2024.svg | marked public domain; a trademark of its owner, used only to name and link to the site |
 | GitHub, Buy Me a Coffee | each brand's own terms for its mark |
 
 ## Music and sound

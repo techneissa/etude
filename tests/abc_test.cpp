@@ -485,6 +485,15 @@ TEST_CASE("abc: damaged and odd input loads what it can, or says why, and never 
     CHECK(capped.song.notes.size() <= kMaxScoreNotes);
     CHECK(mentions(capped.warnings, "more notes"));
 
+    // A warning quotes a header value up to 64 bytes and no longer, so a broken file's whole line
+    // never reaches a message.
+    for (const std::size_t length : {std::size_t{64}, std::size_t{65}}) {
+        const std::string value(length, 'q');
+        const ScoreLoadResult odd = music("CDEF|]", "K:" + value);
+        CHECK(mentions(odd.warnings, "not understood"));
+        CHECK(mentions(odd.warnings, value) == (length == 64));
+    }
+
     // A very long line, a huge number of bars and of voices stay linear.
     CHECK(music(std::string(100000, 'C')).ok);
     std::string bars;

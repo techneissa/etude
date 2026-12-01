@@ -65,6 +65,8 @@ void HistoryStore::publish_loaded(HistoryState next) {
     std::lock_guard lock(mutex_);
     loaded_runs_ = std::move(thread_runs_);
     thread_runs_.clear();
+    loaded_ear_ = std::move(thread_ear_);
+    thread_ear_.clear();
     loaded_profile_rows_ = std::move(thread_profile_rows_);
     thread_profile_rows_.clear();
     loaded_profile_settings_ = std::move(thread_profile_settings_);
@@ -181,15 +183,13 @@ void HistoryStore::read_only_phase() {
         std::string why;
         // A database this build cannot read as it is (an older schema the other etude has not
         // migrated yet, or damage) counts as empty: nothing here may change it.
-        const bool readable = db_.query_int("PRAGMA user_version", version) == SQLITE_OK &&
-                              version == migrations_.back().version &&
-                              load_profiles(why) == Attempt::Ready &&
-                              load_runs(why) == Attempt::Ready &&
-                              load_prefs(why) == Attempt::Ready &&
-                              load_groups(why) == Attempt::Ready &&
-                              load_sources(why) == Attempt::Ready &&
-                              load_versions(why) == Attempt::Ready &&
-                              load_practice(why) == Attempt::Ready;
+        const bool readable =
+            db_.query_int("PRAGMA user_version", version) == SQLITE_OK &&
+            version == migrations_.back().version && load_profiles(why) == Attempt::Ready &&
+            load_runs(why) == Attempt::Ready && load_ear(why) == Attempt::Ready &&
+            load_prefs(why) == Attempt::Ready && load_groups(why) == Attempt::Ready &&
+            load_sources(why) == Attempt::Ready && load_versions(why) == Attempt::Ready &&
+            load_practice(why) == Attempt::Ready;
         if (!readable) {
             // Also what an earlier start's unfinished write looks like to a reader: only a
             // read-write start can roll it back, and the next normal one does.
@@ -200,6 +200,7 @@ void HistoryStore::read_only_phase() {
             thread_versions_.clear();
             thread_practice_.clear();
             thread_runs_.clear();
+            thread_ear_.clear();
             thread_prefs_.clear();
             thread_groups_.clear();
             thread_sources_.clear();
@@ -355,6 +356,9 @@ std::string loss_text(const JournalHeld& lost) {
     if (lost.library > 0) {
         parts.push_back(count_of(lost.library, "library change", "library changes"));
     }
+    if (lost.ear > 0) {
+        parts.push_back(count_of(lost.ear, "Ear answer", "Ear answers"));
+    }
     std::string text;
     for (std::size_t i = 0; i < parts.size(); ++i) {
         text += i == 0 ? "" : i + 1 == parts.size() ? " and " : ", ";
@@ -393,7 +397,9 @@ void HistoryStore::collect_held_jobs(std::vector<JournalEntry>& entries, std::ve
             }
             continue;
         }
-        if (!job.profiles.empty()) {
+        if (job.ear) {
+            one(JournalEarAnswer{*job.ear, job.profile_id}, {0, 0, 0, 1});
+        } else if (!job.profiles.empty()) {
             one(JournalProfiles{std::move(job.profiles)});
         } else if (job.delete_profile != 0) {
             one(JournalProfileDelete{job.delete_profile});
@@ -453,6 +459,7 @@ void HistoryStore::keep_held_jobs(std::string_view why) {
         total.runs += h.runs;
         total.practice += h.practice;
         total.library += h.library;
+        total.ear += h.ear;
     };
     for (std::size_t i = 0; i < held.size(); ++i) {
         add(all, held[i]);
@@ -462,7 +469,8 @@ void HistoryStore::keep_held_jobs(std::string_view why) {
     }
     const auto counts = [](const JournalHeld& h) {
         return std::to_string(h.runs) + " runs, " + std::to_string(h.practice) +
-               " practice settings and " + std::to_string(h.library) + " library changes";
+               " practice settings, " + std::to_string(h.library) + " library changes and " +
+               std::to_string(h.ear) + " Ear answers";
     };
     if (appended.saved == entries.size()) {
         log("history: " + counts(all) + " not written to " + path().string() + " (" +
@@ -498,7 +506,8 @@ void HistoryStore::note_write_result(const Job& job, bool other, int rc, const s
         if (job.delete_profile != 0) {
             deletion_reports_.emplace_back(job.delete_profile, false); // it is still there
         }
-        errors_.push_back(job.extra != Job::Extra::None
+        errors_.push_back(job.ear ? "Could not save the Ear answer: " + message
+                          : job.extra != Job::Extra::None
                               ? "Could not read or pin the run's notes: " + message
                           : is_profile_job(job) ? "Could not save the profile: " + message
                                                 : "Could not save the song's details: " + message);
@@ -531,15 +540,16 @@ void HistoryStore::write_phase() {
         const auto started = std::chrono::steady_clock::now();
         const bool prefs = !job.prefs.empty() || !job.groups.empty() || !job.sources.empty() ||
                            !job.versions.empty() || job.practice_hash != 0 ||
-                           job.extra != Job::Extra::None || is_profile_job(job);
-        const int rc = job.extra != Job::Extra::None   ? run_events_job(job)
-                       : is_profile_job(job)           ? write_profile_job(job)
-                       : job.practice_hash != 0        ? write_practice(job)
-                       : !job.groups.empty()   ? write_groups(job)
-                       : !job.prefs.empty()    ? write_prefs(job)
-                       : !job.sources.empty()  ? write_sources(job)
-                       : !job.versions.empty() ? write_versions(job)
-                                               : write_run(job);
+                           job.extra != Job::Extra::None || job.ear || is_profile_job(job);
+        const int rc = job.extra != Job::Extra::None ? run_events_job(job)
+                       : job.ear                     ? write_ear(job)
+                       : is_profile_job(job)         ? write_profile_job(job)
+                       : job.practice_hash != 0      ? write_practice(job)
+                       : !job.groups.empty()         ? write_groups(job)
+                       : !job.prefs.empty()          ? write_prefs(job)
+                       : !job.sources.empty()        ? write_sources(job)
+                       : !job.versions.empty()       ? write_versions(job)
+                                                     : write_run(job);
         std::string message = rc == SQLITE_OK ? std::string() : db_.error_message();
         if (rc != SQLITE_OK && message == "not an error") {
             message = sqlite3_errstr(rc); // the statement's reset cleared the connection's text

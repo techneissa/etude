@@ -622,6 +622,7 @@ class SongController {
     FlowEvaluator flow_;
     WaitEvaluator wait_;
     FollowTempo follow_tempo_; // hears every op; the presses and its say only in Follow Mode
+    FollowPace follow_pace_;   // how slow the run's clock went
     TranspositionSource source_;
     KeyRange keyboard_{0, 127};
     int semitones_ = 0;

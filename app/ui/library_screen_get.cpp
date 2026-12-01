@@ -10,7 +10,6 @@
 #include "kit_chip.hpp"
 #include "kit_colour.hpp"
 #include "kit_core.hpp"
-#include "kit_fit.hpp"
 #include "kit_icon.hpp"
 #include "kit_press.hpp"
 #include "kit_state.hpp"
@@ -147,7 +146,7 @@ float LibraryScreen::draw_get_songs(Kit& k, UiModel& model, LibraryPort& port, I
         glyph(k, dl, lib_icon::kGlobe, {x0 + icon_size * 0.5f, y + hit * 0.5f}, icon_size,
               col::kText2);
         float hx = x0 + icon_size + k.s(tok::kS2);
-        const float name_w = text_size(k.bold, label, "Get songs").x;
+        const float name_w = label_width(k.bold, label, "Get songs");
         label_at(k, dl, k.bold, label, {hx, y, hx + name_w, y + hit}, LabelAlign::Left,
                  col::kText2, "Get songs");
         hx += name_w + k.s(tok::kS2);

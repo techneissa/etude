@@ -47,6 +47,9 @@ struct LoadedSong {
     std::uint64_t fingerprint = 0;
     std::string tune;
     bool abc_chords = false;
+    // Built-in MusicXML for in-memory examples (the Settings > Sheet Music live preview); empty for
+    // songs loaded from disk.
+    std::string sheet_xml;
     // How hard each bar is and the song as a whole (difficulty.hpp), rated by the loader on its own
     // thread so the frame thread only reads it. Null for a song built without a loader.
     std::shared_ptr<const SongDifficulty> difficulty;

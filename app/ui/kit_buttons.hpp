@@ -9,8 +9,9 @@
 namespace etude::app::ui {
 
 // An icon button with a long-press label, `size` square hit, drawn smaller. `danger` turns red.
+// The hit is never under `least_hit` points (`tok::kHit` at the UI's scale when 0).
 bool icon_action(Kit& k, const char* id, const char* icon, const char* label, float size,
-                 bool enabled, bool danger = false, bool armed = false);
+                 bool enabled, bool danger = false, bool armed = false, float least_hit = 0.0f);
 // A full-width quiet button: icon + text. A second tap within 3 s is needed when `confirm`.
 bool text_button(Kit& k, const char* id, const char* icon, const char* label, bool confirm,
                  const char* confirm_label = nullptr);

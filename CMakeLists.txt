@@ -55,6 +55,21 @@ if(ETUDE_CCACHE AND NOT CMAKE_C_COMPILER_LAUNCHER AND NOT CMAKE_CXX_COMPILER_LAU
   endif()
 endif()
 
+# mold, when it is installed (`sudo apt install mold`), links a Linux Debug build: GNU ld takes
+# most of the time of a rebuild after an edit in core or app, which mold more than halves. Release
+# builds (the Pi's, CI's) keep the system linker. Off with -DETUDE_MOLD=OFF.
+option(ETUDE_MOLD "Link Linux Debug builds with mold when it is installed" ON)
+if(ETUDE_MOLD AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_BUILD_TYPE STREQUAL "Debug")
+  include(CheckLinkerFlag)
+  # Asked again on every configure, so mold installed after the first build is used.
+  unset(ETUDE_HAS_MOLD CACHE)
+  check_linker_flag(CXX -fuse-ld=mold ETUDE_HAS_MOLD)
+  if(ETUDE_HAS_MOLD)
+    add_link_options(-fuse-ld=mold)
+    message(STATUS "linker: mold")
+  endif()
+endif()
+
 # Warnings for our own targets only, not for fetched dependencies.
 add_library(etude_warnings INTERFACE)
 target_compile_options(etude_warnings INTERFACE -Wall -Wextra -Wpedantic -Wshadow -Wconversion)

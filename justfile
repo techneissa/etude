@@ -15,7 +15,7 @@ build:
 run: build
     {{build_dir}}/app/etude
 
-# Build, then run the unit-test files the diff against origin/main touches (scripts/test-scope.py: name matches, direct includers, and the files that name a changed path; `--since REF` diffs against REF instead, so a fix round tests its own edits) and the settings check when settings code changed, each waiting for any other checkout's heavy check; the size, cut-text and CMake source-list checks run every time. The scope falls back to everything when it cannot be worked out (no origin/main, a CMake change beyond file names in a list, or a shared header changed). `just test --all` runs the full suite (the batch gate's ci-linux runs it too)
+# Build, then run the unit-test files the diff against origin/main touches (scripts/test-scope.py: name matches, direct includers, and the files that name a changed path; `--since REF` diffs against REF instead, so a fix round tests its own edits) and the settings check when settings code changed, each waiting for any other checkout's heavy check; the size, cut-text, label-width, ALL CAPS, CMake source-list and Verovio/lunasvg checks run every time. The scope falls back to everything when it cannot be worked out (no origin/main, a CMake change beyond file names in a list, or a shared header changed). `just test --all` runs the full suite (the batch gate's ci-linux runs it too)
 [positional-arguments]
 test *args: build
     #!/usr/bin/env bash
@@ -32,7 +32,10 @@ test *args: build
     done
     scripts/ui-run.sh python3 -I scripts/size-check.py
     scripts/ui-run.sh python3 -I scripts/cut-text-check.py
+    scripts/ui-run.sh python3 -I scripts/text-width-check.py
+    scripts/ui-run.sh python3 -I scripts/all-caps-check.py
     scripts/ui-run.sh python3 -I scripts/cmake-order-check.py
+    scripts/ui-run.sh python3 -I scripts/verovio-lunasvg-check.py
     # Exit 3: a test file is not in tests/CMakeLists.txt (it names it on stderr); anything else
     # that goes wrong runs everything.
     rc=0
@@ -161,44 +164,22 @@ pi-setup *args:
 icons *args:
     python3 scripts/make-icons.py {{args}}
 
-# Format C++ files changed against origin/main (plus staged, unstaged and untracked), or the named files
+# Format the C++ lines changed since the branch left origin/main, uncommitted edits too (new untracked files whole); or format the named files whole
 [positional-arguments]
 format *files:
     #!/usr/bin/env bash
     set -euo pipefail
-    targets=()
     if [ $# -gt 0 ]; then
-        targets=("$@")
-    else
-        git rev-parse --is-inside-work-tree >/dev/null 2>&1 || {
-            echo "format: not a git checkout; pass file paths explicitly" >&2
-            exit 1
-        }
-        dirs=(core app helper tools tests)
-        base=$(git merge-base HEAD origin/main 2>/dev/null || git rev-parse --verify HEAD 2>/dev/null || true)
-        add_if_cpp() {
-            case "$1" in
-                *.cpp|*.hpp|*.h|*.cc|*.mm)
-                    if [ -f "$1" ]; then
-                        targets+=("$1")
-                    fi
-                    ;;
-            esac
-        }
-        if [ -n "$base" ]; then
-            while IFS= read -r -d '' f; do
-                add_if_cpp "$f"
-            done < <(git diff --name-only -z --diff-filter=ACMR "$base" -- "${dirs[@]}")
-        fi
-        while IFS= read -r -d '' f; do
-            add_if_cpp "$f"
-        done < <(git ls-files --others --exclude-standard -z -- "${dirs[@]}")
+        clang-format -i -- "$@"
+        exit
     fi
-    if [ ${#targets[@]} -eq 0 ]; then
-        echo "format: no changed C++ files"
-        exit 0
-    fi
-    clang-format -i -- "${targets[@]}"
+    dirs=(core app helper tools tests)
+    base=$(git merge-base HEAD origin/main 2>/dev/null || echo HEAD)
+    # git clang-format exits 1 after it rewrites something.
+    git clang-format --binary clang-format --force --extensions cpp,hpp,h,cc,mm "$base" -- "${dirs[@]}" || [ $? = 1 ]
+    git ls-files --others --exclude-standard -z -- "${dirs[@]}" | while IFS= read -r -d '' f; do
+        case "$f" in *.cpp|*.hpp|*.h|*.cc|*.mm) clang-format -i -- "$f" ;; esac
+    done
 
 # Delete the build directory
 clean:

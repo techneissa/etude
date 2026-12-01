@@ -131,6 +131,7 @@ struct LibraryViewData {
     std::vector<std::uint8_t> in_here;
     std::vector<std::uint32_t> song_collection;
     std::size_t collection_count = 0;
+    std::uint32_t inbox_folder = kNoLibraryCollection; // which collection is Songs/Inbox
     std::vector<std::uint32_t> group_offsets;
     std::vector<std::uint32_t> group_songs;
     std::vector<std::uint64_t> group_ids;
@@ -199,6 +200,9 @@ void compute_library_collections(std::span<const std::shared_ptr<const LibraryRa
                                  std::string_view parent, std::vector<Collection>& collections,
                                  std::vector<std::uint32_t>& song_collection);
 
+// Which of `collections` is Songs/Inbox, where uploads go (kNoLibraryCollection: none).
+std::uint32_t inbox_folder_of(std::span<const Collection> collections);
+
 void compute_alpha_from_slots(std::span<const std::uint32_t> order,
                               std::span<const std::uint8_t> slots, AlphaIndex& out);
 
@@ -211,11 +215,10 @@ struct ShelfScratch {
 
 void compute_library_shelves(std::span<const std::uint32_t> shown,
                              std::span<const BrowseSection> sections,
-                             std::span<const BrowseSong> facts,
-                             std::span<const std::uint8_t> inbox,
+                             std::span<const BrowseSong> facts, std::span<const std::uint8_t> inbox,
                              std::span<const std::uint8_t> in_here,
                              std::span<const std::uint32_t> song_collection,
-                             std::size_t collection_count,
+                             std::size_t collection_count, std::uint32_t inbox_folder,
                              std::span<const std::uint32_t> group_offsets,
                              std::span<const std::uint32_t> group_songs, const BrowseOrder& order,
                              const LibraryScope& scope, bool searching,

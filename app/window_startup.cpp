@@ -24,6 +24,7 @@
 #include <chrono>
 #include <cstdint>
 #include <cstdlib>
+#include <ctime>
 #include <filesystem>
 #include <memory>
 #include <optional>
@@ -35,6 +36,32 @@
 #include <vector>
 
 namespace etude::app {
+
+namespace {
+
+bool library_panel(std::optional<etude::app::PanelTab> panel) {
+    if (!panel) {
+        return false;
+    }
+    switch (*panel) {
+    case etude::app::PanelTab::Library:
+    case etude::app::PanelTab::LearnMelodies:
+    case etude::app::PanelTab::Progress:
+    case etude::app::PanelTab::Household:
+    case etude::app::PanelTab::Medals:
+    case etude::app::PanelTab::MedalsLadder:
+        return true;
+    default:
+        return false;
+    }
+}
+
+bool settles_library_at_start(const WindowOptions& opt) {
+    return !opt.frame_log &&
+           (opt.script.has_steps() || (opt.audit.active() && library_panel(opt.panel)));
+}
+
+} // namespace
 
 // The folders the library lists: the per-user Songs folder, the repository's test songs in a
 // developer build, the one a developer run downloads into, and the app's own with the songs that
@@ -64,7 +91,8 @@ etude::app::FolderWatcher::Options songs_watch_options(const std::filesystem::pa
 
 std::unique_ptr<etude::app::ui::UploadPort>
 make_upload_port(const WindowOptions& opt, const std::filesystem::path& write_dir,
-                 etude::app::OpenSongBox& open_song, const etude::app::SongLengthBook& lengths) {
+                 etude::app::OpenSongBox& open_song, etude::app::LinkedSongs& linked,
+                 const etude::app::SongLengthBook& lengths) {
     if (!opt.upload_demo.empty()) {
         return std::make_unique<etude::app::DemoUploadPort>(opt.upload_demo);
     }
@@ -79,6 +107,11 @@ make_upload_port(const WindowOptions& opt, const std::filesystem::path& write_di
         options.bind = {opt.upload_bind};
     }
     options.open_song = [&open_song] { return open_song.get(); };
+    options.links = std::make_shared<etude::app::CurlFetcher>();
+    options.linked = [&linked](const std::string& saved_as, const std::string& address) {
+        linked.add(saved_as, address);
+        etude::app::wake_loop(etude::app::WakeSource::Upload);
+    };
     options.song_length = [&lengths](const std::filesystem::path& file) {
         return lengths.get(file);
     };
@@ -104,6 +137,8 @@ make_sources(const WindowOptions& opt, const std::filesystem::path& write_dir) {
     auto sources = std::make_unique<etude::app::SourcesController>(std::move(options));
     if (opt.sources_open == "network") {
         sources->set_open(etude::app::ui::SourcesSheet::Network);
+    } else if (opt.sources_open == "web") {
+        sources->set_open(etude::app::ui::SourcesSheet::Web);
     } else if (opt.sources_open == "usb") {
         sources->set_open(etude::app::ui::SourcesSheet::Usb);
     }
@@ -212,6 +247,7 @@ WindowBase::WindowBase(WindowOptions& options, const WindowHandles& handles)
     setup_songs();
     restore_saved_session();
     apply_run_options();
+    settle_library();
 }
 
 void WindowBase::load_saved_state() {
@@ -236,6 +272,9 @@ void WindowBase::scan_library() {
     if (opt.script.has_steps() || opt.audit.active()) {
         library_view.set_async_view(opt.frame_log && !opt.audit.active());
         library.wait_for_listing();
+        if (settles_library_at_start(opt)) {
+            library.wait_until_settled();
+        }
     }
 }
 
@@ -254,6 +293,7 @@ void WindowBase::start_catalogues() {
     about_port->set_beta_versions(model.app.update_beta_versions);
     catalogues.start();
     library_view.set_catalogues(&catalogues);
+    library_view.set_linked(&linked_songs);
 }
 
 void WindowBase::choose_input() {
@@ -371,6 +411,24 @@ void WindowBase::apply_run_options() {
     }
     persist.adopt(to_save()); // the options are for this run; only a later change is saved
     practice_sync.adopt();
+}
+
+void WindowBase::settle_library() {
+    if (!settles_library_at_start(opt)) {
+        return;
+    }
+    // Wait for the history and finish the catalogue sync and version grouping before the first
+    // frame, so the library opens at a fixed layout and scroll position.
+    history.wait_until_settled(std::chrono::seconds(10));
+    poll_history();
+    const std::time_t wall = std::time(nullptr);
+    library_view.set_today(
+        etude::local_day_from_utc(static_cast<std::int64_t>(wall), local_utc_offset_s(wall)));
+    library_view.set_utc_offset_s(local_utc_offset_s(wall));
+    library_view.set_current(song_index);
+    library_view.catalogue().set_group_versions(model.app.group_versions);
+    library_view.set_keyboard(session.layout.range());
+    library_view.settle(static_cast<std::int64_t>(wall));
 }
 
 WindowState::WindowState(WindowOptions& options, const WindowHandles& handles)

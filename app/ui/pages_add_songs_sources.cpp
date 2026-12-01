@@ -87,8 +87,7 @@ std::string network_tile_detail(Kit& k, const NetworkView& view, float room) {
         break;
     }
     const std::string full = "Shared as etude \u00b7 " + share_windows_address();
-    return text_size(k.regular, k.s(tok::kBody), full.c_str()).x <= room ? full
-                                                                         : "Shared as etude";
+    return label_width(k.regular, k.s(tok::kBody), full.c_str()) <= room ? full : "Shared as etude";
 }
 
 std::string usb_tile_detail(const UsbView& v) {

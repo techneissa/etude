@@ -241,7 +241,7 @@ float menu_words_w(const Kit& k, const char* glyph_text, const char* hint, float
     float room = w - 2.0f * k.s(tok::kS3) - keep_right;
     room -= glyph_text != nullptr ? k.s(tok::kIcon) + k.s(tok::kS3) : 0.0f;
     room -=
-        hint != nullptr ? text_size(k.regular, k.s(tok::kCaption), hint).x + k.s(tok::kS2) : 0.0f;
+        hint != nullptr ? label_width(k.regular, k.s(tok::kCaption), hint) + k.s(tok::kS2) : 0.0f;
     return std::max(1.0f, room);
 }
 } // namespace

@@ -2,8 +2,10 @@
 #include "pages.hpp"
 #include "tempo.hpp"
 
+#include "add_songs_sources.hpp"
 #include "colour_widgets.hpp"
 #include "hands_row.hpp"
+#include "icon_audit.hpp"
 #include "icons.hpp"
 #include "input_port.hpp"
 #include "item_probe.hpp"
@@ -16,6 +18,7 @@
 #include "kit_state.hpp"
 #include "kit_text.hpp"
 #include "pages_columns.hpp"
+#include "pages_split.hpp"
 #include "preview.hpp"
 #include "row_layout.hpp"
 #include "screen_size.hpp"
@@ -54,7 +57,7 @@ int g_grade_restore = kMaxGradeOpacity;
 // width (shorter than the other pages' previews, so the page fits at 1366x768).
 constexpr float kNotesLeftShare = 0.54f;
 constexpr float kNotesPreviewAspect = 5.0f / 16.0f;
-
+constexpr float kNotesSplitPreviewAspect = 3.0f / 16.0f;
 // Effects (colour_widgets.cpp).
 void page_colours(Kit& k, UiModel& model, ImVec2 body) { colours_page(k, model, body); }
 
@@ -99,51 +102,11 @@ void block_layout_row(Kit& k, LookSettings& look) {
     }
 }
 
-// The sheet music's note names as one row, like the falling notes' own: off, or which names. The
-// switch (Note names) and the choice of names (C D E, Do Re Mi) stay two settings.
-void sheet_names_row(Kit& k, LookSettings& look) {
-    constexpr Seg kSheetNaming[] = {{nullptr, "Off"}, {nullptr, "C D E"}, {nullptr, "Do Re Mi"}};
-    int shown = sheet_names_choice(look);
-    catalogue_sweep::drawn(Setting::NamesOnSheet);
-    catalogue_sweep::drawn(Setting::SheetNaming);
-    if (segmented(k, "sheet-naming", icon::kNames, "Names", kSheetNaming, &shown,
-                  "Each note's name above the top staff's notes and below the others', with the "
-                  "octave number and sharps or flats as above.")) {
-        set_sheet_names_choice(look, shown);
-    }
-}
-
-// Sheet music's reading helps; the sheet's corner has the same two switches.
-void sheet_music_rows(Kit& k, LookSettings& look) {
-    section(k, "Sheet music");
-    sheet_names_row(k, look);
-    // A recognised chord as one lead-sheet symbol ("C/E"), as the chord label names it.
-    constexpr Seg kSheetChords[] = {{nullptr, "Notes"}, {nullptr, "Symbols"}};
-    int sheet_chords = static_cast<int>(look.sheet_chords);
-    catalogue_sweep::drawn(Setting::SheetChords);
-    if (segmented(k, "sheet-chords", icon::kChord, "Chords", kSheetChords, &sheet_chords,
-                  "A chord on the sheet as its notes' names, or as one chord symbol such as C/E.")) {
-        look.sheet_chords = static_cast<SheetChords>(sheet_chords);
-    }
-    catalogue_sweep::drawn(Setting::SheetNoteColours);
-    switch_row(k, icon::kPalette, "Note colours", &look.sheet_note_colours,
-               "Each note head outlined in its note's colour, the colours Colour by Note gives the "
-               "blocks; a played note still turns green.");
-}
-
-// Notes. First column, what the falling notes look like: the live preview, the style, then its
-// strength, glow and block layout, then what is drawn around them (beat lines, the C markers, the
-// song's key). Second column, what the notes say: the names on the notes and keys, their spelling
-// and octave numbers, then the sheet music's names.
-void page_notes(Kit& k, UiModel& model, int columns) {
-    LookSettings& look = model.look;
-    // The first column is a little wider than half, so all eight style tiles keep one row.
-    Columns cols(k, columns, kNotesLeftShare);
+void notes_blocks_top_rows(Kit& k, LookSettings& look, float preview_aspect) {
     // The live preview first: every control below changes it at once. Short, so the page fits.
     if (k.preview != nullptr) {
         const float width = ImGui::GetContentRegionAvail().x;
-        k.preview->draw(k, look, width, std::round(width * kNotesPreviewAspect),
-                        PreviewLoop::Played);
+        k.preview->draw(k, look, width, std::round(width * preview_aspect), PreviewLoop::Played);
         ImGui::Dummy({1.0f, k.s(2.0f)});
     }
     catalogue_sweep::drawn(Setting::NoteStyle);
@@ -155,6 +118,9 @@ void page_notes(Kit& k, UiModel& model, int columns) {
     catalogue_sweep::drawn(Setting::BlockGlow);
     slider_row_int(k, icon::kSparks, "Block glow", &look.block_glow, kMinBlockGlow, kMaxBlockGlow,
                    Unit::Percent, nullptr, look_defaults().block_glow);
+}
+
+void notes_blocks_bottom_rows(Kit& k, LookSettings& look) {
     block_layout_row(k, look);
     constexpr Seg kBeatLines[] = {
         {nullptr, "Off"}, {nullptr, "Beat"}, {nullptr, "Half"}, {nullptr, "Bar"}};
@@ -172,8 +138,12 @@ void page_notes(Kit& k, UiModel& model, int columns) {
     catalogue_sweep::drawn(Setting::KeyLabel);
     switch_row(k, icon::kFitSong, "Key", &look.show_key,
                "The song's key, such as G major, faint at the bottom left above the keyboard.");
-    cols.next();
-    section(k, "Note names");
+}
+
+void notes_names_top_rows(Kit& k, LookSettings& look, bool show_section) {
+    if (show_section) {
+        section(k, "Note names");
+    }
     constexpr Seg kModes[] = {{nullptr, "Off"}, {nullptr, "C D E"}, {nullptr, "Do Re Mi"}};
     int mode = static_cast<int>(look.name_mode);
     catalogue_sweep::drawn(Setting::NameMode);
@@ -204,6 +174,9 @@ void page_notes(Kit& k, UiModel& model, int columns) {
                   "in G major); C# and Db always use sharps or always flats.")) {
         look.names_spelling = static_cast<NameSpelling>(spelling);
     }
+}
+
+void notes_names_bottom_rows(Kit& k, LookSettings& look) {
     // A black key's block is thin, so its name is the letter with a small accidental, inside the
     // block: Auto where it fits, Always at the smallest size even if it spills past the block,
     // Off none. Three choices on one row: a tap moves to the next.
@@ -225,7 +198,41 @@ void page_notes(Kit& k, UiModel& model, int columns) {
                   "keyboards. It numbers every octave shown, on names and C markers.")) {
         look.octave_numbering = static_cast<OctaveNumbering>(numbering);
     }
-    sheet_music_rows(k, look);
+}
+
+// A split Notes page's panes: the blocks (0), then the note names.
+void notes_pane_body(Kit& k, LookSettings& look, int columns, int pane) {
+    if (pane == 0) {
+        Columns cols(k, columns, kNotesLeftShare);
+        notes_blocks_top_rows(k, look, kNotesSplitPreviewAspect);
+        cols.next();
+        notes_blocks_bottom_rows(k, look);
+    } else {
+        Columns cols(k, columns);
+        notes_names_top_rows(k, look, false);
+        cols.next();
+        notes_names_bottom_rows(k, look);
+    }
+}
+
+// Notes. First column, what the falling notes look like: the live preview, the style, then its
+// strength, glow and block layout, then what is drawn around them (beat lines, the C markers, the
+// song's key). Second column, what the notes say: the names on the notes and keys, their spelling,
+// black key names and octave numbers. When two columns cannot hold both without scrolling, the
+// header switches between the two halves and each lays out across both columns.
+void page_notes(Kit& k, UiModel& model, int columns, ImVec2 body) {
+    LookSettings& look = model.look;
+    if (!page_is_split(k, model, Page::Notes, columns, body)) {
+        // The first column is a little wider than half, so all eight style tiles keep one row.
+        Columns cols(k, columns, kNotesLeftShare);
+        notes_blocks_top_rows(k, look, kNotesPreviewAspect);
+        notes_blocks_bottom_rows(k, look);
+        cols.next();
+        notes_names_top_rows(k, look, true);
+        notes_names_bottom_rows(k, look);
+        return;
+    }
+    split_panes(Page::Notes, body, [&](int pane) { notes_pane_body(k, look, columns, pane); });
 }
 
 const char* key_size_label(KeySize s) {
@@ -320,34 +327,96 @@ void key_size_row(Kit& k, LookSettings& look) {
     }
 }
 
-// Rows that belong together sit together (#468). The first column is the song screen: what the notes
-// area shows (Show, the chord names and their size), how far ahead the notes fall, then the keyboard
-// (its height, its key size) and last the grade words. The second is the app around it: the bar (its
-// style, keeping it shown, the difficulty on its band), the renderer and screen size, Learn colours.
-void page_view(Kit& k, UiModel& model, int columns) {
+void view_screen_top_rows(Kit& k, UiModel& model) {
     LookSettings& look = model.look;
-    Columns cols(k, columns);
     view_mode_row(k, model);
     catalogue_sweep::drawn(Setting::ChordName);
     switch_row(k, icon::kChord, "Chord name", &look.chord_label);
     catalogue_sweep::drawn(Setting::ChordNameSize);
     slider_row(k, icon::kTextSize, "Size", &look.chord_label_size, kMinChordLabelSize,
-               kMaxChordLabelSize, 100.0f, Unit::Percent, 0, nullptr, look_defaults().chord_label_size);
+               kMaxChordLabelSize, 100.0f, Unit::Percent, 0, nullptr,
+               look_defaults().chord_label_size);
     catalogue_sweep::drawn(Setting::NotesAhead);
     slider_row(k, icon::kSeconds, "Notes ahead", &look.visible_seconds, kMinVisibleSeconds,
-               kMaxVisibleSeconds, 1.0f, Unit::Seconds, 1, nullptr, look_defaults().visible_seconds);
+               kMaxVisibleSeconds, 1.0f, Unit::Seconds, 1, nullptr,
+               look_defaults().visible_seconds);
     catalogue_sweep::drawn(Setting::KeyboardHeight);
     slider_row(k, icon::kHeight, "Keyboard", &look.keyboard_height, kMinKeyboardHeight,
                kMaxKeyboardHeight, 100.0f, Unit::Percent, 0, nullptr,
                look_defaults().keyboard_height);
+}
+
+void view_screen_bottom_rows(Kit& k, LookSettings& look) {
     key_size_row(k, look);
     grade_word_rows(k, look);
-    cols.next();
+}
+
+// How a medal earned is shown after playing.
+void medal_rows(Kit& k, UiModel& model) {
+    catalogue_sweep::drawn(Setting::MedalAnimations);
+    switch_row(k, icon::kAward, "Medal animations", &model.app.medal_animation);
+    constexpr Seg kPlaces[] = {{nullptr, "Middle"}, {nullptr, "Top right"}};
+    int place = model.app.medal_corner ? 1 : 0;
+    catalogue_sweep::drawn(Setting::MedalPosition);
+    if (segmented(k, "medal-position", icon::kAward, "Medal position", kPlaces, &place)) {
+        model.app.medal_corner = place == 1;
+    }
+    constexpr int kCloseS[] = {0, 5, 7, 10, 15};
+    constexpr Seg kCloses[] = {
+        {nullptr, "Off"}, {nullptr, "5s"}, {nullptr, "7s"}, {nullptr, "10s"}, {nullptr, "15s"}};
+    // A value from a hand-edited file shows as the next longer choice.
+    int close = static_cast<int>(
+        std::lower_bound(std::begin(kCloseS), std::end(kCloseS), model.app.medal_close_s) -
+        std::begin(kCloseS));
+    catalogue_sweep::drawn(Setting::MedalCloses);
+    if (segmented(k, "medal-closes", icon::kAward, "Medal closes after", kCloses, &close)) {
+        model.app.medal_close_s = kCloseS[close];
+    }
+}
+
+void view_app_top_rows(Kit& k, UiModel& model) {
     bar_style_row(k, model);
     renderer_row(k, model);
+    medal_rows(k, model);
+}
+
+void view_app_bottom_rows(Kit& k, UiModel& model) {
     screen_size_row(k, model);
     section(k, "Learn colours");
     learn_colour_rows(k, model);
+}
+
+// A split View page's panes: the song screen (0), then the app.
+void view_pane_body(Kit& k, UiModel& model, int columns, int pane) {
+    Columns cols(k, columns);
+    if (pane == 0) {
+        view_screen_top_rows(k, model);
+        cols.next();
+        view_screen_bottom_rows(k, model.look);
+    } else {
+        view_app_top_rows(k, model);
+        cols.next();
+        view_app_bottom_rows(k, model);
+    }
+}
+
+// Rows that belong together sit together (#468). The first column is the song screen: what the notes
+// area shows (Show, the chord names and their size), how far ahead the notes fall, then the keyboard
+// (its height, its key size) and last the grade words. The second is the app around it: the bar (its
+// style, keeping it shown, the difficulty on its band), the renderer and screen size, Learn colours.
+// When two columns cannot hold both without scrolling, the header switches between the two halves
+// and each half lays out across both columns.
+void page_view(Kit& k, UiModel& model, int columns, ImVec2 body) {
+    if (!page_is_split(k, model, Page::View, columns, body)) {
+        Columns cols(k, columns);
+        view_screen_top_rows(k, model);
+        view_screen_bottom_rows(k, model.look);
+        cols.next();
+        view_app_top_rows(k, model);
+        view_app_bottom_rows(k, model);
+        return;
+    }
+    split_panes(Page::View, body, [&](int pane) { view_pane_body(k, model, columns, pane); });
 }
 
 // The hands of a song whose file does not name them, kept per song: they follow the sheet's staves
@@ -394,10 +463,8 @@ void hands_rows(Kit& k) {
     store->SetInt(state_id, static_cast<int>(state.pending_serial));
 }
 
-// The practice settings, then the metronome's own, in a column of their own. Its on-off switch and
-// the count-in are on the bar and in the tempo popover.
-void page_practice(Kit& k, UiModel& model, int columns) {
-    Columns cols(k, columns);
+// The hands and the hit window.
+void practice_window_rows(Kit& k, UiModel& model) {
     hands_rows(k);
     catalogue_sweep::drawn(Setting::HitWindow);
     // One setting in one group: three quick choices, then the slider that sets any value as a
@@ -412,6 +479,10 @@ void page_practice(Kit& k, UiModel& model, int columns) {
                    Unit::Milliseconds,
                    "How early or late a note may be and still count, in Flow mode.",
                    app_defaults().hit_window_ms);
+}
+
+// The score, moving around the song and the replays kept.
+void practice_run_rows(Kit& k, UiModel& model) {
     catalogue_sweep::drawn(Setting::WeightedScore);
     switch_row(k, icon::kGauge, "Weight score by difficulty", &model.app.weighted_score,
                "The results card also shows a score where a hard bar counts more than an easy one.");
@@ -436,12 +507,12 @@ void page_practice(Kit& k, UiModel& model, int columns) {
                    "The newest runs keep their played notes for replay; older runs keep scores only. "
                    "A pinned run always stays. A lower number applies after your next run.",
                    app_defaults().run_events_kept);
-    cols.next();
-    section(k, "Metronome");
-    metronome_rows(k, model);
+}
+
+// The song's other instruments (voice, strings, ...): whether songs start with them sounding, and
+// how loud. Each song's own choice is the accompaniment button on the bar.
+void accompaniment_rows(Kit& k, UiModel& model) {
     section(k, "Accompaniment");
-    // The song's other instruments (voice, strings, ...): whether songs start with them sounding,
-    // and how loud. Each song's own choice is the accompaniment button on the bar.
     catalogue_sweep::drawn(Setting::AccompanimentOn);
     switch_row(k, icon::kListMusic, "Accompaniment", &model.app.accompaniment,
                "A song's voice, strings or other instruments sound with it, whatever the song sound "
@@ -450,6 +521,37 @@ void page_practice(Kit& k, UiModel& model, int columns) {
     slider_row_int(k, icon::kSoundBoth, "Accompaniment volume", &model.app.accompaniment_volume, 0,
                    kMaxAccompanimentVolume, Unit::Percent, nullptr,
                    app_defaults().accompaniment_volume);
+}
+
+// The practice settings, then the metronome's own and the accompaniment, in a column of their own.
+// The metronome's on-off switch and the count-in are on the bar and in the tempo popover. When two
+// columns cannot hold both without scrolling, the header switches between the two halves and each
+// lays out across both columns.
+void page_practice(Kit& k, UiModel& model, int columns, ImVec2 body) {
+    if (!page_is_split(k, model, Page::Practice, columns, body)) {
+        Columns cols(k, columns);
+        practice_window_rows(k, model);
+        practice_run_rows(k, model);
+        cols.next();
+        section(k, "Metronome");
+        metronome_sound_rows(k, model);
+        metronome_beat_rows(k, model);
+        accompaniment_rows(k, model);
+        return;
+    }
+    split_panes(Page::Practice, body, [&](int pane) {
+        Columns cols(k, columns);
+        if (pane == 0) {
+            practice_window_rows(k, model);
+            cols.next();
+            practice_run_rows(k, model);
+        } else {
+            metronome_sound_rows(k, model);
+            cols.next();
+            metronome_beat_rows(k, model);
+            accompaniment_rows(k, model);
+        }
+    });
 }
 } // namespace
 
@@ -512,6 +614,8 @@ const char* page_icon(Page p) {
     switch (p) {
     case Page::Notes:
         return icon::kNames;
+    case Page::SheetMusic:
+        return icon::kListMusic;
     case Page::Colours:
         return icon::kPalette;
     case Page::View:
@@ -530,43 +634,52 @@ const char* page_icon(Page p) {
     return "";
 }
 
-void draw_page_header(Kit& k, Page p, ImVec2 body, int columns) {
-    (void)columns;
+void draw_page_header(Kit& k, Page p, const UiModel& model, int columns, ImVec2 body) {
     if (p == Page::Colours) {
         colours_header(k, body);
+    } else if (p == Page::AddSongs) {
+        find_songs_header(k, body);
+    } else {
+        split_pane_header(k, model, p, columns, body);
     }
 }
 
 Page draw_page(Kit& k, Page p, UiModel& model, int columns, ImVec2 body) {
     catalogue_sweep::set_page(p);
-    row_scope(static_cast<int>(p) + 1); // each page measures its own columns
+    // Each page (and each pane of a split one) measures its own columns.
+    const int scope = page_is_split(k, model, p, columns, body) ? pane_scope(p, shown_pane(p))
+                                                                : static_cast<int>(p) + 1;
+    row_scope(scope);
     // The page's first frame measures its labels and is not seen (row_layout.hpp).
-    const RowMeasure measure(static_cast<int>(p) + 1);
+    const RowMeasure measure(scope);
     Page next = p;
     switch (p) {
     case Page::Notes:
-        page_notes(k, model, columns);
+        page_notes(k, model, columns, body);
+        break;
+    case Page::SheetMusic:
+        page_sheet_music(k, model, columns, body);
         break;
     case Page::Colours:
         page_colours(k, model, body);
         break;
     case Page::View:
-        page_view(k, model, columns);
+        page_view(k, model, columns, body);
         break;
     case Page::Configs:
         page_configs(k, model, columns);
         break;
     case Page::Practice:
-        page_practice(k, model, columns);
+        page_practice(k, model, columns, body);
         break;
     case Page::Input:
-        page_input(k, model, columns);
+        page_input(k, model, columns, body);
         break;
     case Page::AddSongs:
         page_add_songs(k, model, columns);
         break;
     case Page::About:
-        page_about(k, model, columns);
+        page_about(k, model, columns, body);
         break;
     }
     catalogue_sweep::clear_page();

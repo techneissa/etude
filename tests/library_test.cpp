@@ -8,6 +8,7 @@
 #include "../app/song_library.hpp"
 #include "../app/usb_import.hpp"
 #include "../app/usb_scan.hpp"
+#include "etude/arabic_text.hpp"
 #include "etude/content_hash.hpp"
 #include "etude/library.hpp"
 #include "etude/library_groups.hpp"
@@ -135,6 +136,51 @@ struct StickRig {
 std::string tune_bytes(const std::string& tag) { return midi_bytes(tag); }
 
 } // namespace
+
+TEST_CASE(
+    "arabic names: letters take their joined shapes and each line reads in its own direction") {
+    struct Row {
+        const char* written;
+        const char* shaped; // in the order written
+        const char* drawn;  // from the left
+    };
+    const Row rows[] = {
+        // بيت: beh starting, yeh between, teh ending.
+        {"\u0628\u064A\u062A", "\uFE91\uFEF4\uFE96", "\uFE96\uFEF4\uFE91"},
+        // سلام: lam and alef are one ligature, and the meem after it stands alone.
+        {"\u0633\u0644\u0627\u0645", "\uFEB3\uFEFC\uFEE1", "\uFEE1\uFEFC\uFEB3"},
+        // مَد: a vowel mark does not break the join, and stays on its letter.
+        {"\u0645\u064E\u062F", "\uFEE3\u064E\uFEAA", "\uFEAA\u064E\uFEE3"},
+        // Piano أغنية (live): the Latin keeps its place around the Arabic.
+        {"Piano \u0623\u063A\u0646\u064A\u0629 (live)",
+         "Piano \uFE83\uFECF\uFEE8\uFEF4\uFE94 (live)",
+         "Piano \uFE94\uFEF4\uFEE8\uFECF\uFE83 (live)"},
+        // أغنية Official Video: the first letter is Arabic, so it stands at the right.
+        {"\u0623\u063A\u0646\u064A\u0629 Official Video",
+         "\uFE83\uFECF\uFEE8\uFEF4\uFE94 Official Video",
+         "Official Video \uFE94\uFEF4\uFEE8\uFECF\uFE83"},
+        // بيت  سيارة: two spaces are two spaces, and the line still reads from the right.
+        {"\u0628\u064A\u062A  \u0633\u064A\u0627\u0631\u0629",
+         "\uFE91\uFEF4\uFE96  \uFEB3\uFEF4\uFE8E\uFEAD\uFE93",
+         "\uFE93\uFEAD\uFE8E\uFEF4\uFEB3  \uFE96\uFEF4\uFE91"},
+        // أغنية (12): read from the right, the number kept whole and the brackets facing it.
+        {"\u0623\u063A\u0646\u064A\u0629 (12)", "\uFE83\uFECF\uFEE8\uFEF4\uFE94 (12)",
+         "(12) \uFE94\uFEF4\uFEE8\uFECF\uFE83"},
+        // بيت · 3 songs: a field after a dot keeps its place.
+        {"\u0628\u064A\u062A \u00B7 3 songs", "\uFE91\uFEF4\uFE96 \u00B7 3 songs",
+         "\uFE96\uFEF4\uFE91 \u00B7 3 songs"},
+    };
+    std::string shaped;
+    std::string drawn;
+    for (const Row& row : rows) {
+        CAPTURE(row.written);
+        shape_arabic_into(row.written, shaped);
+        CHECK(shaped == row.shaped);
+        CHECK_FALSE(needs_arabic_shaping(shaped)); // measured and wrapped text is shaped once
+        visual_order_into(shaped, drawn);
+        CHECK(drawn == row.drawn);
+    }
+}
 
 TEST_CASE("entry: hash, duration, notes per hand and pitch range; a file with no notes or not MIDI is refused") {
     Track right;

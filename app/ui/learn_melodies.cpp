@@ -5,9 +5,9 @@
 
 #include "icon_audit.hpp"
 #include "icons.hpp"
+#include "kit_card.hpp"
 #include "kit_colour.hpp"
 #include "kit_core.hpp"
-#include "kit_fit.hpp"
 #include "kit_icon.hpp"
 #include "kit_press.hpp"
 #include "kit_state.hpp"
@@ -53,6 +53,42 @@ std::size_t button_kind(const MelodyPathProgress& p) {
     return p.started ? 1 : 0;
 }
 
+constexpr const char* kLibraryName = "From your library";
+const char* library_words(const LibraryTiles& library) {
+    return library.pieces.empty() ? "No song fits a step yet. Add one from its details."
+                                  : "Sorted into the 5 steps by stars, hands and range";
+}
+
+MelodyPathProgress path_progress(const MelodyBook& book, const MelodyPath& path) {
+    // The manifest's parser refuses a path over `kMelodyMaxPieces`, so every piece is counted.
+    std::array<int, kMelodyMaxPieces> best{};
+    const std::size_t count = path.pieces.size();
+    for (std::size_t i = 0; i < count; ++i) {
+        best[i] = book.pieces[path.pieces[i]].best_permille;
+    }
+    return melody_path_progress(std::span<const int>(best.data(), count));
+}
+
+// What "Next ·" is followed by: the piece's title, its version and its goal, or "All passed".
+FitText next_words(const MelodyBook& book, const MelodyPath& path,
+                   const MelodyPathProgress& progress) {
+    FitText words;
+    if (progress.next < 0) {
+        words.assign("All passed");
+        return words;
+    }
+    const MelodyPiece& piece = book.pieces[path.pieces[static_cast<std::size_t>(progress.next)]];
+    // The goal reads on after the title, so its first letter is a small one.
+    const char small = static_cast<char>(std::tolower(static_cast<unsigned char>(piece.goal[0])));
+    if (piece.tag.empty()) {
+        words.format("%s: %c%s", piece.title.c_str(), small, piece.goal.c_str() + 1);
+    } else {
+        words.format("%s (%s): %c%s", piece.title.c_str(), piece.tag.c_str(), small,
+                     piece.goal.c_str() + 1);
+    }
+    return words;
+}
+
 Box clipped(const Box& a, const Box& b) {
     return {std::max(a.x0, b.x0), std::max(a.y0, b.y0), std::min(a.x1, b.x1), std::min(a.y1, b.y1)};
 }
@@ -87,50 +123,19 @@ void draw_badge(Kit& k, const Box& badge, const char* id, bool passed, bool next
 
 } // namespace
 
-MelodiesView::MelodiesView() { page_drag_.set_axis(ScrollDrag::Axis::Vertical, true); }
-
 bool MelodiesView::moving() const {
-    return page_drag_.busy() || std::any_of(strips_.begin(), strips_.end(),
+    return page_.drag.busy() || std::any_of(strips_.begin(), strips_.end(),
                                             [](const ChipStrip& s) { return s.busy(); });
 }
 
 void MelodiesView::cancel() {
-    page_drag_.cancel();
+    page_.drag.cancel();
     for (ChipStrip& s : strips_) {
         s.cancel();
     }
 }
 
 // ---- Touch --------------------------------------------------------------------------------------
-
-// The pointer on the page: a drag or a wheel moves it down and up, and a touch that became a scroll
-// is no tap on the tile under it.
-void MelodiesView::page_pointer(Kit& k, const Box& body, float max_scroll_pt) {
-    const ImGuiIO& io = ImGui::GetIO();
-    const bool hovered = ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem) &&
-                         body.holds({io.MousePos.x, io.MousePos.y, io.MousePos.x, io.MousePos.y});
-    const float px = io.MousePos.x / k.u;
-    const float py = io.MousePos.y / k.u;
-    const float max_dp = max_scroll_pt / k.u;
-    if (ImGui::IsMouseClicked(0) && hovered) {
-        page_drag_.press(px, py, k.now, io.MouseSource != ImGuiMouseSource_Mouse);
-    }
-    if (hovered && io.MouseWheel != 0.0f) {
-        scroll_ = std::clamp(scroll_ - io.MouseWheel * learn_tok::kStripWheel, 0.0f, max_dp);
-    }
-    if (page_drag_.busy()) {
-        if (ImGui::IsMouseDown(0)) {
-            page_drag_.move(px, py, k.now);
-        } else {
-            page_drag_.release(px, py, k.now);
-        }
-    }
-    const ScrollDrag::Step step = page_drag_.update(k.now, false, scroll_, max_dp);
-    scroll_ = std::clamp(scroll_ + step.scroll_by, 0.0f, max_dp);
-    if (step.took_touch) {
-        ImGui::ClearActiveID();
-    }
-}
 
 // The pointer on one path's row: a press on it may become a sideways scroll (the tile under it lets
 // go), and the wheel's sideways turn scrolls it.
@@ -160,59 +165,158 @@ void MelodiesView::row_pointer(Kit& k, std::size_t path, const Box& view) {
     }
 }
 
-MelodiesLayout MelodiesView::begin(Kit& k, const Box& area, const MelodyNeeds& needs) {
-    const MelodiesLayout first = melodies_layout(area, k.u, needs, scroll_ * k.u);
-    page_pointer(k, first.body, first.max_scroll);
-    return melodies_layout(area, k.u, needs, scroll_ * k.u);
+MelodiesLayout MelodiesView::begin(Kit& k, const Box& area, MelodyNeeds needs,
+                                   const MelodyBook& book, const LibraryTiles& library) {
+    fit_words(k, area, needs, book, library);
+    const MelodiesLayout first = melodies_layout(area, k.u, needs, page_.at * k.u);
+    page_.pointer(k, first.body, first.max_scroll);
+    return melodies_layout(area, k.u, needs, page_.at * k.u);
 }
 
-// ---- Titles -------------------------------------------------------------------------------------
+// ---- Words --------------------------------------------------------------------------------------
 
-// Each title as one line, or two where it is wider than `width`: as many words as fit on the first,
-// the rest on the second, cut short with an ellipsis if it is still too wide. Made once for a width
-// and size, never in a frame that changed neither.
-void MelodiesView::wrap_titles(Kit& k, const std::vector<MelodyPiece>& pieces, std::vector<Title>& out,
-                               float width, float size, bool two_lines) {
+// Each piece's title whole: one line, or two split between words so the longer is shortest
+// ("Twinkle Twinkle / Little Star", not "Twinkle Twinkle Little / Star"), or as many as it takes;
+// the goal or composer under it the same. Made once for a width and size, never in a frame that
+// changed neither.
+void MelodiesView::wrap_titles(Kit& k, const std::vector<MelodyPiece>& pieces,
+                               std::vector<Title>& out, const MelodyTileBoxes& shape, float size,
+                               bool goal, bool library) {
+    const float width = shape.title.w();
+    const float caption = k.s(tok::kCaption);
+    const float under_w =
+        !goal ? width : shape.goal.w() - (library ? k.s(tok::kIconSm) + k.s(tok::kS1) : 0.0f);
     out.assign(pieces.size(), Title{});
     for (std::size_t i = 0; i < pieces.size(); ++i) {
         const std::string& whole = pieces[i].title;
         Title& t = out[i];
-        // A tagged piece's pill takes its place after the title, so a second line gives it room.
-        float room = width;
-        if (!pieces[i].tag.empty() && two_lines) {
+        if (!pieces[i].tag.empty()) {
             t.tag_w = label_width(k.regular, k.s(melody_tok::kTagPt), pieces[i].tag.c_str()) + 2.0f * k.s(tok::kS2);
-            room = width - t.tag_w - k.s(tok::kS1);
         }
-        if (text_size(k.bold, size, whole.c_str()).x <= width) {
-            t.line[0].assign(whole);
-            continue;
-        }
-        if (!two_lines) {
-            t.line[0] = fit(k.bold, size, whole, width);
-            continue;
-        }
-        // The split between two words that makes the longer line shortest, so "Twinkle Twinkle / Little
-        // Star" and not "Twinkle Twinkle Little / Star".
-        std::size_t cut = 0;
-        float best = 0.0f;
-        for (std::size_t at = whole.find(' '); at != std::string::npos; at = whole.find(' ', at + 1)) {
-            const float a = text_size(k.bold, size, whole.substr(0, at).c_str()).x;
-            const float b = text_size(k.bold, size, whole.substr(at + 1).c_str()).x;
-            const float longer = std::max(a, b);
-            if (a <= width && (cut == 0 || longer < best)) {
-                cut = at;
-                best = longer;
+        // A tagged piece's pill takes its place after the second line, which gives it room.
+        const float room = t.tag_w > 0.0f ? width - t.tag_w - k.s(tok::kS1) : width;
+        std::size_t cut = std::string::npos;
+        if (label_width(k.bold, size, whole.c_str()) <= width) {
+            t.lines.push_back(whole);
+        } else {
+            float best = 0.0f;
+            for (std::size_t at = whole.find(' '); at != std::string::npos;
+                 at = whole.find(' ', at + 1)) {
+                const float a = label_width(k.bold, size, whole.substr(0, at).c_str());
+                const float b = label_width(k.bold, size, whole.substr(at + 1).c_str());
+                const float longer = std::max(a, b);
+                if (a <= width && b <= room && (cut == std::string::npos || longer < best)) {
+                    cut = at;
+                    best = longer;
+                }
+            }
+            if (cut == std::string::npos) {
+                t.lines = wrapped_lines(k.bold, size, whole, width);
+            } else {
+                t.lines = {whole.substr(0, cut), whole.substr(cut + 1)};
             }
         }
-        if (cut == 0) {
-            t.line[0] = fit(k.bold, size, whole, width);
-            continue;
+        t.last_w = label_width(k.bold, size, t.lines.back().c_str());
+        t.tag_row =
+            t.tag_w > 0.0f && (t.lines.size() == 1 || t.last_w + k.s(tok::kS1) + t.tag_w > width);
+        // A library tile with no goal line has its composer under the title, in the same room.
+        if (goal || library) {
+            t.under = wrapped_lines(k.regular, caption, pieces[i].goal, under_w);
         }
-        t.lines = 2;
-        t.line[0].assign(whole.substr(0, cut));
-        t.line[1] = fit(k.bold, size, std::string_view(whole).substr(cut + 1), std::min(width, room));
-        t.second_w = text_size(k.bold, size, t.line[1].c_str()).x;
+        const std::size_t rows = t.lines.size() + (t.tag_row ? 1 : 0) + (goal ? 0 : t.under.size());
+        t.grow = rows > 2 ? static_cast<float>(rows - 2) * shape.title_row : 0.0f;
     }
+}
+
+float MelodiesView::next_prefix_width(const Kit& k) {
+    const float size = k.s(melody_tok::kNextWords);
+    if (std::abs(size - next_prefix_size_) > 0.01f) {
+        next_prefix_w_ = label_width(k.regular, size, "Next \xC2\xB7");
+        next_prefix_size_ = size;
+    }
+    return next_prefix_w_;
+}
+
+void MelodiesView::wrap_head(Kit& k, Head& head, const MelodySectionBoxes& s, const char* name,
+                             std::string_view words, float prefix_w) {
+    const float body = k.s(tok::kBody);
+    const float size = k.s(melody_tok::kNextWords);
+    const float width = s.next.w();
+    if (head.words == words && std::abs(head.width - width) < 0.5f &&
+        std::abs(head.size - size) < 0.01f) {
+        return;
+    }
+    head.words.assign(words);
+    head.width = width;
+    head.size = size;
+    head.name = wrapped_lines(k.bold, body, name, s.title.w());
+    head.next.clear();
+    head.stacked = false;
+    if (shows(s.next)) {
+        float room = width - (prefix_w > 0.0f ? prefix_w + k.s(tok::kS1) : 0.0f);
+        if (prefix_w > 0.0f && widest_word(k.regular, size, words) > room) {
+            head.stacked = true;
+            room = width;
+        }
+        head.next = wrapped_lines(k.regular, size, words, room);
+    }
+    const float named = head.name.size() > 1 ? lines_height(body, head.name.size()) +
+                                                   lines_height(k.s(tok::kLabel), 1)
+                                             : 0.0f;
+    const float next = lines_height(size, head.next.size() + (head.stacked ? 1 : 0));
+    head.grow = std::max(0.0f, std::max(named, next) - k.s(tok::kHit));
+}
+
+void MelodiesView::fit_words(Kit& k, const Box& area, MelodyNeeds& needs, const MelodyBook& book,
+                             const LibraryTiles& library) {
+    // The widths come from a layout with nothing grown: growing changes heights alone.
+    const MelodiesLayout lay = melodies_layout(area, k.u, needs, 0.0f);
+    const float size = k.s(lay.goal ? tok::kBody : tok::kLabel);
+    const Box tile{0.0f, 0.0f, lay.tile_w, lay.tile_h};
+    const MelodyTileBoxes shape = melody_tile_boxes(tile, lay.goal, 3, k.u);
+    if (titles_.size() != book.pieces.size() || std::abs(shape.title.w() - title_width_) >= 0.5f ||
+        std::abs(size - title_size_) >= 0.01f || title_goal_ != lay.goal) {
+        wrap_titles(k, book.pieces, titles_, shape, size, lay.goal, false);
+        title_width_ = shape.title.w();
+        title_size_ = size;
+        title_goal_ = lay.goal;
+    }
+    // What the tallest of a row's tiles adds to every one of them.
+    const auto taller = [&](const Title& t) {
+        const std::size_t more = lay.goal && t.under.size() > 1 ? t.under.size() - 1 : 0;
+        return t.grow / k.u + static_cast<float>(more) * melody_tok::kGoalLine;
+    };
+    for (std::size_t i = 0; i < static_cast<std::size_t>(lay.sections) && i < book.paths.size();
+         ++i) {
+        const MelodyPath& path = book.paths[i];
+        MelodyGrow& grow = needs.grow[i];
+        for (const std::size_t piece : path.pieces) {
+            grow.tile = std::max(grow.tile, taller(titles_[piece]));
+        }
+        const MelodyPathProgress progress = path_progress(book, path);
+        const FitText words = next_words(book, path, progress);
+        wrap_head(k, heads_[i], lay.section[i], path.title.c_str(), words.view(),
+                  progress.next < 0 ? 0.0f : next_prefix_width(k));
+        grow.head = heads_[i].grow / k.u;
+    }
+    if (!library.on) {
+        return;
+    }
+    const MelodyTileBoxes own = melody_tile_boxes(tile, lay.goal, 3, k.u, true);
+    if (library_titles_for_ != library.serial ||
+        std::abs(own.title.w() - library_title_width_) >= 0.5f ||
+        std::abs(size - library_title_size_) >= 0.01f || library_goal_ != lay.goal) {
+        wrap_titles(k, library.pieces, library_titles_, own, size, lay.goal, true);
+        library_goal_ = lay.goal;
+        library_titles_for_ = library.serial;
+        library_title_width_ = own.title.w();
+        library_title_size_ = size;
+    }
+    for (const Title& t : library_titles_) {
+        needs.library_grow.tile = std::max(needs.library_grow.tile, taller(t));
+    }
+    wrap_head(k, heads_[kMelodyMaxPaths], lay.library, kLibraryName, library_words(library), 0.0f);
+    needs.library_grow.head = heads_[kMelodyMaxPaths].grow / k.u;
 }
 
 // ---- Drawing ------------------------------------------------------------------------------------
@@ -220,28 +324,35 @@ void MelodiesView::wrap_titles(Kit& k, const std::vector<MelodyPiece>& pieces, s
 void MelodiesView::draw_title(Kit& k, const MelodyPiece& piece, const Title& title, const MelodyTileBoxes& t,
                               float size, ImVec4 ink, bool library_short) {
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    const Box top{t.title.x0, t.title.y0, t.title.x1, t.title.cy()};
-    const Box bottom{t.title.x0, t.title.cy(), t.title.x1, t.title.y1};
+    const auto row = [&](std::size_t at) {
+        const float y0 = t.title.y0 + static_cast<float>(at) * t.title_row;
+        return Box{t.title.x0, y0, t.title.x1, y0 + t.title_row};
+    };
     const bool tagged = title.tag_w > 0.0f;
-    if (library_short) {
-        label_at(k, dl, k.bold, size, top, LabelAlign::Left, ink, title.line[0].c_str());
-        const FitText detail = fit(k.regular, k.s(tok::kCaption), piece.goal, bottom.w());
-        label_at(k, dl, k.regular, k.s(tok::kCaption), bottom, LabelAlign::Left, col::kText2, detail.c_str());
-        return;
+    // One line alone is centred beside the badge.
+    const bool alone = title.lines.size() == 1 && !tagged && !library_short;
+    std::size_t at = 0;
+    for (const std::string& line : title.lines) {
+        label_at(k, dl, k.bold, size, alone ? t.title : row(at), LabelAlign::Left, ink,
+                 line.c_str());
+        ++at;
     }
-    if (title.lines == 2) {
-        label_at(k, dl, k.bold, size, top, LabelAlign::Left, ink, title.line[0].c_str());
-        label_at(k, dl, k.bold, size, bottom, LabelAlign::Left, ink, title.line[1].c_str());
-    } else {
-        label_at(k, dl, k.bold, size, tagged ? top : t.title, LabelAlign::Left, ink, title.line[0].c_str());
+    if (library_short) {
+        for (const std::string& line : title.under) {
+            label_at(k, dl, k.regular, k.s(tok::kCaption), row(at), LabelAlign::Left, col::kText2,
+                     line.c_str());
+            ++at;
+        }
+        return;
     }
     if (!tagged) {
         return;
     }
-    // The pill: a plain muted face with the tag in it, in the second line's room.
-    const float h = std::min(k.s(melody_tok::kTagH), bottom.h());
-    const float x = bottom.x0 + (title.lines == 2 ? title.second_w + k.s(tok::kS1) : 0.0f);
-    const Box pill{x, bottom.cy() - h * 0.5f, x + title.tag_w, bottom.cy() + h * 0.5f};
+    // The pill: a plain muted face with the tag in it, after the last line or in a line of its own.
+    const Box in = row(title.tag_row ? at : at - 1);
+    const float h = std::min(k.s(melody_tok::kTagH), in.h());
+    const float x = in.x0 + (title.tag_row ? 0.0f : title.last_w + k.s(tok::kS1));
+    const Box pill{x, in.cy() - h * 0.5f, x + title.tag_w, in.cy() + h * 0.5f};
     dl->AddRectFilled({pill.x0, pill.y0}, {pill.x1, pill.y1}, u32(col::kFill), h * 0.5f);
     label_at(k, dl, k.regular, k.s(melody_tok::kTagPt), {pill.x0, pill.y0, pill.x1, pill.y1}, LabelAlign::Centre,
              col::kText2, piece.tag.c_str());
@@ -258,17 +369,18 @@ void MelodiesView::draw_hands(Kit& k, const MelodyPiece& piece, const MelodyTile
         const Box icon_box{cell.x0, cell.y0, cell.x1, cell.y0 + icon_h};
         glyph(k, dl, glyph_text, {cell.cx(), icon_box.cy()}, icon_h, colour);
         audit::note(id, {icon_box.x0, icon_box.y0}, {icon_box.x1, icon_box.y1}, InkKind::Centred, false);
+        // Under the glyph, centred as a pair: the hand's letter and its key count.
         char count[16];
         std::snprintf(count, sizeof count, "%d", keys);
-        const Box slot{cell.x0 - k.s(tok::kS1), icon_box.y1 + k.s(tok::kS1), cell.x1 + k.s(tok::kS1),
-                       cell.y1};
-        label_at(k, dl, k.regular, k.s(melody_tok::kCountPt), slot, LabelAlign::Centre, col::kText2,
-                 count);
-        // The hand's letter at the lower right of the glyph.
-        const float m = k.s(melody_tok::kHandMark);
-        const Box letter{icon_box.cx() + icon_h * 0.18f, icon_box.y1 - m * 0.9f, icon_box.cx() + icon_h * 0.18f + m,
-                         icon_box.y1 + m * 0.1f};
-        label_at(k, dl, k.bold, m, letter, LabelAlign::Centre, colour, mark);
+        const float size = k.s(melody_tok::kCountPt);
+        const float gap = k.s(tok::kS1) * 0.75f;
+        const float mark_w = label_width(k.bold, size, mark);
+        const float count_w = label_width(k.regular, size, count);
+        const float x = cell.cx() - (mark_w + gap + count_w) * 0.5f;
+        const float y0 = icon_box.y1 + k.s(tok::kS1);
+        label_at(k, dl, k.bold, size, {x, y0, x + mark_w, cell.y1}, LabelAlign::Left, colour, mark);
+        label_at(k, dl, k.regular, size, {x + mark_w + gap, y0, x + mark_w + gap + count_w, cell.y1},
+                 LabelAlign::Left, col::kText2, count);
     };
     one(t.hand_left, icon::kLeftHand, "L", k.hand_left, piece.shape.left.keys(), "##melody-left");
     one(t.hand_right, icon::kRightHand, "R", k.hand_right, piece.shape.right.keys(), "##melody-right");
@@ -316,16 +428,16 @@ void MelodiesView::draw_tile(Kit& k, const MelodyPiece& piece, const Title& titl
         draw_state(k, dl, id, whole ? tile : visible, visible, st, Idle::None, radius);
         audit::note(id, {visible.x0, visible.y0}, {visible.x1, visible.y1}, InkKind::Target);
     }
-    melody_draw_border(dl, {tile.x0, tile.y0}, {tile.x1, tile.y1}, radius, k.s(melody_tok::kBorder),
-                       mark == MelodyMark::New ? 0.0f : share, u32(ink_of(melody_fill_colour(share))),
-                       u32(col::kHairline));
-    const MelodyTileBoxes t = melody_tile_boxes(tile, lay.goal, (piece.shape.left.used() ? 1 : 0) |
-                                                              (piece.shape.right.used() ? 2 : 0),
-                                                k.u, library);
+    progress_border(dl, {tile.x0, tile.y0}, {tile.x1, tile.y1}, radius, k.s(melody_tok::kBorder),
+                    mark == MelodyMark::New ? 0.0f : share, u32(ink_of(melody_fill_colour(share))),
+                    u32(col::kHairline));
+    const int hands = (piece.shape.left.used() ? 1 : 0) | (piece.shape.right.used() ? 2 : 0);
+    const MelodyTileBoxes t = melody_tile_boxes(tile, lay.goal, hands, k.u, library, title.grow,
+                                                static_cast<int>(title.under.size()));
     draw_badge(k, t.badge, id, mark == MelodyMark::Passed, next, library, library ? piece.step : place + 1,
                colour_);
-    // The title, one or two lines; a library tile with no room for a line under it has the title in
-    // one and the composer (else the file's name) in the second half of the title's room.
+    // The title; a library tile with no room for a goal line has the composer (else the file's
+    // name) under the title, in the title's room.
     const float size = k.s(lay.goal ? tok::kBody : tok::kLabel);
     const ImVec4 ink = state_ink(st, col::kText);
     draw_title(k, piece, title, t, size, ink, library && !lay.goal);
@@ -337,9 +449,13 @@ void MelodiesView::draw_tile(Kit& k, const MelodyPiece& piece, const Title& titl
             glyph(k, dl, icon::kLibrary, {t.goal.x0 + lib_icon * 0.5f, t.goal.cy()}, lib_icon, col::kText3);
             words.x0 += lib_icon + k.s(tok::kS1);
         }
-        const FitText goal = fit(k.regular, k.s(tok::kCaption), piece.goal, words.w());
-        label_at(k, dl, k.regular, k.s(tok::kCaption), words, LabelAlign::Left,
-                 next ? ink_of(colour_) : col::kText2, goal.c_str());
+        float y = words.y0;
+        for (const std::string& line : title.under) {
+            const Box slot{words.x0, y, words.x1, y + k.s(melody_tok::kGoalLine)};
+            label_at(k, dl, k.regular, k.s(tok::kCaption), slot, LabelAlign::Left,
+                     next ? ink_of(colour_) : col::kText2, line.c_str());
+            y = slot.y1;
+        }
     } else if (shows(t.mark)) {
         glyph(k, dl, icon::kLibrary, {t.mark.cx(), t.mark.cy()}, t.mark.w(), col::kText3);
     }
@@ -363,6 +479,33 @@ float MelodiesView::button_words_width(const Kit& k, std::size_t kind) {
     return words_w_[kind];
 }
 
+// A header's words: the name over its count, and beside them the next piece (or the library's
+// sentence), each on the lines it takes.
+void MelodiesView::draw_head_words(Kit& k, const Head& head, const MelodySectionBoxes& s,
+                                   const char* count) {
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const float body = k.s(tok::kBody);
+    const float label = k.s(tok::kLabel);
+    if (head.name.size() == 1) {
+        // The name over its count, each a line of its own in a hit's height.
+        const float h = k.s(tok::kHit);
+        const float y0 = s.title.cy() - h * 0.5f;
+        const Box name_slot{s.title.x0, y0, s.title.x1, y0 + h * melody_tok::kHeadNameShare};
+        const Box count_slot{s.title.x0, y0 + h * (1.0f - melody_tok::kHeadCountShare), s.title.x1,
+                             y0 + h};
+        label_at(k, dl, k.bold, body, name_slot, LabelAlign::Left, col::kText,
+                 head.name.front().c_str());
+        label_at(k, dl, k.regular, label, count_slot, LabelAlign::Left, col::kText2, count);
+        return;
+    }
+    const float name_h = lines_height(body, head.name.size());
+    const float y0 = s.title.cy() - (name_h + lines_height(label, 1)) * 0.5f;
+    label_lines(k, dl, k.bold, body, {s.title.x0, y0, s.title.x1, y0 + name_h}, LabelAlign::Left,
+                col::kText, head.name);
+    const Box count_slot{s.title.x0, y0 + name_h, s.title.x1, y0 + name_h + lines_height(label, 1)};
+    label_at(k, dl, k.regular, label, count_slot, LabelAlign::Left, col::kText2, count);
+}
+
 void MelodiesView::draw_head(Kit& k, const MelodyBook& book, std::size_t path_at,
                              const MelodyPathProgress& progress, const MelodySectionBoxes& s,
                              MelodyAsk* asked) {
@@ -374,41 +517,31 @@ void MelodiesView::draw_head(Kit& k, const MelodyBook& book, std::size_t path_at
     dl->AddRectFilled({s.icon.cx() - half, s.icon.cy() - half}, {s.icon.cx() + half, s.icon.cy() + half},
                       u32(with_alpha(own, tok::kSelectedFill)), k.s(tok::kRadiusControl));
     glyph(k, dl, path_icon(path.icon), {s.icon.cx(), s.icon.cy()}, k.s(tok::kIcon), own);
-    // The name over its count, each a line of its own in the header's height.
+    const Head& head = heads_[path_at];
     FitText count;
     count.format("%d of %d", progress.passed, progress.total);
-    const FitText name = fit(k.bold, k.s(tok::kBody), path.title, s.title.w());
-    const Box name_slot{s.title.x0, s.title.y0, s.title.x1, s.title.y0 + s.title.h() * melody_tok::kHeadNameShare};
-    const Box count_slot{s.title.x0, s.title.y1 - s.title.h() * melody_tok::kHeadCountShare, s.title.x1, s.title.y1};
-    label_at(k, dl, k.bold, k.s(tok::kBody), name_slot, LabelAlign::Left, col::kText, name.c_str());
-    label_at(k, dl, k.regular, k.s(tok::kLabel), count_slot, LabelAlign::Left, col::kText2, count.c_str());
+    draw_head_words(k, head, s, count.c_str());
     // "Next · Oh! Susanna: small leaps".
     if (shows(s.next)) {
         const float size = k.s(melody_tok::kNextWords);
-        if (std::abs(size - next_prefix_size_) > 0.01f) {
-            next_prefix_w_ = label_width(k.regular, size, "Next \xC2\xB7");
-            next_prefix_size_ = size;
-        }
-        if (progress.next < 0) {
-            label_at(k, dl, k.regular, size, s.next, LabelAlign::Left, col::kText2, "All passed");
-        } else {
-            const MelodyPiece& piece = book.pieces[path.pieces[static_cast<std::size_t>(progress.next)]];
-            const float gap = k.s(tok::kS1);
-            const Box prefix{s.next.x0, s.next.y0, s.next.x0 + next_prefix_w_, s.next.y1};
-            label_at(k, dl, k.regular, size, prefix, LabelAlign::Left, col::kText2,
-                     progress.started ? "Next \xC2\xB7" : "First \xC2\xB7");
-            // The goal reads on after the title, so its first letter is a small one.
-            FitText words;
-            const char small = static_cast<char>(std::tolower(static_cast<unsigned char>(piece.goal[0])));
-            if (piece.tag.empty()) {
-                words.format("%s: %c%s", piece.title.c_str(), small, piece.goal.c_str() + 1);
+        const float line_h = lines_height(size, 1);
+        const std::size_t rows = head.next.size() + (head.stacked ? 1 : 0);
+        float y = s.next.cy() - lines_height(size, rows) * 0.5f;
+        float x = s.next.x0;
+        if (progress.next >= 0) {
+            const float prefix_w = next_prefix_width(k);
+            label_at(k, dl, k.regular, size, {x, y, x + prefix_w, y + line_h}, LabelAlign::Left,
+                     col::kText2, progress.started ? "Next \xC2\xB7" : "First \xC2\xB7");
+            if (head.stacked) {
+                y += line_h;
             } else {
-                words.format("%s (%s): %c%s", piece.title.c_str(), piece.tag.c_str(), small, piece.goal.c_str() + 1);
+                x += prefix_w + k.s(tok::kS1);
             }
-            const float room = s.next.x1 - (prefix.x1 + gap);
-            const FitText cut = fit(k.regular, size, words.view(), room);
-            const Box rest{prefix.x1 + gap, s.next.y0, s.next.x1, s.next.y1};
-            label_at(k, dl, k.regular, size, rest, LabelAlign::Left, col::kText, cut.c_str());
+        }
+        for (const std::string& line : head.next) {
+            label_at(k, dl, k.regular, size, {x, y, s.next.x1, y + line_h}, LabelAlign::Left,
+                     progress.next < 0 ? col::kText2 : col::kText, line.c_str());
+            y += line_h;
         }
     }
     // Continue, Start or Again: the next piece (the first, once all are passed).
@@ -459,7 +592,8 @@ void MelodiesView::draw_row(Kit& k, const MelodiesLayout& lay, const MelodySecti
     ImGui::PushClipRect({view.x0, view.y0}, {view.x1, view.y1}, true);
     const bool was_quiet = audit::quiet();
     for (std::size_t place = 0; place < count; ++place) {
-        const Box tile = melody_tile_at(s.row, static_cast<int>(place), lay.tile_w, lay.tile_h, k.u, offset);
+        const Box tile =
+            melody_tile_at(s.row, static_cast<int>(place), lay.tile_w, s.row.h(), k.u, offset);
         if (tile.x1 <= view.x0 || tile.x0 >= view.x1) {
             continue;
         }
@@ -485,13 +619,8 @@ void MelodiesView::draw_section(Kit& k, const MelodyBook& book,
         strips_[path_at].cancel();
         return; // scrolled out of view
     }
-    // The manifest's parser refuses a path over `kMelodyMaxPieces`, so every piece is counted.
-    std::array<int, kMelodyMaxPieces> best{};
     const std::size_t count = path.pieces.size();
-    for (std::size_t i = 0; i < count; ++i) {
-        best[i] = book.pieces[path.pieces[i]].best_permille;
-    }
-    const MelodyPathProgress progress = melody_path_progress(std::span<const int>(best.data(), count));
+    const MelodyPathProgress progress = path_progress(book, path);
     draw_head(k, book, path_at, progress, s, asked);
     draw_row(k, lay, s, path_at, count, [&](std::size_t place, const Box& tile, const Box& visible) {
         char id[40];
@@ -523,18 +652,11 @@ void MelodiesView::draw_library(Kit& k, const LibraryTiles& library, const Melod
     glyph(k, dl, icon::kLibrary, {s.icon.cx(), s.icon.cy()}, k.s(tok::kIcon), own);
     FitText count;
     count.format("%zu fit a step", library.sorted);
-    const FitText name = fit(k.bold, k.s(tok::kBody), "From your library", s.title.w());
-    const Box name_slot{s.title.x0, s.title.y0, s.title.x1, s.title.y0 + s.title.h() * melody_tok::kHeadNameShare};
-    const Box count_slot{s.title.x0, s.title.y1 - s.title.h() * melody_tok::kHeadCountShare, s.title.x1, s.title.y1};
-    label_at(k, dl, k.bold, k.s(tok::kBody), name_slot, LabelAlign::Left, col::kText, name.c_str());
-    label_at(k, dl, k.regular, k.s(tok::kLabel), count_slot, LabelAlign::Left, col::kText2, count.c_str());
+    const Head& head = heads_[kMelodyMaxPaths];
+    draw_head_words(k, head, s, count.c_str());
     if (shows(s.next)) {
-        const char* words = library.pieces.empty()
-                                ? "No song fits a step yet. Add one from its details."
-                                : "Sorted into the 5 steps by stars, hands and range";
-        const FitText cut = fit(k.regular, k.s(melody_tok::kNextWords), words, s.next.w());
-        label_at(k, dl, k.regular, k.s(melody_tok::kNextWords), s.next, LabelAlign::Left, col::kText2,
-                 cut.c_str());
+        label_lines(k, dl, k.regular, k.s(melody_tok::kNextWords), s.next, LabelAlign::Left,
+                    col::kText2, head.next);
     }
     // Open library: the other way in, in the quiet button's look (the paths' Continue is the loud one).
     const char* id = "##melody-open-library";
@@ -582,29 +704,6 @@ MelodyAsk MelodiesView::draw_body(Kit& k, const MelodyBook& book, const LibraryT
                  "The bundled melodies could not be read.");
         return asked;
     }
-    // The tiles' titles, laid out for the tile's title room (a library tile's is narrower where it has
-    // no goal line to carry its mark).
-    const float size = k.s(lay.goal ? tok::kBody : tok::kLabel);
-    const MelodyTileBoxes shape =
-        melody_tile_boxes({0.0f, 0.0f, lay.tile_w, lay.tile_h}, lay.goal, 3, k.u);
-    if (titles_.size() != book.pieces.size() || std::abs(shape.title.w() - title_width_) >= 0.5f ||
-        std::abs(size - title_size_) >= 0.01f) {
-        wrap_titles(k, book.pieces, titles_, shape.title.w(), size, true);
-        title_width_ = shape.title.w();
-        title_size_ = size;
-    }
-    if (library.on) {
-        const float library_w =
-            melody_tile_boxes({0.0f, 0.0f, lay.tile_w, lay.tile_h}, lay.goal, 3, k.u, true).title.w();
-        if (library_titles_for_ != library.serial || std::abs(library_w - library_title_width_) >= 0.5f ||
-            std::abs(size - library_title_size_) >= 0.01f || library_two_lines_ != lay.goal) {
-            wrap_titles(k, library.pieces, library_titles_, library_w, size, lay.goal);
-            library_two_lines_ = lay.goal;
-            library_titles_for_ = library.serial;
-            library_title_width_ = library_w;
-            library_title_size_ = size;
-        }
-    }
     ImGui::PushClipRect({lay.body.x0, lay.body.y0}, {lay.body.x1, lay.body.y1}, true);
     for (std::size_t i = 0; i < static_cast<std::size_t>(lay.sections) && i < book.paths.size(); ++i) {
         draw_section(k, book, i, lay, &asked);
@@ -632,7 +731,7 @@ void LearnScreen::draw_melodies(Kit& k, UiModel& model, LearnPort& port, const B
             static_cast<int>(book.paths[static_cast<std::size_t>(i)].pieces.size());
     }
     needs.library = library.on ? static_cast<int>(library.pieces.size()) : -1;
-    const MelodiesLayout lay = melodies_.begin(k, area, needs);
+    const MelodiesLayout lay = melodies_.begin(k, area, needs, book, library);
     ImDrawList* dl = ImGui::GetWindowDrawList();
     if (draw_back(k, lay.back, "##learn-back")) {
         back();

@@ -8,6 +8,7 @@
 #include "history_store.hpp"
 #include "library_catalogue.hpp"
 #include "library_files.hpp"
+#include "linked_songs.hpp"
 #include "song_library.hpp"
 #include "song_opener.hpp"
 #include "ui/library_port.hpp"
@@ -34,6 +35,9 @@ class LibraryBinding final : public ui::LibraryPort {
     // so) and lets it catch up within its time budget; stores a date added for the songs read for
     // the first time once the history is loaded. `now_utc_s` is the wall clock.
     void update(bool library_changed, std::int64_t now_utc_s);
+    // Finishes every pending sync (including date-added rebuilds) and waits for version grouping,
+    // so a developer run sees the final library on its first frame.
+    void settle(std::int64_t now_utc_s);
     // The song the player chose, once.
     std::optional<std::size_t> take_open();
     // A section the song just taken with take_open() opens on: its content hash, loop and section.
@@ -71,6 +75,8 @@ class LibraryBinding final : public ui::LibraryPort {
     void set_keyboard(std::optional<KeyRange> keys) { keyboard_ = keys; }
     // "Get songs": the catalogues (owned by the caller; none: the screen shows no catalogue).
     void set_catalogues(CatalogueService* catalogues) { catalogues_ = catalogues; }
+    // Songs downloaded from pasted links (owned by the caller): their addresses are recorded.
+    void set_linked(LinkedSongs* linked) { linked_ = linked; }
     // Ranks and sorts the library view on its own worker thread (off for scripted/audit runs so
     // screenshots are deterministic frame for frame).
     void set_async_view(bool on) { catalogue_.set_view_worker(on ? &view_worker_ : nullptr); }
@@ -83,6 +89,9 @@ class LibraryBinding final : public ui::LibraryPort {
     void open_at_section(std::size_t i, double start_s, double end_s, int section_id) override;
     void request_progress(int goal_minutes) override;
     std::shared_ptr<const ProgressView> progress() override;
+    // Asks the history for the medals the active profile earned since `since_utc_ms`
+    // (HistoryStore::take_new_medals), counted as the page counts them.
+    void request_new_medals(int goal_minutes, std::int64_t since_utc_ms);
     bool progress_failed() const override { return progress_failed_; }
     const ProfileSet& profiles() const override { return history_.profiles(); }
     std::int64_t active_profile() const override { return history_.active_profile(); }
@@ -159,6 +168,8 @@ class LibraryBinding final : public ui::LibraryPort {
     static constexpr std::int64_t kVersionsEveryS = 2;
 
   private:
+    void update_with_budget(bool library_changed, std::int64_t now_utc_s,
+                            std::int64_t sync_budget_ns);
     // Changes one field of song `i`'s settings, keeping the rest; while the history is still
     // being read the edit is held (and shown) and goes over the stored settings once they are in.
     void edit_prefs(std::size_t i, SongPrefEdit edit);
@@ -180,8 +191,11 @@ class LibraryBinding final : public ui::LibraryPort {
     // changed (songs read, renamed or re-rated), now and then while the library is still filling
     // in.
     void update_versions();
+    // Records where a pasted link's song came from, once the library has read it.
+    void record_links(bool library_changed);
     // Takes in the Progress answers that are in (the one asked for last replaces the page's).
     void take_progress_answers();
+    ProgressRequest progress_request(int goal_minutes) const;
 
     SongLibrary& library_;
     HistoryStore& history_;
@@ -231,6 +245,9 @@ class LibraryBinding final : public ui::LibraryPort {
     std::bitset<128> preview_held_;
 
     CatalogueService* catalogues_ = nullptr;
+    LinkedSongs* linked_ = nullptr;
+    std::vector<LinkedSong> unrecorded_; // links whose file the library has not read yet
+    bool links_waiting_ = false;         // the library changed while the history was being read
     std::uint64_t preview_entry_key_ = 0; // a catalogue entry whose file the preview waits for
     std::unordered_map<std::uint64_t, std::size_t> downloaded_; // entry key -> library song
     CategoryFilter catalogue_filter_;

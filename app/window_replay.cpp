@@ -274,8 +274,9 @@ void WindowState::show_replay_demo() {
     if (opt.summary_board && history.loading()) {
         return; // the card's run goes in the history, which has to be read first
     }
-    etude::app::DemoRun demo = make_demo_run(songs.song().song, songs.transposition(),
-                                               songs.song().hash, opt.summary_short ? 5 : 600);
+    etude::app::DemoRun demo =
+        make_demo_run(songs.song().song, songs.transposition(), songs.song().hash,
+                      opt.summary_short ? 5 : 600, songs.run_mode() == etude::RunMode::Follow);
     if (opt.summary_board) {
         seed_card_run(demo.record);
     }

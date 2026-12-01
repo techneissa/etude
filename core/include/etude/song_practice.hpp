@@ -3,7 +3,7 @@
 
 #include "etude/hand_split.hpp"
 #include "etude/note_window.hpp"
-#include "etude/session_state.hpp"
+#include "etude/session_modes.hpp"
 #include "etude/transport.hpp"
 #include "etude/transpose.hpp"
 

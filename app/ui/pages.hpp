@@ -17,9 +17,9 @@ namespace etude::app::ui {
 // Draws the body of `p` at the cursor, as wide as the content region (`body`, the page area the
 // sheet gives it). Returns the page to open when a row drills further, else `p`.
 Page draw_page(Kit& k, Page p, UiModel& model, int columns, ImVec2 body);
-// What a page adds to the sheet's header row, drawn after the title (the Effects page's
-// Colours | Hit effects switch).
-void draw_page_header(Kit& k, Page p, ImVec2 body, int columns);
+// What a page adds to the sheet's header row, drawn after the title: the switch of a split page
+// (pages_split.hpp, the Effects page's Colours | Hit effects) or Add Songs' button.
+void draw_page_header(Kit& k, Page p, const UiModel& model, int columns, ImVec2 body);
 
 const char* page_icon(Page p);
 
@@ -27,7 +27,10 @@ const char* page_icon(Page p);
 void midi_port_rows(Kit& k, AppSettings& app);
 
 // The Input page (pages_input.cpp).
-void page_input(Kit& k, UiModel& model, int columns);
+void page_input(Kit& k, UiModel& model, int columns, ImVec2 body);
+
+// The Sheet Music page (pages_sheet_music.cpp).
+void page_sheet_music(Kit& k, UiModel& model, int columns, ImVec2 body);
 
 // The Configs page (pages_configs.cpp).
 void page_configs(Kit& k, UiModel& model, int columns);
@@ -43,7 +46,7 @@ void page_add_songs(Kit& k, UiModel& model, int columns);
 
 // The About page (pages_about.cpp) and the sheet that replaces its body for a link
 // (pages_about_link.cpp): Back, the address's name, its QR code and the address in text.
-void page_about(Kit& k, UiModel& model, int columns);
+void page_about(Kit& k, UiModel& model, int columns, ImVec2 body);
 void draw_link_sheet(Kit& k, AboutPort& port, ImVec2 origin, float w, float body_h);
 // Song Sources (pages_song_sources.cpp): the row on About that opens it, the page in About's
 // place (`wide`: the list beside the chosen source, else one at a time), and one step back from it

@@ -14,6 +14,11 @@ namespace etude::app {
 
 SheetSource make_sheet_source(const LoadedSong& song) {
     SheetSource out;
+    if (!song.sheet_xml.empty()) {
+        const std::span<const std::uint8_t> bytes(
+            reinterpret_cast<const std::uint8_t*>(song.sheet_xml.data()), song.sheet_xml.size());
+        return sheet_source_for_score(bytes, AbcOptions{}, song.duet_part);
+    }
     if (song.format == SongFileFormat::Midi) {
         return sheet_source_for_midi(song.song);
     }

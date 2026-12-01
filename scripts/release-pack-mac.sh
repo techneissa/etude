@@ -7,10 +7,10 @@
 #                               [--min-os VERSION] [--expect-version VERSION] [--cmake-arg ARG]...
 #
 # It builds etude in Release for arm64 (unless --no-build), assembles etude.app (the program in
-# Contents/MacOS, the piano samples and sheet music's fonts in Contents/Resources, the icon, an
-# Info.plist with the version), signs the bundle ad hoc (`codesign -s -`: no developer account), checks
-# it with `codesign --verify --deep --strict`, zips it with `ditto -c -k --keepParent`, and writes into
-# --out (default build/release-mac):
+# Contents/MacOS; the piano samples, sheet music's fonts, the licences and the credits in
+# Contents/Resources; the icon; an Info.plist with the version), signs the bundle ad hoc
+# (`codesign -s -`: no developer account), checks it with `codesign --verify --deep --strict`, zips it
+# with `ditto -c -k --keepParent`, and writes into --out (default build/release-mac):
 #
 #   etude-<version>-macos-arm64.zip         one top folder, etude.app
 #   etude-<version>-macos-arm64.zip.sha256  the usual "<hash>  <file>" line
@@ -125,6 +125,13 @@ put "$BUILD_DIR/app/etude-piano.sf2" "$APP/Contents/Resources/etude-piano.sf2" 0
 run cp -R "$BUILD_DIR/app/verovio-data" "$APP/Contents/Resources/verovio-data"
 put "$REPO/app/assets/icon/etude.icns" "$APP/Contents/Resources/etude.icns" 0644
 put "$REPO/LICENSE" "$APP/Contents/Resources/LICENSE" 0644
+# Each licence goes wherever its code or font does.
+for folder in font-licences licences; do
+    for licence in "$REPO/third_party/$folder"/*.txt; do
+        put "$licence" "$APP/Contents/Resources/$folder/${licence##*/}" 0644
+    done
+done
+put "$REPO/CREDITS.md" "$APP/Contents/Resources/licences/CREDITS.md" 0644
 
 PLIST="$APP/Contents/Info.plist"
 run cp "$REPO/app/macos/Info.plist" "$PLIST"
@@ -146,7 +153,7 @@ plist_add CFBundleIconFile string etude
 plist_add LSMinimumSystemVersion string "$MIN_OS"
 plist_add NSHighResolutionCapable bool true
 plist_add LSApplicationCategoryType string public.app-category.education
-for needed in Contents/MacOS/etude Contents/Resources/etude-piano.sf2 Contents/Resources/verovio-data Contents/Info.plist; do
+for needed in Contents/MacOS/etude Contents/Resources/etude-piano.sf2 Contents/Resources/verovio-data Contents/Resources/font-licences Contents/Resources/licences Contents/Info.plist; do
     [[ -e "$APP/$needed" ]] || die "the bundle has no $needed: a release needs it"
 done
 

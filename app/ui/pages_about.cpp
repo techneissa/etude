@@ -4,7 +4,9 @@
 // box (one status line, what is new in an update that is out and its button, a failure's short line
 // with its (!) for the whole reason) and the settings box (the switches for the daily check and for
 // beta versions, "Check now" and when the last check was); side by side in a wide window, else one
-// under the other. The page only reads the AboutPort's view and calls its actions: the check runs
+// under the other. Where the page does not fit it is split in two panes switched from the header
+// (pages_split.hpp): the top row and the Updates, then Song Sources and the icon colours. The page
+// only reads the AboutPort's view and calls its actions: the check runs
 // on a thread of its own (app/update_service.hpp). Laid out by about_layout.hpp. On a machine with
 // no browser a tap on a link opens a sheet with the address's QR code (pages_about_link.cpp). The
 // icon colours (pages_about_icons.cpp) come under the Updates, not under the icon, so that on a
@@ -18,6 +20,7 @@
 #include "icon_audit.hpp"
 #include "icons.hpp"
 #include "kit_internal.hpp"
+#include "pages_split.hpp"
 
 #include "../update_status.hpp"
 #include "kit_buttons.hpp"
@@ -25,7 +28,6 @@
 #include "kit_chip.hpp"
 #include "kit_colour.hpp"
 #include "kit_core.hpp"
-#include "kit_fit.hpp"
 #include "kit_icon.hpp"
 #include "kit_press.hpp"
 #include "kit_rows.hpp"
@@ -406,19 +408,20 @@ void settings_box(Kit& k, UiModel& model, AboutPort& port, const UpdateView& v, 
 }
 
 // The Updates: the status box (the status row and, for an update that is out, its notes and button)
-// and the settings box, side by side where the page is wide, else one under the other.
-void updates_boxes(Kit& k, UiModel& model, AboutPort& port, const UpdateView& v, const AboutTexts& t,
-                   float w, bool with_settings) {
+// and the settings box, side by side where the page is wide or `beside` asks (a split page's pane,
+// which has less height than two boxes stacked take), else one under the other.
+void updates_boxes(Kit& k, UiModel& model, AboutPort& port, const UpdateView& v,
+                   const AboutTexts& t, float w, bool with_settings, bool beside) {
     const ImVec2 origin = ImGui::GetCursorScreenPos();
     const bool failed = v.phase == UpdatePhase::Failed;
     const bool downloading = v.phase == UpdatePhase::Downloading;
     const bool available = v.phase == UpdatePhase::Available;
     const bool with_action = failed || (v.cancellable && !failed);
-    const float settings_w = about_boxes(w, k.u, 0.0f, 0.0f).settings.w;
+    const float settings_w = about_boxes(w, k.u, 0.0f, 0.0f, beside).settings.w;
     // Only its height matters below.
     const AboutSettings settings = about_settings(w, k.u, check_stacks(k, t, settings_w));
     const float settings_h = with_settings ? settings.height : 0.0f;
-    const AboutBoxes widths = about_boxes(w, k.u, 0.0f, settings_h);
+    const AboutBoxes widths = about_boxes(w, k.u, 0.0f, settings_h, beside);
     const float status_w = with_settings ? widths.status.w : w; // alone it has the page
     const bool wide = widths.side_by_side;
     // The reason goes behind its icon when it does not fit the line.
@@ -452,7 +455,7 @@ void updates_boxes(Kit& k, UiModel& model, AboutPort& port, const UpdateView& v,
     }
     const AboutUpdate up = about_update(status_w, k.u, s.height, lines, button_w);
     const float status_h = available ? s.height + up.height : s.height + k.s(tok::kS1);
-    AboutBoxes b = about_boxes(w, k.u, status_h, settings_h);
+    AboutBoxes b = about_boxes(w, k.u, status_h, settings_h, beside);
     if (!with_settings) {
         b.status = {0.0f, 0.0f, w, status_h};
         b.height = status_h;
@@ -473,27 +476,10 @@ void updates_boxes(Kit& k, UiModel& model, AboutPort& port, const UpdateView& v,
     ImGui::Dummy({w, b.height});
 }
 
-} // namespace
-
-void page_about(Kit& k, UiModel& model, int columns) {
-    static NullAboutPort none;
-    AboutPort& port = k.about != nullptr ? *k.about : none;
-    port.set_auto_check(model.app.update_auto_check);
-    port.set_beta_versions(model.app.update_beta_versions);
-    on_page_visit(port);
+// The top row: the icon, the name and version, and the links. A tap on a link opens it.
+void about_header(Kit& k, UiModel& model, AboutPort& port) {
     const ImVec2 origin = ImGui::GetCursorScreenPos();
     const float w = ImGui::GetContentRegionAvail().x;
-    if (!port.link_sheet().empty()) {
-        const float body_h = ImGui::GetContentRegionAvail().y;
-        draw_link_sheet(k, port, origin, w, body_h);
-        ImGui::SetCursorScreenPos(origin);
-        ImGui::Dummy({w, body_h});
-        return;
-    }
-    if (port.sources.open) {
-        page_song_sources(k, port, columns >= 2);
-        return;
-    }
     static const std::string version = "Version " + std::string(app_version());
     const float name_w = label_width(k.regular, k.s(tok::kBody), kGithubName);
     // A pixel or two over what the words measure, so wrapping them to their box never breaks one.
@@ -508,14 +494,54 @@ void page_about(Kit& k, UiModel& model, int columns) {
     if (!url.empty()) {
         port.open_link(url);
     }
-    song_sources_row(k, port);
+}
 
-    section(k, "Updates");
+void about_updates(Kit& k, UiModel& model, AboutPort& port, bool beside) {
     const UpdateView& v = port.update();
-    updates_boxes(k, model, port, v, about_texts(v), w, v.phase != UpdatePhase::NotSetUp);
+    updates_boxes(k, model, port, v, about_texts(v), ImGui::GetContentRegionAvail().x,
+                  v.phase != UpdatePhase::NotSetUp, beside);
+}
 
-    section(k, "Icon colour");
-    about_icon_picker(k, model);
+} // namespace
+
+void page_about(Kit& k, UiModel& model, int columns, ImVec2 body) {
+    static NullAboutPort none;
+    AboutPort& port = k.about != nullptr ? *k.about : none;
+    port.set_auto_check(model.app.update_auto_check);
+    port.set_beta_versions(model.app.update_beta_versions);
+    on_page_visit(port);
+    if (!port.link_sheet().empty()) {
+        const ImVec2 origin = ImGui::GetCursorScreenPos();
+        const float w = ImGui::GetContentRegionAvail().x;
+        const float body_h = ImGui::GetContentRegionAvail().y;
+        draw_link_sheet(k, port, origin, w, body_h);
+        ImGui::SetCursorScreenPos(origin);
+        ImGui::Dummy({w, body_h});
+        return;
+    }
+    if (port.sources.open) {
+        page_song_sources(k, port, columns >= 2);
+        return;
+    }
+    if (!page_is_split(k, model, Page::About, columns, body)) {
+        about_header(k, model, port);
+        song_sources_row(k, port);
+        section(k, "Updates");
+        about_updates(k, model, port, false);
+        section(k, "Icon colour");
+        about_icon_picker(k, model);
+        return;
+    }
+    split_panes(Page::About, body, [&](int pane) {
+        if (pane == 0) {
+            about_header(k, model, port);
+            about_updates(k, model, port, true);
+        } else {
+            song_sources_row(k, port);
+            section(k, "Icon colour");
+            about_icon_picker(k, model);
+        }
+    });
 }
 
 } // namespace etude::app::ui

@@ -46,7 +46,8 @@ class MedalWall {
     void draw_category(Kit& k, ImDrawList* dl, const WallLayout& lay, const etude::MedalSet& set);
     void draw_rows(Kit& k, ImDrawList* dl, const WallLayout& lay, const etude::MedalSet& set);
     void draw_strip(Kit& k, ImDrawList* dl, const WallLayout& lay);
-    WallLines lines_under(const Kit& k, const Box& body, const std::array<int, 5>& counts) const;
+    WallLines lines_under(const Kit& k, const Box& body,
+                          const std::array<int, kWallCategories>& counts) const;
     void draw_ladder(Kit& k, ImDrawList* dl, const Box& body, const etude::MedalSet& set);
     // One medal's press: opens the ladder.
     bool press_slot(Kit& k, const WallSlot& slot, int achievement);

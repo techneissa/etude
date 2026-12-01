@@ -18,6 +18,10 @@
 
 namespace etude::app::ui {
 
+// The colour that stands for a material: its name's on a dark screen, and its flat disc's until the
+// atlas is there.
+std::uint32_t material_tint(etude::Material material);
+
 class MedalAtlas {
   public:
     explicit MedalAtlas(SDL_Renderer* renderer) : renderer_(renderer) {}

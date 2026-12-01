@@ -7,6 +7,8 @@
 #include "face_layout.hpp"
 #include "kit_core.hpp"
 
+#include "etude/accidental_glyph.hpp"
+
 namespace etude::app::ui {
 
 // `plain` is the name as the code spells it ("C", "Bb", "F#", "F##"): a letter A to G and signs.
@@ -19,13 +21,21 @@ void note_name_at(const Kit& k, ImDrawList* dl, ImFont* font, float size, const 
 // How wide `note_name_at` draws `plain` (its ink across): the letter and its signs.
 float note_name_width(ImFont* font, float size, const char* plain);
 
+// A sharp or flat set small and raised, after a letter at `size` where a full-sized one has no room
+// ("C", the sign, then an octave number): how much width it adds (the gap before it too; 0 for None),
+// and the same drawn from `x`, `mid_y` the middle of the letter's slot.
+float raised_accidental_width(ImFont* font, float size, AccidentalKind kind);
+void raised_accidental_at(ImDrawList* dl, ImFont* font, float size, float x, float mid_y,
+                          ImVec4 colour, AccidentalKind kind);
+
 // A chord's name as the free-play label draws it, from its parts (core ChordNameParts, plain
 // spelling): the root with its signs, the quality as written ("maj7", "m7b5", "7b9", "6/9": a 'b'
 // in a quality is a flat sign), and the slash bass; every sign a shape, the rest one text run. Left
 // aligned in `slot` (its cap band centred on the slot's middle, as `label_at`), shrunk to fit the
-// slot's width when it is wider.
+// slot's width when it is wider; where that takes it under `least`, nothing is drawn.
 void chord_name_at(const Kit& k, ImDrawList* dl, ImFont* font, float size, const Box& slot,
-                   ImVec4 colour, const char* root, const char* quality, const char* bass);
+                   ImVec4 colour, const char* root, const char* quality, const char* bass,
+                   float least = 1.0f);
 
 // How wide `chord_name_at` draws the name at `size`.
 float chord_name_width(ImFont* font, float size, const char* root, const char* quality,

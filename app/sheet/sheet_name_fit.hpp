@@ -65,6 +65,9 @@ float sheet_system_scale(const SheetSystem& sys, float engraved_width, float sys
 // The names' font size in pixels at a staff space (both on the screen).
 float sheet_name_font_px(float staff_space_px, float px_per_mm);
 
+// The smallest font size a crowded sheet label may step down to, in pixels.
+float sheet_name_floor_px(float font_px, float px_per_mm);
+
 // The room the names take in the plan (core SheetNameRoom), for stacks of `stacks` names.
 SheetNameRoom sheet_name_room(const SheetNameStacks& stacks, float px_per_mm, float line_em);
 

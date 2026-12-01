@@ -45,9 +45,11 @@ enum class ModeLook : std::uint8_t { Chip, Icon, Captioned };
 // refused tap, dimmed when the hand has no notes; true when it was tapped. `x` is the left edge of a
 // `width` by `hit_h` hit area centred on `cy`, `drawn` the face's size. The bar's own toggles and
 // the Learn cards' (their `id` differs) are this one widget: left hand on the left, right on the
-// right. `hand_toggle_refused` shakes the toggle: the tap was refused (one hand always stays on).
+// right. `mark_pt` is the letter's size. `hand_toggle_refused` shakes the toggle: the tap was refused
+// (one hand always stays on).
 bool hand_toggle_face(Kit& k, const char* id, bool left, float x, float cy, float width,
-                      float hit_h, float drawn, bool on, bool available, bool live, bool caption);
+                      float hit_h, float drawn, bool on, bool available, bool live, bool caption,
+                      float mark_pt = tok::kMark);
 void hand_toggle_refused(bool left, double now);
 // The mode control in a hit area at `pos`, `hit` big (its face `drawn` tall). A tap switches
 // the mode (SongPort::set_mode) and says so; a long press names it.

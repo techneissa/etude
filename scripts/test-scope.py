@@ -69,7 +69,7 @@ def is_list_only(lines):
 # settings-check draws every settings page: it runs when settings code, the check or its song
 # changed.
 SETTINGS_CODE = re.compile(
-    r"(^|/)(settings_[a-z_]+|session_state[a-z_]*|pages[a-z_]*|page_ids)\.(cpp|hpp)$")
+    r"(^|/)(settings_[a-z_]+|session_(?:state|modes)[a-z_]*|pages[a-z_]*|page_ids)\.(cpp|hpp)$")
 SETTINGS_FILES = ("scripts/settings-check.sh", "tests/data/edge-pickup.mid")
 
 

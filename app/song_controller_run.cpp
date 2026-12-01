@@ -78,6 +78,7 @@ void SongController::start_run_if_needed(std::int64_t now_ns) {
         return;
     }
     run_active_ = true;
+    follow_pace_ = {};
     run_speed_percent_ = transport_.speed_percent();
     run_semitones_ = semitones_;
     run_lookahead_s_ = options_.lookahead_s;
@@ -228,6 +229,9 @@ void SongController::finish_run(std::int64_t now_ns) {
         ctx.speed_percent = transport_.speed_percent();
         ctx.transpose_semitones = semitones_;
         ctx.duration_ms = run_playing_ns_ / 1'000'000;
+        if (mode_ == PracticeMode::Follow) {
+            ctx.follow = follow_pace_.result(ctx.speed_percent);
+        }
         const std::size_t practised =
             mode_ == PracticeMode::Wait ? wait_.practised_notes() : flow_.practised_notes();
         // Not sorted here: the history thread orders them (finish_ordering) before it writes them.

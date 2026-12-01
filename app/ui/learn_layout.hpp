@@ -66,7 +66,8 @@ struct LearnGalleryLayout {
 // `kTilePicMin` will not go over the title row (the 7 inch panel's 800x480, where a 12 mm title row leaves
 // no room for keys) a tile is one row: the keys at natural proportion at its left (`kSidePicShare` of its
 // width at most), then the title and the arrow, a hit tall at least; the Continue row comes back where it
-// fits. The grid, with the Continue row, is centred in the room left under the header.
+// fits. A tile too narrow for both has no keys, and a body too short for two such rows gives up the
+// air round their titles and most of the margin under them. The grid, with the Continue row, is centred in the room left under the header.
 // What the tiles come to for the room under the header: their height, whether they are the one-row
 // form and whether the Continue row has room.
 struct LearnTileSize {
@@ -109,7 +110,8 @@ inline LearnTileSize learn_tile_size(float room, float tile_w, float rows, float
     // left, as tall as their share of the width makes them; the least a tile is, a hit tall, if
     // that brings the Continue row back.
     t.side = true;
-    t.h = std::max(foot, std::min(tile_w * kSidePicShare / 8.0f * kPreviewKeyAspect + 2.0f * gap, room_h));
+    t.h = std::max(std::clamp(room_h, hit, foot),
+                   std::min(tile_w * kSidePicShare / 8.0f * kPreviewKeyAspect + 2.0f * gap, room_h));
     t.with_continue = fits_continue(t.h);
     if (!t.with_continue && t.h > foot && fits_continue(foot)) {
         t.h = foot;
@@ -134,6 +136,10 @@ inline void learn_place_tile(LearnTileBoxes& t, float x0, float y0, float w, flo
         t.icon = {t.preview.x0, cy, t.preview.x0, cy};
         t.chevron = {x0 + w - between - tok::kIcon * u, cy - hit * 0.5f, x0 + w - between, cy + hit * 0.5f};
         t.text = {t.preview.x1 + between, cy - hit * 0.5f, t.chevron.x0 - gap, cy + hit * 0.5f};
+        if (t.text.w() < kSideTextMin * u) {
+            t.preview = t.icon = {x0 + between, cy, x0 + between, cy};
+            t.text.x0 = x0 + between;
+        }
         return;
     }
     t.preview = {x0 + gap, y0 + gap, x0 + w - gap, y0 + h - 2.0f * gap - hit};
@@ -156,9 +162,12 @@ inline LearnGalleryLayout learn_gallery_layout(const Box& area, float u) {
     g.back = {area.x0 + gap, head_y, area.x0 + gap + hit, head_y + hit};
     g.title = {g.back.x1, head_y, area.x1 - pad, head_y + hit};
     const float top = g.header.y1 + gap;
-    const float bottom = area.y1 - pad;
     g.columns = kGalleryColumns;
     g.rows = (kLearnCards + kGalleryColumns - 1) / kGalleryColumns;
+    // Two rows of a hit, taken from the margin where the body has no room for them above it.
+    const float least_h = static_cast<float>(g.rows) * hit + static_cast<float>(g.rows - 1) * between;
+    const float bottom =
+        std::max(area.y1 - pad, std::min(top + least_h, area.y1 - tok::kHitGap * u));
     const float tile_w = (area.w() - 2.0f * pad - static_cast<float>(g.columns - 1) * between) /
                          static_cast<float>(g.columns);
     const float rows = static_cast<float>(g.rows);

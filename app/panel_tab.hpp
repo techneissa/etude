@@ -9,6 +9,7 @@ namespace etude::app {
 // Which page of the settings is showing, or what of the section band is open.
 enum class PanelTab : std::uint8_t {
     Notes,
+    SheetMusic,
     Colours, // Effects (the colours, then the hit effects)
     View,
     Practice,
@@ -45,8 +46,8 @@ enum class PanelTab : std::uint8_t {
     MedalTitles,   // ... the eight title medals large and small
 };
 
-// Parses "notes", "colours", "view", "practice", "input", "configs" ("presets" too),
-// "configs-copy", "add-songs", "editor",
+// Parses "notes", "sheet-music" ("sheet" too), "colours", "view", "practice", "input", "configs"
+// ("presets" too), "configs-copy", "add-songs", "editor",
 // "suggest", "library" (the song library), "learn" (the Learn gallery), "learn-scales" (its scale
 // card), "learn-chords" (its chord card) or "key-ring" (the key ring alone), "profiles", "profiles-edit", "profile-new" and
 // "profile-keys" (the profile switcher's panel, its Edit mode, and its sheet without and with the

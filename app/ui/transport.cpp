@@ -218,9 +218,11 @@ struct HandMark {
 // square's rounded border: the corner of its box sits on the corner arc pulled in by 2 points. The
 // hand then moves inward until its palm clears the letter, but never so far its thumb leaves the
 // square. Last, the pair of them moves so that their joint ink is centred on `ic`.
-HandMark hand_mark(const Kit& k, bool left, ImVec2 ic, float half) {
+HandMark hand_mark(const Kit& k, bool left, ImVec2 ic, float half, float mark_pt) {
     HandMark m;
-    m.size = k.s(tok::kMark);
+    // The bar's own letter is drawn at its size; a larger one (a Learn card's) at a whole pixel, as a
+    // label is, which keeps the pair centred.
+    m.size = mark_pt > tok::kMark ? std::ceil(k.s(mark_pt)) : k.s(mark_pt);
     const char* text = left ? "L" : "R";
     const ImVec2 ts = text_size(k.bold, m.size, text);
     const float ascent = k.bold->GetFontBaked(m.size)->Ascent; // line top to baseline
@@ -286,7 +288,8 @@ void hand_toggle(Kit& k, SongPort& song, bool left, float x, float cy, float wid
 void hand_toggle_refused(bool left, double now) { g_hand_refused[left ? 0 : 1] = now; }
 
 bool hand_toggle_face(Kit& k, const char* id, bool left, float x, float cy, float width, float hit_h,
-                      float drawn, bool on, bool available, bool live, bool caption) {
+                      float drawn, bool on, bool available, bool live, bool caption,
+                      float mark_pt) {
     const int which = left ? 0 : 1;
     const ImVec4 tint = left ? k.hand_left : k.hand_right;
     const char* label = left ? "Left hand" : "Right hand";
@@ -295,7 +298,7 @@ bool hand_toggle_face(Kit& k, const char* id, bool left, float x, float cy, floa
     const char* caption_text = caption ? (left ? "Left" : "Right") : nullptr;
     const Box face =
         plan_face(k, {x + width * 0.5f, cy}, {width, hit_h}, drawn, drawn, caption_text).lay.face;
-    const HandMark mark = hand_mark(k, left, {face.cx(), face.cy()}, face.w() * 0.5f);
+    const HandMark mark = hand_mark(k, left, {face.cx(), face.cy()}, face.w() * 0.5f, mark_pt);
     ImDrawList* const list = ImGui::GetWindowDrawList();
     const int first_vertex = list->VtxBuffer.Size;
     const bool tap = icon_toggle(

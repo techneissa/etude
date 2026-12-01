@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "etude/song_practice.hpp"
 
+#include "etude/session_state.hpp"
+
 #include <algorithm>
 #include <cmath>
 

@@ -16,6 +16,7 @@
 #include "kit_state.hpp"
 #include "kit_text.hpp"
 #include "pages_columns.hpp"
+#include "pages_split.hpp"
 #include "settings_defaults.hpp"
 #include "tokens.hpp"
 
@@ -41,7 +42,7 @@ void keyboard_rows(Kit& k, UiModel& model) {
     constexpr std::size_t kMaxProfiles = 6;
     // The labels live as long as the app: the profiles are fixed.
     static const struct Labels {
-        std::array<std::array<char, 40>, kMaxProfiles> text{};
+        std::array<std::string, kMaxProfiles> text;
         std::array<Seg, kMaxProfiles + 2> segs{};
         std::size_t count = 0;
         Labels() {
@@ -50,10 +51,9 @@ void keyboard_rows(Kit& k, UiModel& model) {
                 if (count > kMaxProfiles) {
                     break;
                 }
-                auto& t = text[count - 1];
-                std::snprintf(t.data(), t.size(), "%.*s", static_cast<int>(p.name.size()),
-                              p.name.data());
-                segs[count++] = {nullptr, t.data()};
+                std::string& t = text[count - 1];
+                t = p.name;
+                segs[count++] = {nullptr, t.c_str()};
             }
             segs[count++] = {nullptr, "Manual"};
         }
@@ -137,8 +137,8 @@ void meter_row(Kit& k, const InputView& v) {
     const bool live = v.capturing;
     glyph(k, dl, icon::kMic, {x + k.s(tok::kIcon) * 0.5f, pos.y + h * 0.5f}, k.s(tok::kIcon) * 0.9f,
           live ? col::kText2 : col::kText3);
-    dl->AddText(k.regular, cap, {std::round(bx), std::round(pos.y + k.s(4.0f))},
-                u32(live ? col::kText2 : col::kText3), status, nullptr, bw);
+    put_text(dl, k.regular, cap, {std::round(bx), std::round(pos.y + k.s(4.0f))},
+             u32(live ? col::kText2 : col::kText3), status, bw);
     const float bar_h = k.s(12.0f);
     const float by = pos.y + h - bar_h - k.s(8.0f);
     dl->AddRectFilled({bx, by}, {bx + bw, by + bar_h}, u32(col::kFill), bar_h * 0.5f);
@@ -195,14 +195,14 @@ bool calibrate_row(Kit& k, const InputView& v) {
     const float tx = c.x + r + k.s(tok::kS3);
     const float size = k.s(tok::kBody);
     const char* label = v.calibrating ? "Listening to the room..." : "Calibrate noise";
-    const ImVec2 ts = text_size(k.regular, size, label);
+    const float label_w = label_width(k.regular, size, label);
     label_at(k, dl, k.regular, size, {tx, pos.y, pos.x + w, pos.y + h}, LabelAlign::Left,
              enabled ? col::kText : col::kText3, label);
     if (!v.calibrating) {
         const char* hint = enabled ? "3 s of quiet" : "needs the microphone";
         const float hs = k.s(tok::kCaption);
-        const ImVec2 hz = text_size(k.regular, hs, hint);
-        if (tx + ts.x + k.s(tok::kS3) + hz.x < pos.x + w - k.s(tok::kS3)) {
+        const float hint_w = label_width(k.regular, hs, hint);
+        if (tx + label_w + k.s(tok::kS3) + hint_w < pos.x + w - k.s(tok::kS3)) {
             label_at(k, dl, k.regular, hs, {tx, pos.y, pos.x + w - k.s(tok::kS3), pos.y + h},
                      LabelAlign::Right, col::kText3, hint);
         }
@@ -223,9 +223,10 @@ void tuning_row(Kit& k, const InputView& v, int a4_tenths, InputPort& input) {
     const float size = k.s(tok::kBody);
     label_at(k, dl, k.regular, size, {x, pos.y, pos.x + w, pos.y + h}, LabelAlign::Left, col::kText,
              "Tuning");
-    info_button(k, "The pitch the microphone takes A4 to be: 440 Hz unless Learn tuning has found "
-                   "your piano sits higher or lower.",
-                {x + text_size(k.regular, size, "Tuning").x + k.s(kInfoOffset), pos.y + h * 0.5f});
+    info_button(k,
+                "The pitch the microphone takes A4 to be: 440 Hz unless Learn tuning has found "
+                "your piano sits higher or lower.",
+                {x + label_width(k.regular, size, "Tuning") + k.s(kInfoOffset), pos.y + h * 0.5f});
     char text[32];
     std::snprintf(
         text, sizeof text, "A4 = %.1f Hz",
@@ -270,14 +271,7 @@ void microphone_rows(Kit& k, UiModel& model, const std::vector<std::string>& nam
     }
 }
 
-} // namespace
-
-// Input. First column, the MIDI side: the source and the timing that applies to either, then the
-// keyboard, its ports, the check and the computer keys, then the ABC tunes' accompaniment. Second
-// column, the microphone: which one, its level, the noise floor, the tuning.
-void page_input(Kit& k, UiModel& model, int columns) {
-    AppSettings& app = model.app;
-    Columns cols(k, columns);
+void source_row(Kit& k, AppSettings& app) {
     constexpr Seg kSources[] = {{nullptr, "MIDI"}, {nullptr, "Microphone"}, {nullptr, "Both"}};
     int source = static_cast<int>(app.input_mode);
     catalogue_sweep::drawn(Setting::InputSource);
@@ -285,14 +279,20 @@ void page_input(Kit& k, UiModel& model, int columns) {
         app.input_mode = static_cast<InputMode>(source);
         k.say(std::string("Input: ") + source_name(app.input_mode));
     }
+}
+
+// The timing that applies to either input.
+void latency_row(Kit& k, AppSettings& app) {
     catalogue_sweep::drawn(Setting::Latency);
     slider_row_int(k, icon::kGauge, "Latency", &app.latency_correction_ms, -250, 250,
                    Unit::Milliseconds,
                    "Shifts when key presses count, to make up for the delay of the keyboard and "
                    "screen.", app_defaults().latency_correction_ms);
-    section(k, "Keyboard");
-    keyboard_rows(k, model);
-    midi_port_rows(k, app);
+}
+
+// The keyboard's ports, the check and the computer keys.
+void port_and_check_rows(Kit& k, UiModel& model) {
+    midi_port_rows(k, model.app);
     catalogue_sweep::drawn(Setting::DeviceCheck);
     if (nav_row(k, icon::kKeyboard, "Run the device check", "")) {
         k.run_device_check = true;
@@ -301,19 +301,17 @@ void page_input(Kit& k, UiModel& model, int columns) {
     catalogue_sweep::drawn(Setting::TypingLetters);
     switch_row(k, icon::kTyping, "Typing letters", &model.look.show_typing_keys,
                "Shows which computer key plays each piano key.");
-    section(k, "ABC tunes");
+}
+
+void abc_row(Kit& k, AppSettings& app) {
     catalogue_sweep::drawn(Setting::AbcChords);
     switch_row(k, icon::kChord, "ABC chords on the left", &app.abc_chords,
                "ABC tunes with chord symbols get a left-hand part, root and fifth on each chord. "
                "Takes effect when a tune is opened.");
-    cols.next();
-    if (k.input == nullptr) {
-        return;
-    }
-    InputPort& input = *k.input;
-    section(k, "Microphone");
-    microphone_rows(k, model, input.devices());
-    meter_row(k, input.view());
+}
+
+// The noise floor and the tuning.
+void mic_tune_rows(Kit& k, AppSettings& app, InputPort& input) {
     catalogue_sweep::drawn(Setting::CalibrateNoise);
     if (calibrate_row(k, input.view())) {
         if (input.view().capturing) {
@@ -327,6 +325,54 @@ void page_input(Kit& k, UiModel& model, int columns) {
                "Follows the piano's tuning from the notes it hears.");
     catalogue_sweep::drawn(Setting::Tuning);
     tuning_row(k, input.view(), app.mic_a4_tenths, input);
+}
+
+} // namespace
+
+// Input. First column, the MIDI side: the source and the timing that applies to either, then the
+// keyboard, its ports, the check and the computer keys, then the ABC tunes' accompaniment. Second
+// column, the microphone: which one, its level, the noise floor, the tuning. When two columns
+// cannot hold both without scrolling, the header switches between the keyboard and the microphone
+// and each lays out across both columns. The keyboard pane has the latency under the ports' rows
+// and no ABC heading, so that a keyboard set by hand fits with its key counts labelled.
+void page_input(Kit& k, UiModel& model, int columns, ImVec2 body) {
+    AppSettings& app = model.app;
+    if (!page_is_split(k, model, Page::Input, columns, body)) {
+        Columns cols(k, columns);
+        source_row(k, app);
+        latency_row(k, app);
+        section(k, "Keyboard");
+        keyboard_rows(k, model);
+        port_and_check_rows(k, model);
+        section(k, "ABC tunes");
+        abc_row(k, app);
+        cols.next();
+        if (k.input == nullptr) {
+            return;
+        }
+        section(k, "Microphone");
+        microphone_rows(k, model, k.input->devices());
+        meter_row(k, k.input->view());
+        mic_tune_rows(k, app, *k.input);
+        return;
+    }
+    split_panes(Page::Input, body, [&](int pane) {
+        Columns cols(k, columns);
+        if (pane == 0) {
+            source_row(k, app);
+            section(k, "Keyboard");
+            keyboard_rows(k, model);
+            cols.next();
+            port_and_check_rows(k, model);
+            latency_row(k, app);
+            abc_row(k, app);
+        } else if (k.input != nullptr) {
+            microphone_rows(k, model, k.input->devices());
+            cols.next();
+            meter_row(k, k.input->view());
+            mic_tune_rows(k, app, *k.input);
+        }
+    });
 }
 
 } // namespace etude::app::ui

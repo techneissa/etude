@@ -34,6 +34,11 @@ inline void sheet_card(const Kit& k, ImDrawList* dl, ImVec2 a, ImVec2 b, float r
     card(k, dl, a, b, radius, fill, ImDrawFlags_RoundCornersAll, 1.4f, CardClip::Screen);
 }
 void shadow(const Kit& k, ImDrawList* dl, ImVec2 a, ImVec2 b, float radius, float strength);
+// A rounded rectangle's border, `thick` wide and inside `a`..`b`, in `track` all round and over it
+// in `fill` from the top middle clockwise for `share` (0 to 1) of its length; a full share is the
+// whole border in `fill`.
+void progress_border(ImDrawList* dl, ImVec2 a, ImVec2 b, float radius, float thick, float share,
+                     ImU32 fill, ImU32 track);
 // A small preview of one note style, painted from its recipe at `glow` (the block glow): a
 // white-key block and a narrower, darker, fuller black-key block.
 void note_preview(const Kit& k, ImDrawList* dl, ImVec2 a, ImVec2 b, NoteStyle style, RGBA colour,

@@ -5,6 +5,7 @@
 // app never evaluates a rule in a frame.
 #pragma once
 
+#include "etude/ear_record.hpp"
 #include "etude/medals.hpp"
 #include "etude/run_record.hpp"
 
@@ -28,6 +29,7 @@ struct MedalContext {
     std::int64_t profile_created_utc_s = 0; // 0: not known, Anniversary counts nothing
     std::int32_t utc_offset_s = 0;   // seconds east of UTC here, the day Anniversary starts from is a local one
     const PieceMap* pieces = nullptr; // versions of one piece count as one song (null: every file is its own)
+    EarTally ear{};                   // the profile's Ear card answers added up
 };
 
 // A run counts for a medal when it is scored (a run from before scores is a fresh start), has a song

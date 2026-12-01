@@ -168,7 +168,7 @@ void hold_menu(Kit& k, LookSettings& look) {
     const int count = menu_items(look, items);
     float word_w = 0.0f;
     for (int i = 0; i < count; ++i) {
-        word_w = std::max(word_w, text_size(k.regular, k.s(tok::kBody), items[i].words).x);
+        word_w = std::max(word_w, label_width(k.regular, k.s(tok::kBody), items[i].words));
     }
     const ImVec2 display = ImGui::GetIO().DisplaySize;
     // The card hangs a dead gap in from the cell's left edge, so its rows keep 2 mm clear of the

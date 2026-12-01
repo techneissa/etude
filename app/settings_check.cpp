@@ -34,9 +34,9 @@ namespace etude::app {
 
 namespace {
 
-constexpr PanelTab kPages[] = {PanelTab::Notes,    PanelTab::Colours, PanelTab::View,
-                               PanelTab::Practice, PanelTab::Input,   PanelTab::Configs,
-                               PanelTab::AddSongs, PanelTab::About};
+constexpr PanelTab kPages[] = {PanelTab::Notes,    PanelTab::SheetMusic, PanelTab::Colours,
+                               PanelTab::View,     PanelTab::Practice,   PanelTab::Input,
+                               PanelTab::Configs,  PanelTab::AddSongs,   PanelTab::About};
 constexpr int kFramesPerPage = 12;
 constexpr std::size_t kLibrarySongs = 40; // songs in the library the sweep draws
 constexpr Uint32 kFrameMs = 16;

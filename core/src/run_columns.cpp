@@ -59,6 +59,8 @@ RunColumns to_columns(const RunRecord& record) {
     c[RunCol::AllHit] = r.all.hit;
     c[RunCol::Score] = r.score;
     c[RunCol::CoveredPercent] = r.covered_percent;
+    c[RunCol::FollowSlowest] = r.follow.slowest_percent;
+    c[RunCol::FollowSlowed] = r.follow.slowed_percent;
     c.song_title = r.song_title;
     c.measures = r.measures;
     return c;
@@ -99,6 +101,7 @@ std::optional<RunRecord> from_columns(const RunColumns& c) {
     r.all = {to_int(c[RunCol::AllGraded]), to_int(c[RunCol::AllHit])};
     r.score = to_int(c[RunCol::Score]);
     r.covered_percent = to_int(c[RunCol::CoveredPercent]);
+    r.follow = {to_int(c[RunCol::FollowSlowest]), to_int(c[RunCol::FollowSlowed])};
     r.measures = c.measures;
     return sanitized(r);
 }

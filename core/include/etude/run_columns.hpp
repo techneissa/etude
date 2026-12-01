@@ -53,6 +53,8 @@ enum class RunCol : std::size_t {
     Score,
     CoveredPercent,
     Follow,
+    FollowSlowest,
+    FollowSlowed,
     Count,
 };
 
@@ -66,6 +68,7 @@ inline constexpr std::array<std::string_view, kRunColumnCount> kRunColumnNames{
     "wrong",       "unplayable",   "longest_combo", "clean_passes",    "left_graded",
     "left_hit",    "right_graded", "right_hit",     "unknown_graded",  "unknown_hit",
     "all_graded",  "all_hit",      "score",         "covered_percent", "follow",
+    "follow_slowest_percent",      "follow_slowed_percent",
 };
 
 struct RunColumns {

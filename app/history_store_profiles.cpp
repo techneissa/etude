@@ -49,6 +49,9 @@ bool HistoryStore::switch_profile(std::int64_t id) {
     }
     left_utc_s_[active_] = now_utc_s();
     other_runs_[active_] = std::move(runs_);
+    other_ear_[active_] = ear_;
+    ear_ = other_ear_[id];
+    other_ear_.erase(id);
     other_practice_[active_] = std::move(practice_);
     runs_ = std::move(other_runs_[id]);
     ++runs_serial_;
@@ -167,6 +170,7 @@ void HistoryStore::apply_deletions(HistoryPoll& result) {
                 out.active = active_;
             }
             other_runs_.erase(id);
+            other_ear_.erase(id);
             other_practice_.erase(id);
             profile_settings_.erase(id);
             left_utc_s_.erase(id);
@@ -274,7 +278,8 @@ HistoryStore::Attempt HistoryStore::load_profiles(std::string& why) {
 
 // The rows that belong to one profile, children before parents; every other table is the device's.
 // (The notes and measures of a run go with the run: ON DELETE CASCADE.)
-constexpr std::array<std::string_view, 9> kDeleteProfileRows{
+constexpr std::array<std::string_view, 10> kDeleteProfileRows{
+    "DELETE FROM ear_answers WHERE profile_id = ?1",
     "DELETE FROM runs WHERE profile_id = ?1",
     "DELETE FROM song_practice_parts WHERE profile_id = ?1",
     "DELETE FROM song_practice WHERE profile_id = ?1",
@@ -303,6 +308,9 @@ int HistoryStore::delete_profile_rows(std::int64_t id) {
     }
     rc = SQLITE_OK;
     for (const std::string_view sql : kDeleteProfileRows) {
+        if (!has_ear() && sql.find("ear_answers") != std::string_view::npos) {
+            continue;
+        }
         sql::Statement one;
         rc = one.prepare(db_.get(), sql);
         if (rc == SQLITE_OK) {

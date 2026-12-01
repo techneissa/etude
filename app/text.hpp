@@ -6,7 +6,9 @@
 
 #include <SDL3/SDL_render.h>
 
+#include <array>
 #include <cstdint>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -115,10 +117,23 @@ class Text {
   private:
     SDL_Renderer* renderer_;
     void refresh_stale(TextSlot& slot);
-    // The font's size and style, and its fallback's.
+    // A fallback of font_ and its size as a multiple of the text's.
+    struct Fallback {
+        TTF_Font* font = nullptr;
+        float scale = 1.0f;
+    };
+    // Opens `data` as a fallback of font_.
+    TTF_Font* open_fallback(std::span<const unsigned char> data);
+    // `text` with its glyphs in the order SDL_ttf puts them down from the left: Arabic runs turned
+    // round (core `visual_order_into`). Arabic arrives shaped, and is measured in the order
+    // written.
+    std::string_view drawn(std::string_view text);
+    std::string drawn_; // its answer when it had to turn something
+    // The font's size and style, or outline, and its fallbacks'.
     void set_font(float size, bool bold);
+    void set_outline(int px);
     TTF_Font* font_ = nullptr;
-    TTF_Font* music_font_ = nullptr; // the flat and sharp signs, a fallback of font_
+    std::array<Fallback, 3> fallbacks_{}; // the flat and sharp signs; Greek to Japanese; Arabic
 };
 
 } // namespace etude::app

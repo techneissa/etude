@@ -352,7 +352,30 @@ CREATE UNIQUE INDEX runs_same_run ON runs
     (profile_id, song_hash, start_utc_s, mode, hands, speed_percent, transpose_semitones, follow);
 )sql";
 
-constexpr std::array<Migration, 16> kMigrations{{
+// Version 17: how slow Follow Mode's tempo went in a run (core RunFollow). Runs from before, and
+// runs in other modes, hold 0 in both.
+constexpr std::string_view kVersion17 = R"sql(
+ALTER TABLE runs ADD COLUMN follow_slowest_percent INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE runs ADD COLUMN follow_slowed_percent INTEGER NOT NULL DEFAULT 0;
+)sql";
+
+// Version 18: the Ear card's answers, one row each (core ear_record.hpp), for the Ear medals and
+// the best streak. mode is LearnEarMode: 0 Note, 1 Interval up, 2 Interval down, 3 Chord. The ids
+// count up in the order answers were saved, which is the order a streak runs in. A profile gives
+// one answer in a millisecond, so the index keeps a replayed journal from adding an answer twice.
+constexpr std::string_view kVersion18 = R"sql(
+CREATE TABLE ear_answers (
+    id         INTEGER PRIMARY KEY,
+    profile_id INTEGER NOT NULL REFERENCES profiles (id),
+    at_utc_ms  INTEGER NOT NULL,
+    mode       INTEGER NOT NULL CHECK (mode IN (0, 1, 2, 3)),
+    correct    INTEGER NOT NULL CHECK (correct IN (0, 1)),
+    hinted     INTEGER NOT NULL CHECK (hinted IN (0, 1))
+);
+CREATE UNIQUE INDEX ear_answers_once ON ear_answers (profile_id, at_utc_ms);
+)sql";
+
+constexpr std::array<Migration, 18> kMigrations{{
     {1, kVersion1},
     {2, kVersion2},
     {3, kVersion3},
@@ -369,6 +392,8 @@ constexpr std::array<Migration, 16> kMigrations{{
     {14, kVersion14},
     {15, kVersion15},
     {16, kVersion16},
+    {17, kVersion17},
+    {18, kVersion18},
 }};
 
 } // namespace

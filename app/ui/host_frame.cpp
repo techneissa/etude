@@ -113,6 +113,10 @@ float Ui::Impl::prepare_kit_frame(const UiFrameInfo& info, bool reduced_motion, 
     k.u =
         ui_scale(info.width_px, info.height_px, info.px_per_mm, info.pixel_density, info.ui_grow) *
         scale;
+    k.u_min = info.px_per_mm > 0.0f && info.real_px_per_mm > 0.0f
+                  ? k.u * std::min(1.0f, info.real_px_per_mm / info.px_per_mm)
+                  : k.u;
+    k.cover_top_row = false;
     audit::set_unit(k.u);
     audit::set_pt_per_mm((info.real_px_per_mm > 0.0f ? info.real_px_per_mm : info.px_per_mm) *
                          scale);
@@ -133,6 +137,7 @@ float Ui::Impl::prepare_kit_frame(const UiFrameInfo& info, bool reduced_motion, 
         }
     }
     k.fb_scale = io.DisplayFramebufferScale.x > 0.0f ? io.DisplayFramebufferScale.x : 1.0f;
+    k.px_per_mm = info.px_per_mm;
     k.short_screen = io.DisplaySize.y < k.s(600.0f);
     k.reduced_motion = reduced_motion;
     k.high_contrast = high_contrast;
@@ -154,6 +159,8 @@ float Ui::Impl::prepare_kit(UiModel& model, SongPort& song, SectionsPort& sectio
     k.song = &song;
     k.sections = &sections;
     k.profiles = info.profiles;
+    k.open_song = info.open_song;
+    k.open_song_serial = info.open_song_serial;
     k.hand_left = {static_cast<float>(model.look.left_color.r) / 255.0f,
                    static_cast<float>(model.look.left_color.g) / 255.0f,
                    static_cast<float>(model.look.left_color.b) / 255.0f, 1.0f};
@@ -226,7 +233,15 @@ void Ui::Impl::draw_bar(DrawFrame& d) {
     }
 }
 
-// The gear, always on top, and the dialog that names a section.
+// The dialog that names a section, asked for by the band, the lane or the editor. It has a layer of
+// its own (off the screen, so it takes no touch): it shows while the top row is left out.
+void Ui::Impl::draw_section_rename(DrawFrame& d) {
+    begin_layer("##section-rename", {-64.0f, -64.0f}, {1.0f, 1.0f});
+    section_rename_dialog(d.k);
+    ImGui::End();
+}
+
+// The gear, always on top.
 void Ui::Impl::draw_gear(DrawFrame& d) {
     Impl& im = *this;
     Kit& k = d.k;
@@ -242,9 +257,6 @@ void Ui::Impl::draw_gear(DrawFrame& d) {
     // Always on top: the bar's window spans the row and is often created later, which would
     // put it over the gear and take its taps.
     ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());
-    // The dialog that names a section, asked for by the band, the lane or the editor: one
-    // window holds it, every frame.
-    section_rename_dialog(k);
     const bool replay = d.info.replay != nullptr;
     // The hit area is a touch target, not the whole row: the bar and the band keep their gaps.
     if (gear(k, gear_c, hit * kTopRowHitShare, im.open || replay, gear_alpha)) {
@@ -332,9 +344,23 @@ void Ui::Impl::end_frame(DrawFrame& d) {
     render_draw_data(im.renderer);
 }
 
+void Ui::celebrate(std::span<const etude::NewMedal> medals, const ui::CelebrationStyle& style) {
+    impl_->celebration.show(medals, style);
+}
+
+bool Ui::celebrating() const { return impl_->celebration.up(); }
+bool Ui::celebration_moving() const { return impl_->celebration.moving(); }
+void Ui::tap_celebration() { impl_->celebration.tap(); }
+std::vector<etude::NewMedal> Ui::close_celebration() { return impl_->celebration.close(); }
+bool Ui::ear_open() const { return impl_->learn.ear_open(); }
+
 void Ui::draw(UiModel& model, SongPort& song, SectionsPort& sections, InputPort& input,
               const UiFrameInfo& info) {
     Impl& im = *impl_;
+    // Before the early return: a minimised window draws no preview, so none keeps the loop awake.
+    if (im.sheet_preview != nullptr) {
+        im.sheet_preview->begin_frame();
+    }
     if (!im.begin_frame(info)) {
         return;
     }
@@ -352,12 +378,18 @@ void Ui::draw(UiModel& model, SongPort& song, SectionsPort& sections, InputPort&
         warm_glyphs(d.k, im.glyph_warm, im.card_scale);
     }
     ImGui::PushFont(d.k.regular, d.k.s(tok::kBody));
+    // A new medal lies over everything: what is under it is not the audit's.
+    if (im.celebration.up()) {
+        audit::set_overlay({0.0f, 0.0f}, d.f.display);
+    }
     im.draw_panels(d);
     im.draw_cards(d);
     im.draw_sheet_helps(d);
-    // The delete-profile confirm over a small window's top row leaves the row out: no status text,
-    // icons or bar show through its card, and none can be tapped under it.
-    const bool top_row = !im.profile.covers_top_row();
+    im.draw_section_rename(d);
+    // A card or the section editor over a small window's top row leaves the row out: no status
+    // text, icons or bar show through it, and none can be tapped under it.
+    const bool top_row =
+        !im.profile.covers_top_row() && !im.editor->covers_top_row() && !d.k.cover_top_row;
     if (top_row) {
         im.draw_bar(d);
         im.draw_band(d);
@@ -371,6 +403,17 @@ void Ui::draw(UiModel& model, SongPort& song, SectionsPort& sections, InputPort&
         im.draw_status(d);
     }
     im.draw_overlays(d);
+    if (im.celebration.up()) {
+        audit::clear_overlay();
+    }
+    const bool keys_hidden =
+        d.library_up || im.open || im.editor->is_open(); // a screen covers them
+    // A pinned bar and the section lane end where the strip of chord names starts.
+    const float bar_end = std::max(d.f.row_max.y, d.lay.chord_label.y * d.scale);
+    const float names_end = (d.lay.chord_label.y + d.lay.chord_label.h) * d.scale;
+    im.celebration.draw(d.k, d.f.display, keys_hidden ? d.f.row_max.y : bar_end,
+                        keys_hidden ? 0.0f : names_end,
+                        keys_hidden ? d.f.display.y : d.f.keyboard_top);
     im.draw_crash(d);
     im.place_toasts(d);
     im.end_frame(d);

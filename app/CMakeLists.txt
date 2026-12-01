@@ -19,6 +19,7 @@ add_library(etude_app_core STATIC
   crash_notice.cpp
   crash_screen.cpp
   desktop_entry.cpp
+  ear_session.cpp
   folder_events_fsevents.cpp
   folder_events_inotify.cpp
   folder_watcher.cpp
@@ -29,6 +30,7 @@ add_library(etude_app_core STATIC
   history_journal_encode.cpp
   history_schema.cpp
   history_store.cpp
+  history_store_ear.cpp
   history_store_journal.cpp
   history_store_open.cpp
   history_store_prefs.cpp
@@ -81,6 +83,7 @@ add_library(etude_app_core STATIC
   song_practice_sync.cpp
   song_transport.cpp
   sqlite_db.cpp
+  thread_priority.cpp
   timed_sender.cpp
   ui/ink_measure.cpp
   ui/page_ids.cpp
@@ -118,6 +121,10 @@ set(font_regular_source ${CMAKE_CURRENT_BINARY_DIR}/embedded_font_regular.cpp)
 etude_embed_file(${ETUDE_FONT_REGULAR_FILE} embedded_font_regular ${font_regular_source})
 set(music_font_source ${CMAKE_CURRENT_BINARY_DIR}/embedded_font_music.cpp)
 etude_embed_file(${ETUDE_FONT_MUSIC_FILE} embedded_font_music ${music_font_source})
+set(script_font_source ${CMAKE_CURRENT_BINARY_DIR}/embedded_font_script.cpp)
+etude_embed_file(${ETUDE_FONT_SCRIPT_FILE} embedded_font_script ${script_font_source})
+set(arabic_font_source ${CMAKE_CURRENT_BINARY_DIR}/embedded_font_arabic.cpp)
+etude_embed_file(${ETUDE_FONT_ARABIC_FILE} embedded_font_arabic ${arabic_font_source})
 set(icons_source ${CMAKE_CURRENT_BINARY_DIR}/embedded_icons.cpp)
 etude_embed_file(${ETUDE_ICON_FONT_FILE} embedded_icons ${icons_source})
 # The app icon in each colour, 256 px and 64 px (icon_assets.cpp; the colours are etude::kIconColours).
@@ -138,10 +145,12 @@ etude_embed_file(${CMAKE_CURRENT_SOURCE_DIR}/assets/brands/github-mark.svg embed
 set(brand_coffee_source ${CMAKE_CURRENT_BINARY_DIR}/embedded_brand_coffee.cpp)
 etude_embed_file(${CMAKE_CURRENT_SOURCE_DIR}/assets/brands/bmc-logo-yellow.png embedded_brand_coffee
                    ${brand_coffee_source})
-# The song sources' own logos (assets/brands/README.md), for the Song Sources page.
+# The song sources' and song sites' own logos (assets/brands/README.md), for the Song Sources and
+# Find Songs on the Web pages.
 set(source_logo_sources)
 foreach(logo mutopia:mutopia-logo.svg openscore:openscore-logo.png dcmlab:dcmlab-logo.png
-             hymnwiki:hymnwiki-logo.png)
+             hymnwiki:hymnwiki-logo.png session:thesession-logo.png imslp:imslp-logo.png
+             cpdl:cpdl-logo.png musescore:musescore-logo.svg)
   string(REPLACE ":" ";" logo ${logo})
   list(GET logo 0 logo_name)
   list(GET logo 1 logo_file)
@@ -161,6 +170,8 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${ETUDE_FONT_FILE
                                        ${icon_inputs}
                                                                ${ETUDE_FONT_REGULAR_FILE}
                                                                ${ETUDE_FONT_MUSIC_FILE}
+                                                               ${ETUDE_FONT_SCRIPT_FILE}
+                                                               ${ETUDE_FONT_ARABIC_FILE}
                                                                ${ETUDE_ICON_FONT_FILE})
 
 # Dear ImGui with its SDL3 and SDLRenderer3 backends. Third-party code: no warnings of ours.
@@ -199,7 +210,6 @@ add_executable(etude
   dev_script.cpp
   device_check_host.cpp
   display_panel.cpp
-  ear_session.cpp
   effects.cpp
   gfx.cpp
   glow_shader.cpp
@@ -329,6 +339,9 @@ add_executable(etude
   ui/library_screen_selection.cpp
   ui/library_screen_shared.cpp
   ui/medal_atlas.cpp
+  ui/medal_celebration.cpp
+  ui/medal_celebration_group.cpp
+  ui/medal_celebration_paint.cpp
   ui/medal_demo.cpp
   ui/medal_draw.cpp
   ui/medal_emblem.cpp
@@ -345,10 +358,13 @@ add_executable(etude
   ui/pages_add_songs_sources.cpp
   ui/pages_configs.cpp
   ui/pages_configs_confirm.cpp
+  ui/pages_find_songs.cpp
   ui/pages_input.cpp
   ui/pages_learn_colours.cpp
   ui/pages_midi_ports.cpp
+  ui/pages_sheet_music.cpp
   ui/pages_song_sources.cpp
+  ui/pages_split.cpp
   ui/panel_names.cpp
   ui/preview.cpp
   ui/profile_confirm.cpp
@@ -364,6 +380,7 @@ add_executable(etude
   ui/section_band_popovers.cpp
   ui/sections_ui.cpp
   ui/sheet.cpp
+  ui/source_list.cpp
   ui/summary_board.cpp
   ui/summary_chart.cpp
   ui/summary_page.cpp
@@ -383,6 +400,7 @@ add_executable(etude
   window_events.cpp
   window_frame.cpp
   window_icon.cpp
+  window_medals.cpp
   window_midi_ports.cpp
   window_options.cpp
   window_profiles.cpp
@@ -405,6 +423,7 @@ target_sources(etude PRIVATE
   sheet/sheet_job.cpp
   sheet/sheet_name_fit.cpp
   sheet/sheet_preview.cpp
+  sheet/sheet_settings_preview.cpp
   sheet/sheet_view.cpp
   sheet/sheet_view_input.cpp
   sheet/sheet_view_names.cpp
@@ -456,7 +475,7 @@ if(ETUDE_PIANO_SF2)
 endif()
 # Generated, so kept out of the warning flags.
 add_library(etude_font OBJECT ${font_source} ${font_regular_source} ${music_font_source}
-  ${icons_source}
+  ${script_font_source} ${arabic_font_source} ${icons_source}
   ${icon_sources} ${brand_github_source} ${brand_coffee_source} ${source_logo_sources}
   ${melodies_source})
 target_compile_features(etude_font PRIVATE cxx_std_20)

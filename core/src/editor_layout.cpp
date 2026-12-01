@@ -24,8 +24,15 @@ EditorLayout editor_layout(const RectF& area, float u) {
         loupe_h = std::max(kEditorLoupeMin * u, loupe_h - (min_roll - roll_h));
         roll_h = area.h - fixed - loupe_h;
     }
+    float loupe_gap = gap;
     if (roll_h < min_roll) {
         l.fits = false;
+        // Rows that would run past the area give up the loupe.
+        if (roll_h < 0.0f) {
+            roll_h += loupe_h + gap;
+            loupe_h = 0.0f;
+            loupe_gap = 0.0f;
+        }
         roll_h = std::max(0.0f, roll_h);
     }
     float y = area.y;
@@ -38,7 +45,7 @@ EditorLayout editor_layout(const RectF& area, float u) {
     l.bands = {area.x, y, area.w, bands_h};
     y += bands_h + gap;
     l.loupe = {area.x, y, area.w, loupe_h};
-    y += loupe_h + gap;
+    y += loupe_h + loupe_gap;
     l.actions = {area.x, y, area.w, actions_h};
     return l;
 }

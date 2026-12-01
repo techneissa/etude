@@ -10,7 +10,7 @@
 #include "etude/library_browse.hpp"
 #include "etude/look.hpp"
 #include "etude/renderer_path.hpp"
-#include "etude/session_state.hpp"
+#include "etude/session_modes.hpp"
 #include "panel_tab.hpp"
 
 #include <optional>

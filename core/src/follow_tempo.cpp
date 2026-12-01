@@ -28,6 +28,31 @@ double follow_step_percent(double percent, double late_s, double dt_s) {
                             : std::min(target, percent + kFollowRecoverPerS * dt_s);
 }
 
+void FollowPace::apply(const TransportOp& op) {
+    if (op.kind != TransportOp::Kind::Move || op.to_s <= op.from_s) {
+        return;
+    }
+    const double span = op.to_s - op.from_s;
+    played_s_ += span;
+    if (op.eased) {
+        eased_s_ += span;
+        slowest_percent_ =
+            slowest_percent_ > 0 ? std::min(slowest_percent_, op.speed_percent) : op.speed_percent;
+    }
+}
+
+RunFollow FollowPace::result(int set_percent) const {
+    if (played_s_ <= 0.0) {
+        return {};
+    }
+    if (eased_s_ <= 0.0) {
+        return {set_percent, 0};
+    }
+    // A short slow stretch never reads as none, nor an almost whole one as all.
+    const int share = static_cast<int>(std::lround(100.0 * eased_s_ / played_s_));
+    return {slowest_percent_, std::clamp(share, 1, eased_s_ < played_s_ ? 99 : 100)};
+}
+
 void FollowTempo::set_latency_ms(double latency_ms) {
     latency_ns_ = eval_detail::to_ns(eval_detail::sane(latency_ms, -1000.0, 1000.0, 0.0));
 }

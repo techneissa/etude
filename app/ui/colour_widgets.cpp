@@ -131,7 +131,17 @@ void colours_half(Kit& k, LookSettings& look, const ColoursLayout& l, ImVec2 ori
             column("##picker-left", under, 0.0f, l.pick_left_w, body.y - below,
                    [&] { picker_block(k, look, l.pick_left_w); });
             column("##picker-right", under, l.pick_left_w + l.gap, l.pick_right_w, body.y - below,
-                   [&] { quick_picks_block(k, look, l.pick_right_w); });
+                   [&] { quick_picks_block(k, look, l.pick_right_w, !l.short_picks); });
+            return;
+        }
+        if (l.stacked_two) {
+            column("##colours-chips", under, 0.0f, l.col_w, body.y - below, [&] {
+                scheme_chips(k, look, l.col_w);
+                gap(l);
+                swatch_grid(k, look, l.col_w);
+            });
+            column("##colours-palettes", under, l.col_w + l.gap, l.col_w, body.y - below,
+                   [&] { palette_rows(k, look, l.col_w); });
             return;
         }
         const float top = l.chip_h + l.gap + palettes_height(body.x, k.u);
@@ -256,10 +266,10 @@ void colours_header(Kit& k, ImVec2 body) {
     }
     constexpr Seg kPanes[] = {{nullptr, "Colours"}, {nullptr, "Hit effects"}};
     const float lsize = k.s(tok::kLabel);
-    const float cell = std::max(k.s(tok::kHit),
-                                std::max(text_size(k.regular, lsize, "Colours").x,
-                                         text_size(k.regular, lsize, "Hit effects").x) +
-                                    k.s(tok::kS5) * 2.0f);
+    const float cell =
+        std::max(k.s(tok::kHit), std::max(label_width(k.regular, lsize, "Colours"),
+                                          label_width(k.regular, lsize, "Hit effects")) +
+                                     k.s(tok::kS5) * 2.0f);
     const float w = cell * 2.0f;
     const ImVec2 win = ImGui::GetWindowPos();
     const float h = ImGui::GetWindowSize().y;

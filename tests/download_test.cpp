@@ -125,6 +125,95 @@ TEST_CASE("fetch: only https, only the catalogue's hosts, redirects stay on http
     CHECK_FALSE(curl.fetch("https://example.org/", hosts, 1000, {}).ok);
 }
 
+TEST_CASE("link: the player's link reaches public addresses only, over https, at every hop") {
+    // A fake resolver and fake requests: nothing reaches the network.
+    const auto resolve = [](const std::string& host) -> std::vector<std::string> {
+        if (host == "songs.example") {
+            return {"93.184.215.14", "2606:2800:21f:cb07:6820:80da:af6b:8b2c"};
+        }
+        if (host == "home.example") {
+            return {"192.168.1.20"};
+        }
+        if (host == "both.example") {
+            return {"93.184.215.14", "10.0.0.5"};
+        }
+        if (host == "gone.example") {
+            return {};
+        }
+        return {host}; // an address typed as the host
+    };
+    // This machine's own network, with addresses that look public.
+    IpNetwork own;
+    std::size_t length = 0;
+    REQUIRE(parse_address("2a00:1450:4001:80b::1", own.address.data(), length));
+    own.length = length;
+    own.bits = 64;
+    int requests = 0;
+    std::string redirect;
+    const auto follow = [&](const std::string& url) {
+        requests = 0;
+        return follow_link(url, resolve, std::span<const IpNetwork>(&own, 1), [&](const std::string& at) {
+            FetchResult r;
+            if (++requests == 1 && !redirect.empty()) {
+                r.status = 302;
+                r.final_url = redirect;
+                return r;
+            }
+            r.ok = true;
+            r.status = 200;
+            r.final_url = at;
+            return r;
+        });
+    };
+    // Never asked for: private, local and special addresses, typed or resolved to.
+    for (const char* host :
+         {"127.0.0.1", "2130706433", "0177.0.0.1", "10.0.0.1", "10.255.255.255", "172.16.0.1", "172.31.255.255", "192.168.0.1",
+          "169.254.169.254", "0.0.0.0", "100.64.0.1", "100.127.255.255", "224.0.0.1", "255.255.255.255",
+          "[::1]", "[::]", "[fe80::1]", "[fc00::1]", "[fd12:3456::1]", "[ff02::1]", "[::ffff:192.168.1.1]",
+          "[64:ff9b::a00:1]", "[2002:c0a8:101::1]", "[2a00:1450:4001:80b::99]", "home.example",
+          "both.example"}) {
+        CAPTURE(host);
+        const FetchResult r = follow("https://" + std::string(host) + "/a.mid");
+        CHECK_FALSE(r.ok);
+        CHECK(r.reason == "That link points into your own network, not the internet");
+        CHECK(requests == 0);
+    }
+    // Public, up to the edges of the private ranges.
+    for (const char* host : {"songs.example", "172.15.255.255", "172.32.0.0", "100.63.255.255", "100.128.0.0",
+                             "192.169.0.1", "[2606:4700::1111]", "[2a00:1450:4001:80c::1]"}) {
+        CAPTURE(host);
+        CHECK(follow("https://" + std::string(host) + "/a.mid").ok);
+        CHECK(requests == 1);
+    }
+    for (const char* url : {"http://songs.example/a.mid", "ftp://songs.example/a.mid", "songs.example/a.mid",
+                            "https://me:secret@songs.example/a.mid", "https://songs.example:8080/a.mid",
+                            "https://gone.example/a.mid", "file:///etc/passwd"}) {
+        CAPTURE(url);
+        CHECK_FALSE(follow(url).ok);
+        CHECK(requests == 0);
+    }
+    // A redirect is held to the same rules before it is followed.
+    for (const char* to : {"http://songs.example/a.mid", "https://home.example/a.mid", "https://127.0.0.1/a.mid"}) {
+        CAPTURE(to);
+        redirect = to;
+        CHECK_FALSE(follow("https://songs.example/a.mid").ok);
+        CHECK(requests == 1);
+    }
+    // A redirect may be longer than a pasted link (a signed address), within reason.
+    redirect = "https://songs.example/b.mid?signed=" + std::string(kMaxRedirectBytes - 100, 'a');
+    CHECK(follow("https://songs.example/a.mid").ok);
+    redirect = "https://songs.example/b.mid?signed=" + std::string(kMaxRedirectBytes, 'a');
+    CHECK_FALSE(follow("https://songs.example/a.mid").ok);
+    redirect = "https://93.184.215.14/b.mid";
+    const FetchResult moved = follow("https://songs.example/a.mid");
+    CHECK(moved.ok);
+    CHECK(moved.final_url == redirect);
+    // The socket is checked again as it opens (a name may resolve differently a moment later): none is
+    // made for this machine's own address.
+    CHECK(curl_get_public("https://127.0.0.1/a.mid", 1000, {}, {}).reason ==
+          "That link points into your own network, not the internet");
+}
+
 TEST_CASE("catalogue: a song file comes only from under its catalogue, and is named inside its folder") {
     CatalogueEntry e;
     e.source = CatalogueId::OpenScoreLieder;

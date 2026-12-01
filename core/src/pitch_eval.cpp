@@ -10,6 +10,12 @@ namespace etude {
 namespace {
 
 constexpr float kOnsetToleranceS = 0.020f;
+// Semitones in an octave: a pitch error divisible by this is an octave error.
+constexpr int kOctaveSemitones = 12;
+// Legato overlap: a previous note's damper falls 40 ms after the next strike.
+constexpr int kDamperLagMs = 40;
+// Damper decay time constant (30 ms); ten of these make kReleaseTailS (-87 dB).
+constexpr float kDamperDecayS = 0.03f;
 // A melody note is rendered until this long after its damper falls: ten of the damper's 30 ms
 // time constants, -87 dB.
 constexpr float kReleaseTailS = 0.3f;
@@ -90,8 +96,9 @@ NoteScore score_note(int note, std::int64_t onset, std::int64_t end, const Pitch
                 }
             } else {
                 score.reported_note = e.note;
-                score.outcome = std::abs(e.note - note) % 12 == 0 ? NoteOutcome::OctaveError
-                                                                  : NoteOutcome::Wrong;
+                score.outcome = std::abs(e.note - note) % kOctaveSemitones == 0
+                                    ? NoteOutcome::OctaveError
+                                    : NoteOutcome::Wrong;
                 score.latency_samples = -1;
                 return score;
             }
@@ -135,7 +142,7 @@ NoteScore score_chord(const int* notes, int count, std::int64_t onset, std::int6
         }
         bool octave = false;
         for (int k = 0; k < count; ++k) {
-            octave = octave || std::abs(e.note - notes[k]) % 12 == 0;
+            octave = octave || std::abs(e.note - notes[k]) % kOctaveSemitones == 0;
         }
         score.reported_note = e.note;
         score.outcome = octave ? NoteOutcome::OctaveError : NoteOutcome::Wrong;
@@ -305,18 +312,20 @@ EvalReport evaluate_melody_synthetic(const SynthEvalOptions& options, int melodi
                 continue;
             }
             tone.seed = options.seed * 7919u + static_cast<unsigned>(m * 1000 + i);
-            // The damper falls 40 ms after the next note starts; kReleaseTailS later the note is
-            // gone and is not rendered further.
+            // The damper falls kDamperLagMs after the next note starts; kReleaseTailS later the
+            // note is gone and is not rendered further.
             const int release =
-                i + 1 < notes ? onset[static_cast<size_t>(i) + 1] + rate_hz / 25 : length;
+                i + 1 < notes ? onset[static_cast<size_t>(i) + 1] + kDamperLagMs * rate_hz / 1000
+                              : length;
             const int stop = std::min(
                 length, release + static_cast<int>(kReleaseTailS * static_cast<float>(rate_hz)));
             std::fill(one.begin() + onset[static_cast<size_t>(i)], one.begin() + stop, 0.0f);
             add_piano_tone(one.data(), stop, onset[static_cast<size_t>(i)], tone, rate_hz);
             for (int k = onset[static_cast<size_t>(i)]; k < stop; ++k) {
-                const float fade = k < release ? 1.0f
-                                               : std::exp(-static_cast<float>(k - release) /
-                                                          (0.03f * static_cast<float>(rate_hz)));
+                const float fade = k < release
+                                       ? 1.0f
+                                       : std::exp(-static_cast<float>(k - release) /
+                                                  (kDamperDecayS * static_cast<float>(rate_hz)));
                 audio[static_cast<size_t>(k)] += one[static_cast<size_t>(k)] * fade;
             }
         }
@@ -534,12 +543,13 @@ OpenChordReport evaluate_open_chord_synthetic(const SynthEvalOptions& options, i
         };
         const std::uint64_t base = options.seed * 104729u + static_cast<std::uint64_t>(c) * 16u;
         if (ringing) {
-            // Its damper falls 40 ms after this chord starts, as in the melodies.
+            // Its damper falls kDamperLagMs after this chord starts, as in the melodies.
             const float prev_velocity = pick_velocity();
             for (int i = 0; i < prev_shape.count; ++i) {
                 strike(prev[static_cast<size_t>(i)], prev_onset,
                        options.melody_note_velocities ? pick_velocity() : prev_velocity,
-                       onset + rate_hz / 25, base + 8u + static_cast<std::uint64_t>(i));
+                       onset + kDamperLagMs * rate_hz / 1000,
+                       base + 8u + static_cast<std::uint64_t>(i));
             }
         }
         for (int i = 0; i < shape.count; ++i) {
@@ -557,9 +567,10 @@ OpenChordReport evaluate_open_chord_synthetic(const SynthEvalOptions& options, i
             std::fill(one.begin(), one.end(), 0.0f);
             add_piano_tone(one.data(), length, s.at, s.tone, rate_hz);
             for (int k = s.at; k < length; ++k) {
-                const float fade = k < s.release ? 1.0f
-                                                 : std::exp(-static_cast<float>(k - s.release) /
-                                                            (0.03f * static_cast<float>(rate_hz)));
+                const float fade = k < s.release
+                                       ? 1.0f
+                                       : std::exp(-static_cast<float>(k - s.release) /
+                                                  (kDamperDecayS * static_cast<float>(rate_hz)));
                 audio[static_cast<size_t>(k)] += one[static_cast<size_t>(k)] * fade;
             }
         }

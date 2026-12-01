@@ -52,8 +52,6 @@ constexpr double toast_show_s(bool warning, ToastAction action = ToastAction::No
 float toast_alpha(double age_s, bool warning, bool reduced_effects,
                   ToastAction action = ToastAction::None);
 
-// The toast on screen: its text in a fixed buffer (showing one never allocates), when it began and
-// whether it is a warning. One at a time: `show` replaces whatever is there and starts a new clock.
 // The song-opened toast: the text is the piece's name (bold, a little larger) and `detail` a second
 // line in a quieter colour (the composer when known, else what the open noted); empty for none.
 struct SongLines {
@@ -94,12 +92,10 @@ struct PendingToast {
     void clear() { *this = PendingToast{}; }
 };
 
+// The toast on screen: its whole text (the host wraps it), when it began and whether it is a
+// warning. One at a time: `show` replaces whatever is there and starts a new clock.
 class ToastState {
   public:
-    // Room for a message round the longest file name; what is longer still is cut here.
-    static constexpr std::size_t kMaxBytes = 511;
-    static constexpr std::size_t kMaxDetailBytes = 511;
-
     // Shows `text` from `now_s` on. Empty text changes nothing.
     void show(std::string_view text, double now_s, bool warning, SongLines song = {});
     // For a message that arrives between frames: held until `begin_frame` gives the frame's time,
@@ -142,25 +138,25 @@ class ToastState {
     }
     // Takes the toast away at once (its action is no longer possible, or it was used).
     void dismiss() {
-        text_[0] = '\0';
+        text_.clear();
         queued_ = false;
         action_ = ToastAction::None;
     }
-    bool active() const { return text_[0] != '\0'; }
+    bool active() const { return !text_.empty(); }
     bool queued() const { return queued_; }
-    const char* text() const { return text_; }
+    const char* text() const { return text_.c_str(); }
     bool warning() const { return warning_; }
     // The song-opened form: `text()` is the song's name, `detail()` the second line ("" for none).
     bool song() const { return song_; }
-    const char* detail() const { return detail_; }
+    const char* detail() const { return detail_.c_str(); }
     // The second line begins with a composer (the composer icon shows only then).
     bool composer() const { return song_ && composer_; }
 
   private:
     void put(std::string_view text, bool warning, SongLines song);
 
-    char text_[kMaxBytes + 1] = "";
-    char detail_[kMaxDetailBytes + 1] = "";
+    std::string text_;
+    std::string detail_;
     bool song_ = false;
     bool composer_ = false;
     double start_s_ = 0.0;

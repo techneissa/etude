@@ -5,6 +5,7 @@
 #include "host_impl.hpp"
 
 #include "about_port.hpp"
+#include "add_songs_sources.hpp"
 #include "etude/touch_gesture.hpp"
 #include "kit_colour.hpp"
 #include "kit_core.hpp"
@@ -64,7 +65,7 @@ Ui::Impl::EdgeTarget Ui::Impl::active_edge_target() const {
     // Never close a page that holds unsaved typing or a modal naming dialog, nor a page behind the
     // open profile switcher.
     if (osk::dialog_open() || osk::text_field_open() || osk::modal_open() || library.field_open() ||
-        profile.sheet_open() || profile.panel_open()) {
+        profile.sheet_open() || profile.panel_open() || celebration.up()) {
         return EdgeTarget::None;
     }
     if (crash.sheet_up()) {
@@ -107,8 +108,11 @@ bool Ui::Impl::fire_edge_back(DrawFrame& d, EdgeTarget target) {
         editor->close(d.k);
         return false;
     case EdgeTarget::Settings:
-        if (sheet.back() || (sheet.page() == Page::About && d.k.about != nullptr &&
-                             song_sources_back(*d.k.about))) {
+        if (sheet.back() ||
+            (sheet.page() == Page::About && d.k.about != nullptr &&
+             song_sources_back(*d.k.about)) ||
+            (sheet.page() == Page::AddSongs && d.k.sources != nullptr &&
+             find_songs_back(*d.k.sources))) {
             return false;
         }
         open = false;

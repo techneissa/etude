@@ -3,6 +3,7 @@
 // or second-instance database, damaged and newer files, migrations, the one-time VACUUM, and the
 // journal a quit keeps when the database cannot be written (replayed once, never over newer data).
 #include "history_store.hpp"
+#include "history_store_progress.hpp"
 
 #include "etude/content_hash.hpp"
 #include "etude/progress.hpp"
@@ -360,6 +361,7 @@ std::vector<std::string> quit_with_held_jobs(const fs::path& dir, bool with_libr
     store.add_run(sample_run(3), "/songs/a.mid", sample_events(4));
     store.set_song_practice(0x77, busy_practice());
     if (with_library) {
+        store.add_ear_answer({1'800'000'000'000, LearnEarMode::Note, true, false});
         SongPrefs star;
         star.favourite = true;
         store.set_song_prefs(0x77, star);
@@ -489,6 +491,7 @@ TEST_CASE(
         store.add_run(written[3]); // the same song, second, mode, hands, speed and transposition
         written.push_back(written[0]); // the same again in Follow Mode: a run of its own
         written.back().mode = RunMode::Follow;
+        written.back().follow = {60, 35};
         store.add_run(written.back(), "Songs/x.mid");
         // No flush: queued runs are saved when the store is destroyed.
     }
@@ -599,6 +602,36 @@ TEST_CASE("songs: a song's settings, practice, groups, source and versions are k
     CHECK(again.version_overrides().joined(0xB1));
 }
 
+// ---- New medals
+
+TEST_CASE("new medals: the store answers with what the profile played since a moment") {
+    TempDir dir;
+    Opened o(dir.path);
+    RunRecord run = sample_run(1);
+    run.score = 500;
+    run.covered_percent = 100;
+    run.all = {.graded = 50, .hit = 50};
+    o.add_run(run);
+    for (int i = 1; i <= 2; ++i) {
+        o.add_ear_answer({(run.end_utc_s + i) * 1000, LearnEarMode::Note, true, false});
+    }
+    ProgressRequest request;
+    request.today = run.local_day;
+    request.new_since_ms = run.end_utc_s * 1000;
+    REQUIRE(o.request_progress(request) != 0);
+    REQUIRE(o.flush());
+    const std::vector<NewMedalsAnswer> answers = o.take_new_medals();
+    REQUIRE(answers.size() == 1);
+    CHECK(answers[0].profile_id == kDefaultProfileId);
+    const auto has = [&](Achievement a) {
+        return std::any_of(answers[0].medals.begin(), answers[0].medals.end(),
+                           [a](const NewMedal& m) { return m.achievement == a; });
+    };
+    CHECK(has(Achievement::Finisher)); // from the run
+    CHECK(has(Achievement::GoodEar));  // from the answers
+    CHECK(o.take_progress().empty());  // not an answer for the Progress page
+}
+
 // ---- Profiles
 
 TEST_CASE("profiles: each profile keeps its own runs and practice, the library is the device's") {
@@ -610,6 +643,10 @@ TEST_CASE("profiles: each profile keeps its own runs and practice, the library i
     {
         Opened o(dir.path);
         o.add_run(sample_run(1));
+        for (std::int64_t at = 1; at <= 3; ++at) {
+            o.add_ear_answer({at, LearnEarMode::Note, true, false});
+        }
+        o.add_ear_answer({4, LearnEarMode::Note, false, false});
         o.set_song_practice(0x77, slow);
         SongPrefs star;
         star.favourite = true;
@@ -618,10 +655,14 @@ TEST_CASE("profiles: each profile keeps its own runs and practice, the library i
         REQUIRE(o.switch_profile(2));
         CHECK(o.runs().empty());
         CHECK(o.song_practice().empty()); // Anna starts on the defaults
+        CHECK(o.ear_tally() == EarTally{});
         CHECK(o.song_prefs().at(0x55).favourite);
         o.add_run(sample_run(2));
+        o.add_ear_answer({5, LearnEarMode::Chord, true, false});
         // A run that ended just after the switch is saved under the profile it was played on.
         o.add_run(sample_run(3), "a.mid", RunEvents{}, kDefaultProfileId);
+        // And so is an Ear answer given just before it.
+        o.add_ear_answer({6, LearnEarMode::Note, true, false}, kDefaultProfileId);
         o.set_profile_settings(2, "[app]\nbar_style = dock\n");
         REQUIRE(o.flush());
         Raw raw(o.path());
@@ -635,7 +676,10 @@ TEST_CASE("profiles: each profile keeps its own runs and practice, the library i
         CHECK(anna.runs()[0] == sample_run(2));
         CHECK(anna.profile_settings(2) == "[app]\nbar_style = dock\n");
         CHECK(anna.profile_settings(kDefaultProfileId).empty());
+        CHECK(anna.ear_tally().chords == 1);
         REQUIRE(anna.switch_profile(kDefaultProfileId));
+        CHECK(anna.ear_tally().best == 3);
+        CHECK(anna.ear_tally().streak == 1);
         CHECK(anna.runs().size() == 2);
         CHECK(anna.song_practice().at(0x77).muted_parts == std::vector<std::uint32_t>{0x102});
     }
@@ -717,6 +761,7 @@ TEST_CASE(
         for (const std::int64_t id : {2, 3, 1}) {
             REQUIRE(o.switch_profile(id));
             o.set_song_practice(0x77, busy_practice());
+            o.add_ear_answer({id, LearnEarMode::Note, true, false});
         }
         REQUIRE(o.flush());
         Raw raw(o.path());
@@ -734,10 +779,10 @@ TEST_CASE(
                 tables.push_back(table);
             }
         }
-        CHECK(tables == std::vector<std::string>{"profile_settings", "runs", "song_group_members",
-                                                 "song_groups", "song_practice",
-                                                 "song_practice_parts", "song_settings",
-                                                 "version_overrides"});
+        CHECK(tables == std::vector<std::string>{"ear_answers", "profile_settings", "runs",
+                                                 "song_group_members", "song_groups",
+                                                 "song_practice", "song_practice_parts",
+                                                 "song_settings", "version_overrides"});
         std::vector<std::int64_t> before;
         for (const std::string& t : tables) {
             for (const std::int64_t id : {1, 2, 3}) {
@@ -1289,6 +1334,7 @@ TEST_CASE("migrations: a file left by an older build upgrades and keeps what it 
             HistoryStore store(dir.path, quiet());
             CHECK(open_now(store).empty());
             store.add_run(sample_run(1));
+            store.add_ear_answer({1'800'000'000'000, LearnEarMode::Note, true, false});
             REQUIRE(store.flush());
             CHECK(store.take_errors().empty());
             CHECK(store.song_prefs().at(77).title == "Mine");
@@ -1297,6 +1343,7 @@ TEST_CASE("migrations: a file left by an older build upgrades and keeps what it 
             CHECK(raw.num("PRAGMA user_version") == static_cast<std::int64_t>(kLatestVersion));
             CHECK(raw.num("SELECT COUNT(*) FROM songs WHERE song_key = 'k1'") == 1);
             CHECK(raw.num("SELECT COUNT(*) FROM runs") == 1);
+            CHECK(raw.num("SELECT COUNT(*) FROM ear_answers") == 1);
         }
         CHECK_FALSE(fs::exists(dir.path / "history.db.damaged"));
     }
@@ -1502,6 +1549,8 @@ void seed_database(const fs::path& dir) {
 
 TEST_CASE("journal: every kind of record round-trips through the file's bytes") {
     JournalRun run = run_entry(7);
+    run.record.mode = RunMode::Follow;
+    run.record.follow = {60, 35};
     run.song_path = "/songs/caf\xC3\xA9.mid";
     run.events = sample_events(5, false);
     JournalPractice practice;
@@ -1516,10 +1565,12 @@ TEST_CASE("journal: every kind of record round-trips through the file's bytes") 
     JournalVersions versions;
     versions.rows = {{0xAA, 0, true}, {0xB1, 0xB2, false}};
     const JournalPin pin{1234567, true};
+    const JournalEarAnswer ear{{1'800'000'000'123, LearnEarMode::Chord, true, true}, 3};
 
-    const std::string bytes = journal_of({run, practice, prefs, groups, origins, versions, pin});
+    const std::string bytes =
+        journal_of({run, practice, prefs, groups, origins, versions, pin, ear});
     const JournalDecode back = decode_journal(bytes);
-    REQUIRE(back.entries.size() == 7);
+    REQUIRE(back.entries.size() == 8);
     CHECK(back.damaged == 0);
     CHECK(back.valid_end == bytes.size());
     CHECK(std::get<JournalRun>(back.entries[0]).record == run.record);
@@ -1533,6 +1584,8 @@ TEST_CASE("journal: every kind of record round-trips through the file's bytes") 
     CHECK(std::get<JournalOrigins>(back.entries[4]).items == origins.items);
     CHECK(std::get<JournalVersions>(back.entries[5]).rows.size() == 2);
     CHECK(std::get<JournalPin>(back.entries[6]).run_id == pin.run_id);
+    CHECK(std::get<JournalEarAnswer>(back.entries[7]).answer == ear.answer);
+    CHECK(std::get<JournalEarAnswer>(back.entries[7]).profile_id == ear.profile_id);
 
     // A later writer's extra bytes after a record's fields are left unread.
     const JournalDecode longer = decode_journal(
@@ -1622,7 +1675,8 @@ TEST_CASE("journal: jobs held at quit are saved once at the next start, a copy t
     CHECK(quit_with_held_jobs(dir.path, true).empty()); // kept, so nothing to tell the player
     const fs::path file = dir.path / kJournal;
     const std::string journal = read_all(file);
-    CHECK(decode_journal(journal).entries.size() == 4); // two runs, a practice choice, a star
+    CHECK(decode_journal(journal).entries.size() ==
+          5); // two runs, a practice choice, an Ear answer, a star
     make_writable(dir.path, true);
     check_landed(dir.path, 3); // run 1 from before, then the two kept
     CHECK_FALSE(fs::exists(file));
@@ -1635,7 +1689,9 @@ TEST_CASE("journal: jobs held at quit are saved once at the next start, a copy t
     CHECK(store.runs()[2] == sample_run(3));
     CHECK(store.song_practice().at(0x77) == busy_practice());
     CHECK(store.song_prefs().at(0x77).favourite);
+    CHECK(store.ear_tally().right == 1);
     Raw raw(store.path());
+    CHECK(raw.num("SELECT COUNT(*) FROM ear_answers") == 1);
     CHECK(raw.num("SELECT COUNT(*) FROM run_event_sets") == 1);
     CHECK(raw.num("SELECT COUNT(*) FROM song_practice_parts") == 2);
 }
@@ -1676,8 +1732,8 @@ TEST_CASE("journal: when it cannot be written either, the loss is reported") {
     TempDir dir;
     const std::vector<std::string> errors = quit_with_held_jobs(dir.path, true, true);
     REQUIRE(errors.size() == 1);
-    CHECK(errors[0] ==
-          "2 practice runs, 1 practice setting and 1 library change could not be saved");
+    CHECK(errors[0] == "2 practice runs, 1 practice setting, 1 library change and 1 Ear answer "
+                       "could not be saved");
     make_writable(dir.path, true);
     check_landed(dir.path, 1, false); // only the first run: the rest is gone, and the player knows
 }

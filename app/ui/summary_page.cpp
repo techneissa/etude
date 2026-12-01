@@ -24,7 +24,6 @@
 #include "etude/pitch.hpp"
 #include "etude/unit_format.hpp"
 
-#include <imgui_internal.h> // the window order
 
 #include <algorithm>
 #include <array>
@@ -139,7 +138,7 @@ void hand_row(Kit& k, ImDrawList* dl, const RunSummary& s, Hand hand, const Rect
     glyph(k, dl, left ? icon::kLeftHand : icon::kRightHand, {row.x + badge * 0.5f, row.y + row.h * 0.5f},
           badge, ink);
     const float tx = row.x + badge + k.s(tok::kS2);
-    const float size = k.s(tok::kLabel);
+    const float size = label_size(k.s(tok::kLabel)); // the gradient figure's too
     const Box slot{tx, row.y, row.right(), row.bottom()};
     if (!h.practised || h.accuracy_pct < 0) {
         label_at(k, dl, k.regular, size, slot, LabelAlign::Left, col::kText3, "Not played");
@@ -147,7 +146,7 @@ void hand_row(Kit& k, ImDrawList* dl, const RunSummary& s, Hand hand, const Rect
     }
     FitText line;
     line.format("%s", format_unit(h.accuracy_pct, Unit::Percent).c_str());
-    const float aw = text_size(k.bold, size, line.c_str()).x;
+    const float aw = label_width(k.bold, size, line.c_str());
     Grade tier = Grade::Perfect;
     if (accuracy_grade(h.accuracy_pct, &tier)) {
         text_gradient(k, dl, k.bold, size, label_pen(k.bold, size, slot, LabelAlign::Left, line.c_str()),
@@ -247,6 +246,17 @@ void title_second(const RunSummary* s, FitText& second) {
 // give them.
 bool measure_words(const Kit& k, const RunSummary* s, const SummaryLayout& l,
                    SummaryContent& content) {
+    // Follow Mode's line, where it wraps past the row it was given.
+    bool follow_grew = false;
+    if (!l.follow.empty()) {
+        const float line = label_size(k.s(tok::kLabel));
+        const float need =
+            lines_height(line, wrapped_count(k.regular, line, s->follow_line, l.follow.w));
+        if (need > l.follow.h) {
+            content.follow_words_h = need;
+            follow_grew = true;
+        }
+    }
     const float size = label_size(k.s(tok::kCaption));
     bool overflow = false;
     float tall = 0.0f;
@@ -266,7 +276,7 @@ bool measure_words(const Kit& k, const RunSummary* s, const SummaryLayout& l,
                          label_width(k.regular, size, detail.c_str())});
     }
     if (!overflow) {
-        return false;
+        return follow_grew;
     }
     if (l.wide) {
         content.bar_row_words_h = tall;
@@ -317,6 +327,11 @@ bool header(Kit& k, ImDrawList* dl, const RunSummary* s, const SummaryLayout& l,
 ReviewChoice body(Kit& k, ImDrawList* dl, const RunSummary& s, const SummaryLayout& l,
                   bool watchable) {
     ReviewChoice choice;
+    if (!l.follow.empty()) {
+        face_label(k, dl, k.regular, k.s(tok::kLabel),
+                   {l.follow.x, l.follow.y, l.follow.right(), l.follow.bottom()}, LabelAlign::Left,
+                   col::kText2, s.follow_line);
+    }
     timing_part(k, dl, s, l);
     if (l.hands) {
         hand_row(k, dl, s, Hand::Left, l.hand_rows[0]);
@@ -367,6 +382,9 @@ ReviewChoice body(Kit& k, ImDrawList* dl, const RunSummary& s, const SummaryLayo
 // The two actions at the foot, as chips: Watch replay and Practise these bars.
 ReviewChoice actions(Kit& k, const SummaryLayout& l, bool watch_live, bool practise_live) {
     ReviewChoice choice;
+    if (l.actions.empty()) {
+        return choice;
+    }
     ChipOpts watch_opts;
     watch_opts.icon = icon::kPlay;
     watch_opts.live = watch_live;
@@ -437,19 +455,35 @@ ReviewChoice SummaryPageView::draw(Kit& k, const ReviewInfo& review, const RectF
         content.bars = s->bar_count;
         content.timing = s->timing.valid() || s->detail == SummaryDetail::Played;
         content.hands = s->hand(Hand::Left).practised && s->hand(Hand::Right).practised;
+        content.follow = !s->follow_line.empty();
     }
-    SummaryLayout l =
-        summary_layout(area, k.u, content, board_content(review.board, tab_), card_scale);
+    const BoardContent bc = board_content(review.board, tab_);
+    RectF use_area = area;
+    SummaryLayout l = summary_layout(use_area, k.u, content, bc, card_scale);
     if (l.card.empty()) {
         return choice;
     }
+    const ImVec2 display = ImGui::GetIO().DisplaySize;
+    // A short area that clips the page or leaves no room for the Runs tab: take the whole window
+    // and hide the top row, as the section editor does.
+    const auto expand_if_needed = [&] {
+        if ((!l.fits || l.runs_clipped) && display.y > use_area.h + 0.5f) {
+            use_area = {0.0f, 0.0f, display.x, display.y};
+            l = summary_layout(use_area, k.u, content, bc, card_scale);
+        }
+    };
+    expand_if_needed();
     bool again = false;
     {
         const ScaledKit measuring(k, l.scale);
         again = measure_words(k, s, l, content);
     }
     if (again) {
-        l = summary_layout(area, k.u, content, board_content(review.board, tab_), card_scale);
+        l = summary_layout(use_area, k.u, content, bc, card_scale);
+        expand_if_needed();
+    }
+    if (l.card.y < area.y - 0.5f) {
+        k.cover_top_row = true;
     }
     if (!l.runs_tab && tab_ == 2) {
         tab_ = 1; // the Runs tab is gone (the window or the runs changed): the layout drew the Board
@@ -460,21 +494,6 @@ ReviewChoice SummaryPageView::draw(Kit& k, const ReviewInfo& review, const RectF
     const float shown_p = ease_out(progress_);
     ImGui::PushStyleVar(ImGuiStyleVar_Alpha, shown_p);
     if (begin_layer("##review", to_vec(l.card.x, l.card.y), to_vec(l.card.w, l.card.h))) {
-        // The band hanging from the revealed bar draws over the page and takes the touches in its
-        // own area, whatever was touched last: the page stays behind it.
-        ImGuiWindow* page = ImGui::GetCurrentWindow();
-        page->Flags |= ImGuiWindowFlags_NoBringToFrontOnFocus;
-        ImGuiWindow* band = ImGui::FindWindowByName("##band");
-        const bool band_live = band != nullptr && (band->Active || band->WasActive);
-        if (band_live && lower_behind_band(ImGui::FindWindowDisplayIndex(page),
-                                           ImGui::FindWindowDisplayIndex(band))) {
-            ImGui::BringWindowToDisplayBehind(page, band);
-        }
-        // What the band covers takes no touch of the page's and is not the audit's; the page does not
-        // move for the band, so the frames without it audit those parts.
-        if (band_live) {
-            audit::set_overlay(band->Pos, {band->Pos.x + band->Size.x, band->Pos.y + band->Size.y});
-        }
         ImDrawList* dl = ImGui::GetWindowDrawList();
         const float grow = card_tok::kEnterScale + (1.0f - card_tok::kEnterScale) * shown_p;
         const ImVec2 centre = to_vec(l.card.x + l.card.w * 0.5f, l.card.y + l.card.h * 0.5f);
@@ -499,7 +518,6 @@ ReviewChoice SummaryPageView::draw(Kit& k, const ReviewInfo& review, const RectF
         shown_ = true;
     }
     ImGui::End();
-    audit::clear_overlay();
     ImGui::PopStyleVar();
     return choice;
 }

@@ -20,12 +20,13 @@ inline constexpr const char* kNoteDotted = "\x06";
 // Drawn too: "play it again", a circular arrow with a play head (MorphGlyph::Replay). The one icon
 // for that meaning: the bar's replay button and the results card's Replay.
 inline constexpr const char* kReplay = "\x07";
-// Drawn too: the Ear card's modes, one or two small blocks: a note, an interval up (the second block
-// higher), down (lower) and together (side by side). Also the mark in the interval's pill.
+// Drawn too: the Ear card's modes as keys, short upright bars: a note (one), an interval up (two,
+// the second raised), down (the second lowered) and a chord (three level). Also the mark in the
+// name's pill.
 inline constexpr const char* kEarNote = "\x08";
 inline constexpr const char* kEarUp = "\x09";
 inline constexpr const char* kEarDown = "\x0A";
-inline constexpr const char* kEarTogether = "\x0B";
+inline constexpr const char* kEarChord = "\x0B";
 
 inline constexpr const char* kQuill = "\xEE\x82\xBE";      // feather
 
@@ -33,6 +34,7 @@ inline constexpr const char* kSettings = "\xEE\x85\x94";    // settings
 inline constexpr const char* kNames = "\xEE\x8F\x99";       // case-sensitive
 inline constexpr const char* kStyle = "\xEE\x90\x92";       // sparkles
 inline constexpr const char* kPalette = "\xEE\x87\x9D";     // palette
+inline constexpr const char* kTag = "\xEE\x85\xBF";         // tag: section labels on the sheet
 inline constexpr const char* kConfigs = "\xEE\x81\xA0";     // bookmark
 inline constexpr const char* kView = "\xEE\x84\x9D";        // monitor
 inline constexpr const char* kPractice = "\xEE\x86\x80";    // target

@@ -197,7 +197,7 @@ void text_gradient(const Kit& /*k*/, ImDrawList* dl, ImFont* font, float size, I
                    const GradeInk& ink, const char* text) {
     pos = {std::round(pos.x), std::round(pos.y)};
     const int first = dl->VtxBuffer.Size;
-    dl->AddText(font, size, pos, u32(ink.top), text);
+    put_text(dl, font, size, pos, u32(ink.top), screen_text(std::string_view(text)));
     // The capitals stand between about a fifth and nine tenths of the size below the line's top.
     ImGui::ShadeVertsLinearColorGradientKeepAlpha(
         dl, first, dl->VtxBuffer.Size, {pos.x, pos.y + size * 0.2f}, {pos.x, pos.y + size * 0.9f},

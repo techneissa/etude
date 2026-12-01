@@ -14,7 +14,7 @@
 #include "etude/panel_size.hpp"
 #include "etude/renderer_path.hpp"
 #include "etude/results_card.hpp"
-#include "etude/session_state.hpp"
+#include "etude/session_modes.hpp"
 #include "etude/song_schedule.hpp"
 
 #include <chrono>
@@ -110,6 +110,13 @@ struct WindowOptions {
     // Developer: show a trouble-bar run's check-in ("checkin") or summary ("summary") for an
     // invented run, once the song is open.
     std::string run_demo;
+    // Developer: celebrate medals of these tiers once the app is up (--medal-demo 5, or 1,5,8), at
+    // the top right (--medal-corner), without motion (--medal-still), or held at a moment
+    // (--medal-at MS).
+    std::string medal_demo;
+    bool medal_corner = false;
+    bool medal_still = false;
+    int medal_at_ms = -1;
     // Developer: with --results-demo, the card opens on the order of its bars.
     bool order_demo = false;
     bool long_profile_name = false; // developer: the longest profile and config names
@@ -174,7 +181,7 @@ struct WindowOptions {
     std::string crash_test;
     // Developer: --fake-volume DIR makes DIR the only USB stick (listed while the folder exists);
     // --fake-share running|none gives the network folder tile that answer; --sources-open
-    // network|usb starts the Add songs page with that view open (for the shots).
+    // network|usb|web starts the Add songs page with that view open (for the shots).
     std::string fake_volume;
     std::string fake_share;
     std::string sources_open;

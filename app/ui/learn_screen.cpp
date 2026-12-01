@@ -98,6 +98,7 @@ void LearnScreen::note_on(int note) {
 void LearnScreen::set_ear_seed(std::uint64_t seed) {
     ear_ = EarSession(seed);
     ear_seeded_ = true;
+    ear_record_serial_ = ~std::uint64_t{0};
 }
 
 void LearnScreen::close() {
@@ -180,6 +181,10 @@ void LearnScreen::draw(Kit& k, UiModel& model, LearnPort& port, LibraryPort* lib
     }
     if (!open_ || page_ != Page::Ear) {
         ear_in_n_ = 0; // a key pressed meanwhile is not an answer to a later card
+    }
+    if (!open_ || page_ != scrolled_) {
+        card_scroll_.top(); // a card is opened from its top
+        scrolled_ = page_;
     }
     if (open_p_ <= 0.0f) {
         return;

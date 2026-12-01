@@ -48,13 +48,21 @@ install_file() {
     run install -D -m "$mode" "$src" "$dest"
 }
 
-# install_app_tree BUILD_DIR PREFIX: etude, display-spike and midi-ports into PREFIX/bin, the
-# built-in piano samples and sheet music's fonts into PREFIX/share/etude.
+# install_app_tree BUILD_DIR PREFIX: etude, display-spike and midi-ports into PREFIX/bin; the
+# built-in piano samples, sheet music's fonts, the licence of everything built or bundled in and
+# the credits into PREFIX/share/etude.
 install_app_tree() {
-    local build="$1" prefix="$2" verovio_dest
+    local build="$1" prefix="$2" verovio_dest folder licence
     install_file "$build/app/etude" "$prefix/bin/etude" 0755
     install_file "$build/tools/display-spike" "$prefix/bin/display-spike" 0755
     install_file "$build/tools/midi-ports" "$prefix/bin/midi-ports" 0755
+    # Each licence goes wherever its code or font does: font-licences/ and licences/.
+    for folder in font-licences licences; do
+        for licence in "${BASH_SOURCE[0]%/*}/../../third_party/$folder"/*.txt; do
+            install_file "$licence" "$prefix/share/etude/$folder/${licence##*/}" 0644
+        done
+    done
+    install_file "${BASH_SOURCE[0]%/*}/../../CREDITS.md" "$prefix/share/etude/licences/CREDITS.md" 0644
     # The built-in piano samples, made by the build from FluidR3_GM (see cmake/PianoAsset.cmake).
     if [[ -f "$build/app/etude-piano.sf2" ]] || ((${DRY_RUN:-0})); then
         install_file "$build/app/etude-piano.sf2" "$prefix/share/etude/etude-piano.sf2" 0644

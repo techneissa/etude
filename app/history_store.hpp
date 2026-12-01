@@ -33,22 +33,23 @@
 // with the database the old store, runs.dat, is read once into it and renamed runs.dat.bak.
 #pragma once
 
+#include "etude/ear_record.hpp"
+#include "etude/ghost_run.hpp"
+#include "etude/leaderboard.hpp"
+#include "etude/library_groups.hpp"
+#include "etude/profile.hpp"
+#include "etude/run_events.hpp"
+#include "etude/run_record.hpp"
+#include "etude/run_summary.hpp"
+#include "etude/song_catalogue.hpp"
+#include "etude/song_practice.hpp"
+#include "etude/song_prefs.hpp"
+#include "etude/song_versions.hpp"
 #include "history_journal.hpp"
 #include "history_schema.hpp"
 #include "history_store_progress.hpp"
 #include "loop_wake.hpp"
 #include "sqlite_db.hpp"
-#include "etude/ghost_run.hpp"
-#include "etude/run_events.hpp"
-#include "etude/run_record.hpp"
-#include "etude/run_summary.hpp"
-#include "etude/leaderboard.hpp"
-#include "etude/library_groups.hpp"
-#include "etude/profile.hpp"
-#include "etude/song_catalogue.hpp"
-#include "etude/song_practice.hpp"
-#include "etude/song_prefs.hpp"
-#include "etude/song_versions.hpp"
 
 #include <atomic>
 #include <chrono>
@@ -273,16 +274,16 @@ class HistoryStore {
     ProfileResult add_profile(std::string_view name, Profile* made = nullptr);
     ProfileResult rename_profile(std::int64_t id, std::string_view name);
     ProfileResult recolour_profile(std::int64_t id, std::uint32_t colour);
-    // Deletes a profile and what is its own: its runs (with their notes and measures), its practice
-    // choices and its settings text, in one transaction on the history thread. Ok means the deletion
-    // is queued; the profile goes from profiles(), runs and every list when poll() reports it done
-    // (`HistoryPoll::deleted`), and stays exactly as it was when the transaction fails. The profile in
-    // use is left first for the most recently used of the others (the later of its newest run and the
-    // time it was last switched away from), so there is always one in use. Refused, with nothing
-    // queued, for the only profile and the first one (ProfileSet::check_delete) and when the history
-    // cannot be changed now (NotSaved: another etude holds it). The library's own lists (stars,
-    // names, groups, versions) are stored under the first profile today, which stays, so they are
-    // never touched. Frame thread.
+    // Deletes a profile and what is its own: its runs (with their notes and measures), its Ear
+    // answers, its practice choices and its settings text, in one transaction on the history
+    // thread. Ok means the deletion is queued; the profile goes from profiles(), runs and every
+    // list when poll() reports it done (`HistoryPoll::deleted`), and stays exactly as it was when
+    // the transaction fails. The profile in use is left first for the most recently used of the
+    // others (the later of its newest run and the time it was last switched away from), so there is
+    // always one in use. Refused, with nothing queued, for the only profile and the first one
+    // (ProfileSet::check_delete) and when the history cannot be changed now (NotSaved: another
+    // etude holds it). The library's own lists (stars, names, groups, versions) are stored under
+    // the first profile today, which stays, so they are never touched. Frame thread.
     ProfileResult delete_profile(std::int64_t id);
     // The text of a profile's part of the settings (core profile_settings_text); empty for a
     // profile that never saved any.
@@ -305,6 +306,13 @@ class HistoryStore {
     // file I/O.
     void add_run(const RunRecord& record, std::string_view song_path, RunEvents&& events,
                  std::int64_t profile_id = 0);
+
+    // Adds an Ear card answer to its profile's ear_tally() and queues it for the database.
+    // `profile_id` is who gave it; 0 is the active profile. No file I/O.
+    void add_ear_answer(const EarAnswer& answer, std::int64_t profile_id = 0);
+    // The active profile's Ear answers added up. Until poll() reports `loaded`, only this
+    // session's. Frame thread only.
+    const EarTally& ear_tally() const { return ear_; }
 
     // How many of a song's newest runs keep their events, apart from pinned runs (0: none).
     // Applies from the next run written; the older runs' events go the next time the song's run is
@@ -335,6 +343,8 @@ class HistoryStore {
     std::uint64_t request_progress(ProgressRequest request);
     // The answers that are in, oldest first. Frame thread.
     std::vector<ProgressAnswer> take_progress();
+    // The same for a request with `new_since_ms`; none comes when the database cannot be read.
+    std::vector<NewMedalsAnswer> take_new_medals();
     // Pins a run's events so they are never deleted to make room (or lets go of the pin). Does
     // nothing for a run without events (one pruned already, one that never kept any): the answer
     // says whether it took. Returns the serial the answer comes back with in take_event_reads()
@@ -423,6 +433,8 @@ class HistoryStore {
         std::vector<Profile> profiles;
         // A job that deletes this profile's rows instead, when not 0.
         std::int64_t delete_profile = 0;
+        // A job of one Ear card answer instead, when set.
+        std::optional<EarAnswer> ear;
         // A job of one profile's settings text instead, when not 0.
         std::int64_t settings_profile = 0;
         std::string settings_text;
@@ -514,10 +526,21 @@ class HistoryStore {
     bool has_practice_offer() const;  // and the octave-shift offer turned off (migration 10)
     Attempt load_practice(std::string& why);
     int write_practice(const Job& job);
+    bool has_ear() const; // the schema has ear_answers (migration 18)
+    // Every profile's Ear answers added up, into `out`; a profile the table lacks counts as the
+    // default one. sqlite's result code.
+    int read_ear_tallies(std::map<std::int64_t, EarTally>& out);
+    // Every Ear answer in the order saved, with the profile it counts for.
+    int for_each_ear_answer(const std::function<void(std::int64_t, const EarAnswer&)>& seen);
+    Attempt load_ear(std::string& why);
+    // `written` (when not null) says whether a row was added: not for an answer the database has,
+    // or one of a profile it lacks.
+    int write_ear(const Job& job, bool* written = nullptr);
     bool has_events() const; // the schema has run_event_sets (migration 9)
     int store_events(std::int64_t run_id, const Job& job);
     int run_events_job(const Job& job); // a read or a pin
     int run_progress_job(const Job& job);
+    int run_new_medals_job(const Job& job);
     // Every profile's runs, as saved (ORDER BY id), appended to `out`; sqlite's result code.
     int read_all_runs(std::vector<ProfiledRun>& out);
     void answer_nothing(const Job& job); // mutex_ held: the answer of a read that found nothing
@@ -549,11 +572,14 @@ class HistoryStore {
     HistoryOptions options_;
     std::span<const Migration> migrations_;
     std::vector<RunRecord> runs_; // frame thread: the active profile's
+    EarTally ear_;                // frame thread: the active profile's
+    std::vector<EarAnswer> early_ear_; // frame thread: answered before the load was in
     std::uint64_t runs_serial_ = 0; // frame thread
     ProfileSet profiles_;         // frame thread
     std::int64_t active_ = kDefaultProfileId; // frame thread
     // Frame thread: the other profiles' runs, practice choices and the settings of all of them.
     std::map<std::int64_t, std::vector<RunRecord>> other_runs_;
+    std::map<std::int64_t, EarTally> other_ear_;
     std::map<std::int64_t, SongPracticeMap> other_practice_;
     std::map<std::int64_t, std::string> profile_settings_;
     std::map<std::int64_t, std::int64_t> left_utc_s_; // when each profile was last switched away from
@@ -573,6 +599,7 @@ class HistoryStore {
     // statements are declared in this order so the statements are finalized before the connection
     // closes.
     std::vector<ProfiledRun> thread_runs_;
+    std::map<std::int64_t, EarTally> thread_ear_;
     std::vector<Profile> thread_profile_rows_;
     std::vector<std::pair<std::int64_t, std::string>> thread_profile_settings_;
     std::vector<std::int64_t> thread_profile_ids_; // the profiles the database holds
@@ -611,6 +638,7 @@ class HistoryStore {
     bool stop_ = false;
     bool accepting_ = true; // false once the thread is done with the queue for good
     std::vector<ProfiledRun> loaded_runs_; // handed over by publish_loaded()
+    std::map<std::int64_t, EarTally> loaded_ear_;
     std::vector<Profile> loaded_profile_rows_;
     std::vector<std::pair<std::int64_t, std::string>> loaded_profile_settings_;
     std::vector<std::pair<std::uint64_t, SongPrefs>> loaded_prefs_;
@@ -633,6 +661,7 @@ class HistoryStore {
     std::vector<std::string> errors_;
     std::vector<EventsRead> event_reads_; // answers waiting for take_event_reads()
     std::vector<ProgressAnswer> progress_answers_; // waiting for take_progress()
+    std::vector<NewMedalsAnswer> new_medals_;      // waiting for take_new_medals()
     std::uint64_t read_serial_ = 0;
     std::atomic<int> events_kept_{kDefaultRunEventsKept};
     HistoryStats stats_;

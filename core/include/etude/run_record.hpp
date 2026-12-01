@@ -80,6 +80,15 @@ struct RunBar {
     friend bool operator==(const RunBar&, const RunBar&) = default;
 };
 
+// How slow Follow Mode's tempo went in a run. All zero for a run in another mode, and for one saved
+// before this was kept.
+struct RunFollow {
+    int slowest_percent = 0; // the slowest the song ran, counted as speed_percent is; 0: not known
+    int slowed_percent = 0;  // the share of the song played under the set speed, 0 .. 100
+
+    friend bool operator==(const RunFollow&, const RunFollow&) = default;
+};
+
 // What the caller knows about the run that the evaluator does not.
 struct RunContext {
     std::uint64_t song_hash = 0; // content_hash() of the song file; 0 when unknown
@@ -94,6 +103,7 @@ struct RunContext {
     // Time spent practising, from a monotonic clock, paused time left out. Kept apart from the wall
     // times so a clock that jumps (a Pi without a battery clock syncs on boot) cannot change it.
     std::int64_t duration_ms = 0;
+    RunFollow follow{}; // Follow Mode only
 };
 
 struct RunRecord {
@@ -124,6 +134,7 @@ struct RunRecord {
     // How much of the song the run covered, 1 to 100 (a whole pass is 100; a loop of a few bars or
     // a run stopped half way is less); 0 when not known (a run from before scores).
     int covered_percent = 0;
+    RunFollow follow{};           // not in the serialized blob either
     std::vector<RunBar> measures; // sorted by `measure`, one entry per bar
 
     // Accuracy of the practised notes: Both is `all`, Left and Right their own hand's. Empty when

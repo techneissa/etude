@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "mic_capture.hpp"
+#include "thread_priority.hpp"
 
 #include <SDL3/SDL.h>
 
@@ -34,6 +35,7 @@ std::vector<MicDevice> list_mic_devices() {
 // allocation of its own, no locks of its own, no logging.
 void SDLCALL MicCapture::callback(void* userdata, SDL_AudioStream* stream,
                                   int /*additional_amount*/, int /*total_amount*/) {
+    ensure_realtime_callback_priority(ThreadPriority::RealtimeAudio);
     auto* self = static_cast<MicCapture*>(userdata);
     const int frame_bytes = static_cast<int>(sizeof(float)) * self->device_channels_;
     // Whole frames only; the buffer holds at least one for up to eight channels.

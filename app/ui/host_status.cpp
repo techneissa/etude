@@ -3,11 +3,9 @@
 // fitted to the room the bar and the count-in indicator leave, and drawn.
 #include "host_impl.hpp"
 
-#include "bar_metrics.hpp"
 #include "etude/top_indicator.hpp"
 #include "kit_colour.hpp"
 #include "kit_core.hpp"
-#include "kit_fit.hpp"
 #include "kit_text.hpp"
 #include "status_fit.hpp"
 #include "tokens.hpp"
@@ -17,6 +15,8 @@
 #include <cmath>
 #include <cstddef>
 #include <span>
+#include <string>
+#include <string_view>
 
 namespace etude::app {
 
@@ -26,62 +26,134 @@ namespace {
 // blank space between groups.
 constexpr const char* kStatusDotGap = " \xC2\xB7 ";
 constexpr const char* kStatusGroupGap = "   ";
-constexpr float kStatusMinCut = bar_metrics::kStatusMinCut;
+
+struct WrappedStatus {
+    float size = 0.0f;
+    float widest = 0.0f;
+    const std::vector<std::string>* lines = nullptr;
+};
+
+// Measures `text` wrapped into at most two lines inside `max_w` x `row_h` (never smaller than
+// `kCaption`, never breaking a word). Returns empty when it does not fit.
+WrappedStatus measure_wrapped_status(const Kit& k, ImFont* font, float size, float max_w,
+                                     float row_h, std::string_view text) {
+    if (text.empty() || max_w <= 0.0f) {
+        return {};
+    }
+    const float max_h = std::max(1.0f, row_h - k.s(tok::kS1));
+    const float floor = label_size(k.s(tok::kCaption));
+    if (widest_word(font, floor, text) > max_w + 0.5f) {
+        return {};
+    }
+    const std::size_t floor_lines = wrapped_count(font, floor, text, max_w);
+    if (floor_lines == 0 || floor_lines > 2 || lines_ink_height(floor, floor_lines) > max_h) {
+        return {};
+    }
+    const SteppedLines shown = face_lines(font, size, floor, text, max_w, max_h);
+    if (shown.lines == nullptr || shown.lines->empty() || shown.lines->size() > 2 ||
+        widest_word(font, shown.size, text) > max_w + 0.5f) {
+        return {};
+    }
+    const float widest = widest_line(font, shown.size, *shown.lines);
+    if (widest > max_w + 0.5f || lines_ink_height(shown.size, shown.lines->size()) > max_h) {
+        return {};
+    }
+    return {shown.size, widest, shown.lines};
+}
+
+void draw_wrapped_lines(ImDrawList* dl, ImFont* font, const WrappedStatus& w, float x, float cy,
+                        ImU32 colour) {
+    const float line_h = lines_height(w.size, 1);
+    float y = cy - lines_height(w.size, w.lines->size()) * 0.5f;
+    for (const std::string& line : *w.lines) {
+        const float text_h = text_size(font, w.size, line.c_str()).y;
+        const float ly = std::round(y + (line_h - text_h) * 0.5f);
+        put_text(dl, font, w.size, {std::round(x), ly}, colour, line);
+        y += line_h;
+    }
+}
 
 // The status text ends before the indicator and the bar: the notes the room cannot hold go whole,
 // lowest rank first (status_fit.hpp), never cut mid-word or run under either.
 // `pill_w` > 0 leaves room after the label for the scale pill (0: none); returns where the pill
 // goes (its left edge), or -1 when there is none.
-float draw_status_text(const DrawFrame& d, float x, float right, float pill_w) {
+float draw_status_text(const DrawFrame& d, const std::string& label_text, std::string& notes_buf,
+                       float x, float right, float pill_w) {
     Kit& k = d.k;
     const Frame& f = d.f;
     const float status_size = d.status_size;
-    const FitText& label_text = d.label_text;
     const std::span<const StatusPart> status_parts = d.status_parts;
     const StatusFitInput& status_in = d.status_in;
     ImDrawList* dl = ImGui::GetForegroundDrawList();
+    const float row_h = f.row_max.y - f.row_min.y;
     const float cy = (f.row_min.y + f.row_max.y) * 0.5f;
     StatusFitInput in = status_in;
     const float gap = k.s(tok::kS4);
     const float reserve = pill_w > 0.0f ? pill_w + gap : 0.0f;
     in.room = right - x - 1.0f - reserve; // a pixel of slack for the measuring's rounding
-    const StatusFit shown = fit_status(in);
     float pill_x = pill_w > 0.0f ? x : -1.0f;
-    if (shown.label) {
-        const FitText l = shown.label_w < status_in.label_w
-                              ? fit(k.bold, status_size, label_text, shown.label_w)
-                              : label_text;
-        const ImVec2 ls = text_size(k.bold, status_size, l.c_str());
+    float nx = x + reserve;
+    const ImU32 label_col = ImGui::GetColorU32(with_alpha(col::kText, 0.82f));
+    const ImU32 note_col = ImGui::GetColorU32(col::kText2);
+    const bool has_label = !label_text.empty() && in.label_w > 0.0f;
+    if (has_label && in.room >= in.label_w) {
+        const ImVec2 ls = text_size(k.bold, status_size, label_text.c_str());
         const float ly = std::round(cy - ls.y * 0.5f);
-        dl->AddText(k.bold, status_size, {x, ly}, ImGui::GetColorU32(with_alpha(col::kText, 0.82f)),
-                    l.c_str());
+        put_text(dl, k.bold, status_size, {x, ly}, label_col, label_text);
         if (pill_w > 0.0f) {
             pill_x = x + ls.x + gap;
         }
-        if (shown.shown != 0) {
-            FitText notes;
-            int last = -1;
-            for (int i = 0; i < static_cast<int>(status_parts.size()); ++i) {
-                if (!shown.shows(i)) {
-                    continue;
-                }
-                const StatusPart& part = status_parts[static_cast<std::size_t>(i)];
-                if (last >= 0) {
-                    notes.append(part.group == status_parts[static_cast<std::size_t>(last)].group
-                                     ? kStatusDotGap
-                                     : kStatusGroupGap);
-                }
-                if (i == shown.cut) {
-                    notes.append(fit(k.regular, status_size, part.text, shown.cut_w));
-                } else {
-                    notes.append(screen_text(part.text));
-                }
-                last = i;
+        nx = x + ls.x + gap + reserve;
+    } else if (has_label) {
+        // The keyboard's name did not fit on one line: wrap it onto two lines if it fits cleanly,
+        // otherwise drop only the name and keep fitting the notes into the room.
+        const WrappedStatus wl =
+            measure_wrapped_status(k, k.bold, status_size, in.room, row_h, label_text);
+        in.label_w = 0.0f;
+        if (wl.lines != nullptr) {
+            draw_wrapped_lines(dl, k.bold, wl, x, cy, label_col);
+            if (pill_w > 0.0f) {
+                pill_x = x + wl.widest + gap;
             }
-            const float nx = x + ls.x + gap + reserve;
-            dl->AddText(k.regular, status_size, {nx, ly}, ImGui::GetColorU32(col::kText2),
-                        notes.c_str());
+            nx = x + wl.widest + gap + reserve;
+            in.room = right - nx - 1.0f;
         }
+    }
+    StatusFit shown = fit_status(in);
+    if (shown.wrapped_title >= 0) {
+        const float title_room = right - nx - 1.0f;
+        const auto idx = static_cast<std::size_t>(shown.wrapped_title);
+        const WrappedStatus wt = measure_wrapped_status(
+            k, k.regular, status_size, title_room, row_h, status_parts[idx].text);
+        if (wt.lines != nullptr) {
+            draw_wrapped_lines(dl, k.regular, wt, nx, cy, note_col);
+            return pill_x;
+        }
+        // An unwrappable title (e.g. one word wider than the room): drop only it and keep the rest.
+        in.skip |= 1u << shown.wrapped_title;
+        shown = fit_status(in);
+    }
+    if (shown.shown != 0) {
+        notes_buf.clear();
+        int last = -1;
+        for (int i = 0; i < static_cast<int>(status_parts.size()); ++i) {
+            if (!shown.shows(i)) {
+                continue;
+            }
+            const StatusPart& part = status_parts[static_cast<std::size_t>(i)];
+            if (last >= 0) {
+                const bool same =
+                    part.group == status_parts[static_cast<std::size_t>(last)].group;
+                notes_buf.append(same ? kStatusDotGap : kStatusGroupGap);
+            }
+            // Each note is put in drawn order on its own: one in Arabic leaves the others, and
+            // the gaps between them, where they are.
+            notes_buf.append(drawn_order(screen_text(part.text)));
+            last = i;
+        }
+        const float ny =
+            std::round(cy - text_size(k.regular, status_size, notes_buf.c_str()).y * 0.5f);
+        dl->AddText(k.regular, status_size, {nx, ny}, note_col, notes_buf.c_str());
     }
     return pill_x;
 }
@@ -98,26 +170,22 @@ void Ui::Impl::measure_status(DrawFrame& d) {
     const float scale = d.scale;
     d.status_size = lay.status_font_px * scale;
     const float status_size = d.status_size;
-    FitText& label_text = d.label_text;
-    if (!label_text.assign(screen_text(info.status_label))) {
-        label_text.end_with_ellipsis();
-    }
+    im.status_label_buf.assign(screen_text(info.status_label));
     d.status_parts = std::span<const StatusPart>(info.status_parts.part.data(),
                                                  static_cast<std::size_t>(info.status_parts.count));
     const std::span<const StatusPart> status_parts = d.status_parts;
     std::array<float, kMaxStatusParts>& status_part_w = d.status_part_w;
     for (std::size_t i = 0; i < status_parts.size(); ++i) {
-        FitText part;
-        part.assign(screen_text(status_parts[i].text));
-        status_part_w[i] = text_width(k.regular, status_size, part.c_str());
+        im.status_notes_buf.assign(screen_text(status_parts[i].text));
+        status_part_w[i] = text_width(k.regular, status_size, im.status_notes_buf.c_str());
     }
     StatusFitInput& status_in = d.status_in;
-    status_in.label_w =
-        label_text.empty() ? 0.0f : text_width(k.bold, status_size, label_text.c_str());
+    status_in.label_w = im.status_label_buf.empty()
+                            ? 0.0f
+                            : text_width(k.bold, status_size, im.status_label_buf.c_str());
     status_in.gap = k.s(tok::kS4);
     status_in.group_gap = text_width(k.regular, status_size, kStatusGroupGap);
     status_in.dot_gap = text_width(k.regular, status_size, kStatusDotGap);
-    status_in.min_cut = k.s(kStatusMinCut);
     status_in.parts = status_parts;
     status_in.part_w = std::span<const float>(status_part_w.data(), status_parts.size());
     // The library's button sits at the start of the status area and the text after it: the part
@@ -186,7 +254,6 @@ void Ui::Impl::draw_status(DrawFrame& d) {
     const float scale = d.scale;
     const bool library_up = d.library_up;
     const float status_size = d.status_size;
-    const FitText& label_text = d.label_text;
     const float status_x = lay.status_text.x * scale + d.status_lead;
     const float status_right = [&] {
         const float hidden_right = lay.status_text.right() * scale;
@@ -214,8 +281,9 @@ void Ui::Impl::draw_status(DrawFrame& d) {
     const float pill_w = d.pill_w;
     const float room_end = indicator.visible() ? indicator.rect.x - k.s(tok::kS2) : status_right;
     float pill_x = status_x;
-    if (lay.status_visible && !label_text.empty()) {
-        pill_x = draw_status_text(d, status_x, room_end, pill_w);
+    if (lay.status_visible && (!im.status_label_buf.empty() || !d.status_parts.empty())) {
+        pill_x = draw_status_text(d, im.status_label_buf, im.status_notes_buf, status_x, room_end,
+                                  pill_w);
     }
     const float at = std::max(status_x, std::min(pill_x, room_end - pill_w));
     if (pill_w <= 0.0f || !im.scale_pill.pill(k, d.model, f, at, room_end - at, true)) {

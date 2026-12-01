@@ -157,6 +157,7 @@ std::vector<WrongSpot> wrong_spots_of(const ReplayTimeline& timeline,
 RunSummary setup_of(const RunRecord& record) {
     RunSummary s;
     s.setup = {record.mode, record.hands, record.speed_percent, record.transpose_semitones};
+    s.follow_line = follow_words(record.follow);
     return s;
 }
 

@@ -246,6 +246,30 @@ if(ETUDE_BUILD_APP)
   FetchContent_MakeAvailable(font_noto_music)
   set(ETUDE_FONT_MUSIC_FILE ${font_noto_music_SOURCE_DIR}/NotoMusic-Regular.ttf)
 
+  # Song and section names in other scripts: M PLUS 1p (SIL OFL 1.1, The M+ Project Authors)
+  # fills in Greek, Cyrillic, kana and about 5,000 kanji behind Atkinson, which has none of them.
+  # Whole, not subset: glyphs are rasterised only when a name uses them. One file for both
+  # weights, the Medium, which stands between them. Same repository and commit as Atkinson. A
+  # binary release must ship the OFL text with it.
+  etude_declare(font_mplus
+    URL https://raw.githubusercontent.com/google/fonts/95f4904fc8bcf26d3420fe315560c96417c6dec7/ofl/mplus1p/MPLUS1p-Medium.ttf
+    URL_HASH SHA256=28b2f52a40ae988064810b71d67e127df75a16e08d7df4e192d1006e4075394f
+    DOWNLOAD_NO_EXTRACT TRUE)
+  FetchContent_MakeAvailable(font_mplus)
+  set(ETUDE_FONT_SCRIPT_FILE ${font_mplus_SOURCE_DIR}/MPLUS1p-Medium.ttf)
+
+  # Arabic names: Noto Naskh Arabic (SIL OFL 1.1, The Noto Project Authors), which holds every
+  # presentation form the app shapes its letters into. The variable file, drawn at its default
+  # weight (Regular) for both of the app's weights. Same repository and commit as Atkinson. A binary
+  # release must ship the OFL text with it.
+  etude_declare(font_naskh
+    URL https://raw.githubusercontent.com/google/fonts/95f4904fc8bcf26d3420fe315560c96417c6dec7/ofl/notonaskharabic/NotoNaskhArabic%5Bwght%5D.ttf
+    DOWNLOAD_NAME NotoNaskhArabic.ttf
+    URL_HASH SHA256=67b5a525a661b607971fbd3f96a81b89d3a768e74534fca84f18ac97e6fab72f
+    DOWNLOAD_NO_EXTRACT TRUE)
+  FetchContent_MakeAvailable(font_naskh)
+  set(ETUDE_FONT_ARABIC_FILE ${font_naskh_SOURCE_DIR}/NotoNaskhArabic.ttf)
+
   # Icons for the touch UI: the Lucide icon font (ISC; the icons derived from Feather are MIT), from
   # the lucide-static package on npm (the same lucide.ttf as the GitHub release, whose downloads
   # are less reliable). Merged into the ImGui font atlas, so a control can draw an icon

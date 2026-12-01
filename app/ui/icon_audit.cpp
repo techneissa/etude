@@ -199,7 +199,16 @@ void resolve_hits() {
 
 void face(const char* name, ImVec2 face_min, ImVec2 face_max, ImVec2 area_min, ImVec2 area_max,
           const ImDrawList* dl) {
-    if (on()) {
+    if (!on()) {
+        return;
+    }
+    // Only what the clip leaves of a face can hold a label: a button scrolled under a header is
+    // not behind the header's words.
+    const ImVec2 lo = dl->GetClipRectMin();
+    const ImVec2 hi = dl->GetClipRectMax();
+    face_min = {std::max(face_min.x, lo.x), std::max(face_min.y, lo.y)};
+    face_max = {std::min(face_max.x, hi.x), std::min(face_max.y, hi.y)};
+    if (face_min.x < face_max.x && face_min.y < face_max.y) {
         g_faces.push_back({name, face_min, face_max, area_min, area_max, dl});
     }
 }
@@ -243,10 +252,18 @@ void note(const char* name, ImVec2 min, ImVec2 max, InkKind kind, bool check_y) 
     }
     // A button cut by its window's clip (a row scrolled half out of view) shows only part of its
     // icon: there is nothing to measure.
+    const ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImVec2 lo = dl->GetClipRectMin();
+    const ImVec2 hi = dl->GetClipRectMax();
     if (kind != InkKind::Target) {
-        const ImDrawList* dl = ImGui::GetWindowDrawList();
-        if (min.x < dl->GetClipRectMin().x || min.y < dl->GetClipRectMin().y ||
-            max.x > dl->GetClipRectMax().x || max.y > dl->GetClipRectMax().y) {
+        if (min.x < lo.x || min.y < lo.y || max.x > hi.x || max.y > hi.y) {
+            return;
+        }
+    } else {
+        // A tap goes to the middle: out of the clip there, it would reach nothing, so a "scroll:"
+        // tap scrolls on instead.
+        const ImVec2 mid{(min.x + max.x) * 0.5f, (min.y + max.y) * 0.5f};
+        if (mid.x < lo.x || mid.y < lo.y || mid.x > hi.x || mid.y > hi.y) {
             return;
         }
     }
@@ -301,7 +318,6 @@ void IconAudit::snapshot_settled() {
     settled_labels_ = ui::audit::labels();
     settled_faces_ = ui::audit::faces();
     settled_chips_ = ui::audit::chips();
-    settled_cuts_ = ui::audit::cuts();
     settled_scrolls_ = ui::audit::page_scrolls();
 }
 

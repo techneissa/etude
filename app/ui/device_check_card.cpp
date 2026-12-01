@@ -91,8 +91,9 @@ DeviceLines device_lines(const Kit& k, const DeviceCheckWords& words, int step, 
     l.title_size = k.s(tok::popup_type(tok::kBody, step, tok::PopupText::Title));
     l.detail_size = k.s(tok::popup_type(tok::kLabel, step, tok::PopupText::Text));
     const auto wrap = [&](ImFont* font, float size, const std::string& text) {
-        return wrap_report(std::string(screen_text(std::string_view(text))), room,
-                           [&](const std::string& line) { return text_size(font, size, line.c_str()).x; });
+        return wrap_report(
+            std::string(screen_text(std::string_view(text))), room,
+            [&](const std::string& line) { return label_width(font, size, line.c_str()); });
     };
     l.title = wrap(k.bold, l.title_size, words.title);
     l.detail = wrap(k.regular, l.detail_size, words.detail);

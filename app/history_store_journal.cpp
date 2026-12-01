@@ -114,28 +114,29 @@ HistoryStore::Attempt HistoryStore::import_legacy_runs(std::string& why) {
 }
 
 // The jobs the last quit could not write (history_journal.hpp), written in
-// order, each in a transaction of its own, before the runs are read, so they are in the history this
-// start loads. A run already in the database is skipped by the same rule a repeated run always is
-// (the unique index on core's same_run fields: profile, song hash, start time, mode, hands, speed,
-// transposition), and a song's practice choices replace its row whole, except a row the database
-// changed after the journal was written, which is left as it is. The library's changes are as
-// repeatable: settings and sources are upserts, a group made or a song added twice keeps the row
+// order, each in a transaction of its own, before the runs are read, so they are in the history
+// this start loads. A run already in the database is skipped by the same rule a repeated run always
+// is (the unique index on core's same_run fields: profile, song hash, start time, mode, hands,
+// speed, transposition), and a song's practice choices replace its row whole, except a row the
+// database changed after the journal was written, which is left as it is. The library's changes are
+// as repeatable: settings and sources are upserts, a group made or a song added twice keeps the row
 // there, a rename, a move, a pin, a drop and a delete set the same state again, an override is an
 // insert that keeps its row or a delete. So a journal that is replayed twice (the file could not be
 // deleted, or the open was tried again) adds nothing.
-// The file is deleted once every record is in; if that fails it is renamed history.journal.done, and
-// if that fails it is emptied; only when all three fail does the next start read it again (and then
-// the song settings, groups, sources and overrides in it may replace later changes of the same
-// rows). It is read once per session whatever happens to it. A record the database refuses for any other reason than the machine's (a busy, full or damaged file
-// ends the attempt, which is tried again) is skipped and the file kept as history.journal.rejected,
-// as is a file with a damaged length in it, whole, since the records after it cannot be read. A
-// journal that is not ours, or from a newer etude, is left as it is and said once. Records that
-// cannot be read are counted and said at the end. Nothing is replayed without history.lock
-// (instance_locked_): another etude may be replaying the same file. The attempt made while quitting
-// does not replay (one fsynced commit per record is not "no retries"): the jobs held join the file
-// behind the older records, and the next start replays all of it in order.
-// Replays a record that is neither a run nor a song's practice choices: the library's changes,
-// profiles and their settings, and a pin. `pin_dropped` is set for a pin of a run the database lacks.
+// The file is deleted once every record is in; if that fails it is renamed history.journal.done,
+// and if that fails it is emptied; only when all three fail does the next start read it again (and
+// then the song settings, groups, sources and overrides in it may replace later changes of the same
+// rows). It is read once per session whatever happens to it. A record the database refuses for any
+// other reason than the machine's (a busy, full or damaged file ends the attempt, which is tried
+// again) is skipped and the file kept as history.journal.rejected, as is a file with a damaged
+// length in it, whole, since the records after it cannot be read. A journal that is not ours, or
+// from a newer etude, is left as it is and said once. Records that cannot be read are counted and
+// said at the end. Nothing is replayed without history.lock (instance_locked_): another etude may
+// be replaying the same file. The attempt made while quitting does not replay (one fsynced commit
+// per record is not "no retries"): the jobs held join the file behind the older records, and the
+// next start replays all of it in order. Replays a record that is not a run, a song's practice
+// choices or an Ear answer: the library's changes, profiles and their settings, and a pin.
+// `pin_dropped` is set for a pin of a run the database lacks.
 int HistoryStore::replay_other(const JournalEntry& entry, bool& pin_dropped) {
     Job job;
     if (const auto* prefs = std::get_if<JournalPrefs>(&entry)) {
@@ -236,6 +237,7 @@ HistoryStore::Attempt HistoryStore::replay_journal(std::string& why) {
     int runs = 0;
     int settings = 0;
     int library = 0;
+    int ear = 0;
     int rejected = 0;
     int superseded = 0;
     int dropped = 0;
@@ -268,6 +270,15 @@ HistoryStore::Attempt HistoryStore::replay_journal(std::string& why) {
             }
             rc = write_practice(job);
             counted = &settings;
+        } else if (const auto* answer = std::get_if<JournalEarAnswer>(&entry)) {
+            job.profile_id = answer->profile_id; // ... and its Ear answers by write_ear
+            job.ear = answer->answer;
+            bool written = false;
+            rc = write_ear(job, &written);
+            if (rc == SQLITE_OK && !written) {
+                continue; // the database has it, or the profile is gone
+            }
+            counted = &ear;
         } else {
             bool pin_dropped = false;
             rc = replay_other(entry, pin_dropped);
@@ -376,10 +387,10 @@ HistoryStore::Attempt HistoryStore::replay_journal(std::string& why) {
             (unread == 1 ? " record" : " records") + " kept at the last quit could not be read from " +
             std::string(kJournalFileName) + " and " + (unread == 1 ? "is" : "are") + " lost");
     }
-    if (runs + settings + library + dropped > 0) {
+    if (runs + settings + library + ear + dropped > 0) {
         log("history: saved " + std::to_string(runs) + " runs, " + std::to_string(settings) +
-            " song settings and " + std::to_string(library) +
-            " library changes kept at the last quit" +
+            " song settings, " + std::to_string(library) + " library changes and " +
+            std::to_string(ear) + " Ear answers kept at the last quit" +
             (dropped > 0 ? "; " + std::to_string(dropped) + " dropped" : std::string()));
     }
     return Attempt::Ready;

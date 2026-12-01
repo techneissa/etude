@@ -24,6 +24,10 @@ std::span<const unsigned char> embedded_logo_mutopia(); // SVG
 std::span<const unsigned char> embedded_logo_openscore();
 std::span<const unsigned char> embedded_logo_dcmlab();
 std::span<const unsigned char> embedded_logo_hymnwiki();
+std::span<const unsigned char> embedded_logo_session();
+std::span<const unsigned char> embedded_logo_imslp();
+std::span<const unsigned char> embedded_logo_cpdl();
+std::span<const unsigned char> embedded_logo_musescore(); // SVG
 } // namespace etude::app
 
 namespace etude::app::ui {
@@ -125,7 +129,7 @@ Picture icon_picture(etude::IconColour colour, int px) {
     return fitted(decode_png(icon_png(colour, 256)), px);
 }
 
-// Mutopia's wordmark on white, as large as `max_w` by `max_h` pixels hold it.
+// An SVG wordmark on white, as large as `max_w` by `max_h` pixels hold it.
 Picture render_wordmark(std::span<const unsigned char> svg, int max_w, int max_h) {
     Picture out;
     const auto doc =
@@ -152,14 +156,36 @@ Picture render_wordmark(std::span<const unsigned char> svg, int max_w, int max_h
     return out;
 }
 
+// A logo's PNG; none for the SVG wordmarks.
+std::span<const unsigned char> logo_png(SourceLogo logo) {
+    switch (logo) {
+    case SourceLogo::OpenScore:
+        return embedded_logo_openscore();
+    case SourceLogo::Dcml:
+        return embedded_logo_dcmlab();
+    case SourceLogo::HymnWiki:
+        return embedded_logo_hymnwiki();
+    case SourceLogo::Session:
+        return embedded_logo_session();
+    case SourceLogo::Imslp:
+        return embedded_logo_imslp();
+    case SourceLogo::Cpdl:
+        return embedded_logo_cpdl();
+    case SourceLogo::Mutopia:
+    case SourceLogo::MuseScore:
+        break;
+    }
+    return {};
+}
+
 // A logo's file at the size that fits `max_w` by `max_h` pixels (a smaller bitmap stays as it is).
 Picture logo_picture(SourceLogo logo, int max_w, int max_h) {
-    if (logo == SourceLogo::Mutopia) {
-        return render_wordmark(embedded_logo_mutopia(), max_w, max_h);
+    if (logo == SourceLogo::Mutopia || logo == SourceLogo::MuseScore) {
+        return render_wordmark(logo == SourceLogo::Mutopia ? embedded_logo_mutopia()
+                                                           : embedded_logo_musescore(),
+                               max_w, max_h);
     }
-    Picture p = decode_png(logo == SourceLogo::OpenScore ? embedded_logo_openscore()
-                           : logo == SourceLogo::Dcml    ? embedded_logo_dcmlab()
-                                                         : embedded_logo_hymnwiki());
+    Picture p = decode_png(logo_png(logo));
     if (p.pixels.empty()) {
         return p;
     }

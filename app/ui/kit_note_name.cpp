@@ -73,9 +73,10 @@ float sign_height(ImFont* font, float size) {
 } // namespace
 
 float note_name_width(ImFont* font, float size, const char* plain) {
+    size = label_size(size);
     Signs signs;
     if (plain == nullptr || !parse_signs(plain, &signs)) {
-        return plain == nullptr ? 0.0f : text_size(font, size, plain).x;
+        return plain == nullptr ? 0.0f : label_width(font, size, plain);
     }
     const char letter[2] = {plain[0], '\0'};
     return group_width(size, label_metrics(font, size, letter), signs, sign_height(font, size));
@@ -83,6 +84,7 @@ float note_name_width(ImFont* font, float size, const char* plain) {
 
 void note_name_at(const Kit& k, ImDrawList* dl, ImFont* font, float size, const Box& slot,
                   ImVec4 colour, const char* plain) {
+    size = label_size(size);
     Signs signs;
     if (plain == nullptr || !parse_signs(plain, &signs) || signs.count == 0) {
         label_at(k, dl, font, size, slot, LabelAlign::Centre, colour, plain);
@@ -104,6 +106,41 @@ void note_name_at(const Kit& k, ImDrawList* dl, ImFont* font, float size, const 
         fill_shape(dl, accidental_shape(signs.kinds[i], sign_h), {x, top}, u32(colour));
         x += accidental_glyph_width_px(signs.kinds[i], sign_h);
     }
+}
+
+namespace {
+
+// The raised sign's height over the capitals', and how much of it stands over their top.
+constexpr float kRaisedShare = 1.15f;
+constexpr float kRaisedOver = 0.3f;
+
+float raised_height(ImFont* font, float size) {
+    const CapBand cap = cap_band(font, size);
+    return accidental_glyph_height_px((cap.bottom - cap.top) * kRaisedShare);
+}
+
+} // namespace
+
+float raised_accidental_width(ImFont* font, float size, AccidentalKind kind) {
+    if (kind == AccidentalKind::None) {
+        return 0.0f;
+    }
+    size = label_size(size);
+    return std::round(kBeforeSignEm * size) +
+           accidental_glyph_width_px(kind, raised_height(font, size));
+}
+
+void raised_accidental_at(ImDrawList* dl, ImFont* font, float size, float x, float mid_y,
+                          ImVec4 colour, AccidentalKind kind) {
+    if (kind == AccidentalKind::None) {
+        return;
+    }
+    size = label_size(size);
+    const CapBand cap = cap_band(font, size);
+    const float height = raised_height(font, size);
+    const float top = std::round(mid_y - (cap.bottom - cap.top) * 0.5f - height * kRaisedOver);
+    fill_shape(dl, accidental_shape(kind, height), {x + std::round(kBeforeSignEm * size), top},
+               u32(colour));
 }
 
 namespace {
@@ -178,7 +215,7 @@ float runs_width(ImFont* font, float size, const Runs& runs, float sign_h) {
         if (r.is_sign) {
             width += std::round(kBeforeSignEm * size) + accidental_glyph_width_px(r.sign, sign_h);
         } else {
-            width += text_size(font, size, r.text).x;
+            width += label_width(font, size, r.text);
         }
     }
     return width;
@@ -188,17 +225,23 @@ float runs_width(ImFont* font, float size, const Runs& runs, float sign_h) {
 
 float chord_name_width(ImFont* font, float size, const char* root, const char* quality,
                        const char* bass) {
+    size = label_size(size);
     return runs_width(font, size, chord_runs(root, quality, bass), sign_height(font, size));
 }
 
 void chord_name_at(const Kit& k, ImDrawList* dl, ImFont* font, float size, const Box& slot,
-                   ImVec4 colour, const char* root, const char* quality, const char* bass) {
+                   ImVec4 colour, const char* root, const char* quality, const char* bass,
+                   float least) {
     const Runs runs = chord_runs(root, quality, bass);
+    size = label_size(size);
     float shown = size;
     float sign_h = sign_height(font, shown);
     const float width = runs_width(font, shown, runs, sign_h);
     if (width > slot.w() && width > 0.0f) {
         shown = std::floor(size * slot.w() / width);
+        if (shown < least) {
+            return;
+        }
         sign_h = sign_height(font, shown);
     }
     float x = slot.x0;
@@ -213,7 +256,7 @@ void chord_name_at(const Kit& k, ImDrawList* dl, ImFont* font, float size, const
         }
         label_at(k, dl, font, shown, {x, slot.y0, slot.x1, slot.y1}, LabelAlign::Left, colour,
                  r.text);
-        x += text_size(font, shown, r.text).x;
+        x += label_width(font, shown, r.text);
     }
 }
 

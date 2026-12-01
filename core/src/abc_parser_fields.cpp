@@ -149,8 +149,8 @@ void TuneParser::field(char name, std::string_view value, std::size_t line) {
     case 'M': {
         Meter m;
         if (!parse_meter(value, m)) {
-            warn("line " + std::to_string(line) + ": meter \"" + std::string(value) +
-                 "\" not understood; 4/4 used");
+            warn("line " + std::to_string(line) + ": meter" +
+                 score_detail::quote_short(" \"", value, "\"") + " not understood; 4/4 used");
             m = Meter{};
         }
         tune_.meter = m;
@@ -168,16 +168,17 @@ void TuneParser::field(char name, std::string_view value, std::size_t line) {
             tune_.unit_ticks = std::clamp<std::int64_t>(kWholeTicks * n / d, 1, 4 * kWholeTicks);
             tune_.unit_given = true;
         } else {
-            warn("line " + std::to_string(line) + ": note length \"" + std::string(value) +
-                 "\" not understood; the default is kept");
+            warn("line " + std::to_string(line) + ": note length" +
+                 score_detail::quote_short(" \"", value, "\"") +
+                 " not understood; the default is kept");
         }
         break;
     }
     case 'Q': {
         double qpm = 0.0;
         if (!parse_tempo(value, qpm)) {
-            warn("line " + std::to_string(line) + ": tempo \"" + std::string(value) +
-                 "\" not understood; ignored");
+            warn("line " + std::to_string(line) + ": tempo" +
+                 score_detail::quote_short(" \"", value, "\"") + " not understood; ignored");
             break;
         }
         RawTempo t;
@@ -199,11 +200,11 @@ void TuneParser::field(char name, std::string_view value, std::size_t line) {
     case 'K': {
         KeyInfo k;
         if (!parse_key(value, k)) {
-            warn("line " + std::to_string(line) + ": key \"" + std::string(value) +
-                 "\" not understood; C major used");
+            warn("line " + std::to_string(line) + ": key" +
+                 score_detail::quote_short(" \"", value, "\"") + " not understood; C major used");
         } else if (k.lone_capital_m) {
-            warn("line " + std::to_string(line) + ": key \"" + std::string(value) +
-                 "\": M read as major");
+            warn("line " + std::to_string(line) + ": key" +
+                 score_detail::quote_short(" \"", value, "\"") + ": M read as major");
         }
         if (!tune_.header_done) {
             tune_.key = k;

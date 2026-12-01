@@ -48,6 +48,13 @@ bool is_valid_utf8(std::string_view text);
 // as Latin-1 mojibake. The result is always valid UTF-8.
 std::string utf8_from_midi_text(std::string_view bytes);
 
+// A file name may hold a letter and its mark apart (a Mac's often do): か then ゙ for が, и then
+// ̆ for й. A font drawn with no shaping puts such a mark beside its letter. These say whether `text`
+// has a Japanese, Cyrillic or Greek pair like that (no allocation), and write it into `out` (cleared
+// first) with each pair as its one letter. For text on its way to the screen only.
+bool has_split_letters(std::string_view text);
+void join_split_letters_into(std::string_view text, std::string& out);
+
 // The longest title kept, as for run records.
 inline constexpr std::size_t kMaxLibraryTitleBytes = kMaxRunTitleBytes;
 

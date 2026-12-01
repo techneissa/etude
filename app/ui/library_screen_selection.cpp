@@ -9,7 +9,6 @@
 #include "kit_chip.hpp"
 #include "kit_colour.hpp"
 #include "kit_core.hpp"
-#include "kit_fit.hpp"
 #include "kit_label_stack.hpp"
 #include "kit_state.hpp"
 #include "kit_text.hpp"
@@ -129,7 +128,7 @@ void LibraryScreen::draw_selection_bar(Kit& k, LibraryPort& port, const Box& box
     for (const Action& a : actions) {
         words += chip_width(k, a.glyph_text, a.text, nullptr) + gap;
     }
-    const float count_w = text_size(k.bold, k.s(tok::kLabel), count.c_str()).x;
+    const float count_w = label_width(k.bold, k.s(tok::kLabel), count.c_str());
     const float room = box.w() - hit - gap;
     const bool with_words = words + count_w + gap <= room;
     float x = box.x1;

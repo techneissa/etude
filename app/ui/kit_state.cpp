@@ -60,15 +60,16 @@ FacePlan plan_face(const Kit& k, ImVec2 centre, ImVec2 hit, float face_w, float 
     float cw = 0.0f;
     float ch = 0.0f;
     if (caption != nullptr) {
-        const float size = k.s(tok::kCaption);
+        const float size = label_size(k.s(tok::kCaption));
         const float room =
             std::max(0.0f, std::min(centre.x - area.x0, area.x1 - centre.x) - k.s(kFaceInset)) *
             2.0f;
-        const float cs = fit_caption_size(size, text_size(k.regular, size, caption).x, room, k.u);
+        // A whole size, as `label_at` draws it: a smaller one is rounded down, so it still fits.
+        const float cs =
+            std::floor(fit_caption_size(size, label_width(k.regular, size, caption), room, k.u));
         if (cs > 0.0f) {
-            const ImVec2 ts = text_size(k.regular, cs, caption);
-            cw = ts.x;
-            ch = ts.y;
+            cw = label_width(k.regular, cs, caption);
+            ch = text_size(k.regular, cs, caption).y;
             plan.caption_size = cs;
         }
     }

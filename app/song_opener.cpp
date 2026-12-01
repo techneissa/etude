@@ -9,12 +9,11 @@
 namespace etude::app {
 
 std::string opening_text(const std::filesystem::path& file, std::string_view tune) {
-    std::string text = "Opening " + file.filename().string();
+    std::string text = "Opening\xE2\x80\xA6 " + file.filename().string();
     if (!tune.empty()) {
         text += "#";
         text += tune;
     }
-    text += "\xE2\x80\xA6"; // the ellipsis
     return text;
 }
 

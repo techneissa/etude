@@ -186,6 +186,8 @@ You need a C++20 compiler, CMake 3.25 or newer, [Ninja](https://ninja-build.org)
      sudo apt install build-essential cmake ninja-build pkg-config libasound2-dev libudev-dev libdrm-dev libgbm-dev libegl-dev libgles-dev libx11-dev libxext-dev libxcursor-dev libxi-dev libxfixes-dev libxrandr-dev libxss-dev libxtst-dev libwayland-dev libxkbcommon-dev wayland-protocols libdecor-0-dev libcurl4-openssl-dev
      ```
 
+     Optional: `sudo apt install mold` makes rebuilding after an edit to one `.cpp` file much faster.
+
    - **macOS:**
 
      ```

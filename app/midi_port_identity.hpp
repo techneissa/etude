@@ -44,6 +44,12 @@ inline std::optional<std::string> read_small_file(const std::string& path) {
 
 } // namespace detail
 
+// may_be_keyboard_port() for a listed port, input or output.
+inline bool may_be_keyboard_port(const libremidi::port_information& port) {
+    return etude::may_be_keyboard_port(port.port_name, port.device_name,
+                                       port.api == libremidi::API::ALSA_SEQ);
+}
+
 // libremidi gives the same fields on every backend; which ones are filled differs (see
 // libremidi/port_information.hpp). The USB id comes from:
 // - ALSA (Linux, built with udev): `device` is the sysfs path of the card's controlC node; the

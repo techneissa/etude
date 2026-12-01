@@ -66,6 +66,11 @@ float sheet_name_font_px(float staff_space_px, float px_per_mm) {
                                  kSheetNameFontMaxMm * ppmm));
 }
 
+float sheet_name_floor_px(float font_px, float px_per_mm) {
+    return std::min(font_px,
+                    std::max(min_name_font_px(px_per_mm), std::round(kSheetNameFloorShare * font_px)));
+}
+
 SheetNameRoom sheet_name_room(const SheetNameStacks& stacks, float px_per_mm, float line_em) {
     SheetNameRoom r;
     r.above = stacks.above;
@@ -83,7 +88,7 @@ SheetNameStyle sheet_name_style(float staff_space_px, float scale, float px_per_
     const float s = std::max(0.01f, scale);
     // The font is sized on the screen; the picture is drawn `scale` times as large.
     const float font = sheet_name_font_px(staff_space_px * s, px_per_mm);
-    const float floor_font = std::min(font, std::max(min_name_font_px(px_per_mm), std::round(kSheetNameFloorShare * font)));
+    const float floor_font = sheet_name_floor_px(font, px_per_mm);
     st.size = font * texts.line_em / s;
     st.min_size = floor_font * texts.line_em / s;
     st.more_unit_height = kSheetNameMoreDot;

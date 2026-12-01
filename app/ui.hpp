@@ -9,16 +9,18 @@
 #pragma once
 
 #include "display_scale.hpp"
-#include "panel_tab.hpp"
-#include "port_lists.hpp"
-#include "status_parts.hpp"
 #include "etude/count_band.hpp"
 #include "etude/device_check.hpp"
+#include "etude/medal_unlock.hpp"
 #include "etude/results_card.hpp"
 #include "etude/screen_layout.hpp"
 #include "etude/toast.hpp"
 #include "etude/trouble_run.hpp"
+#include "panel_tab.hpp"
+#include "port_lists.hpp"
+#include "status_parts.hpp"
 #include "ui/about_port.hpp"
+#include "ui/celebration_style.hpp"
 #include "ui/crash_card.hpp"
 #include "ui/crash_screen.hpp"
 #include "ui/device_check_choice.hpp"
@@ -44,8 +46,11 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace etude::app {
+
+struct LoadedSong;
 
 // Whether the open song has sheet music, for the view switch on Settings > View.
 struct SheetOfferInfo {
@@ -115,15 +120,19 @@ struct UiFrameInfo {
     // chosen.
     const ProfileInfo* profiles = nullptr;
     SheetOfferInfo sheet;
-    // Beside the sheet music's paper, in output pixels: the cells of its two reading-help toggles
-    // (note names, note colours; empty while no score shows) and the two together. Each toggle's
-    // hit area is its cell less the dead gap.
+    // Beside the sheet music's paper, in output pixels: the cells of its reading-help toggles
+    // (note names, note colours, and sections when there is room; empty while no score shows) and
+    // all of them together. Each toggle's hit area is its cell less the dead gap.
     RectF sheet_names;
     RectF sheet_colours;
+    RectF sheet_sections;
     RectF sheet_corner;
     // The sheet-music button (Off, On, Full) at the top right of the score's room, in output
     // pixels: it shows in every view, with a song open (empty with none).
     RectF sheet_button;
+    // The open song and its serial, for Settings > Sheet music's live preview (null when none).
+    const std::shared_ptr<const LoadedSong>* open_song = nullptr;
+    std::uint32_t open_song_serial = 0;
 };
 
 class Ui {
@@ -199,6 +208,10 @@ class Ui {
     bool library_open() const;
     // The library is up and its list is not yet the one for what was typed or chosen.
     bool library_behind() const;
+    // Settings > Sheet music is up and its live sheet preview is still engraving or uploading.
+    bool sheet_preview_behind() const;
+    // The Sheet music page's preview is on screen and playing: keep drawing.
+    bool sheet_preview_playing() const;
     // The Learn screen (ui/learn_screen.hpp), its sound played through `port`, which the frame loop
     // keeps alive; null leaves the Learn button out.
     void set_learn(ui::LearnPort* port);
@@ -281,6 +294,18 @@ class Ui {
     // The results card is showing the order list: Space and Return start it, Escape goes back.
     bool card_ordering() const;
     void card_order_key(bool start);
+
+    // A medal tier newly earned (or several, lowest tier first), over everything until it is tapped
+    // away.
+    void celebrate(std::span<const etude::NewMedal> medals, const ui::CelebrationStyle& style);
+    bool celebrating() const;
+    bool celebration_moving() const; // keep drawing
+    // What a tap does: to the end of the moment, then on or away.
+    void tap_celebration();
+    // Takes it away at once and returns the medals not seen yet.
+    std::vector<etude::NewMedal> close_celebration();
+    // The Learn screen's Ear card is up: an Ear session is going on.
+    bool ear_open() const;
 
     // Shows `text` as the toast (the one floating pill for transient feedback: "Saved as Night",
     // "Song sound off"), replacing the one on screen. `warning` keeps it up longer, for something

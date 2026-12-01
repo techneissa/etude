@@ -74,13 +74,28 @@ void difficulty_strip(const Kit& k, ImDrawList* dl, const SongView& v, const Ove
 }
 
 // A name on the track, whose height is fixed: one line at the caption size or stepped down to the
-// smallest, else two lines at that. One that two lines cannot hold is left off, never cut.
-void band_name(const Kit& k, ImDrawList* dl, ImFont* font, std::string_view name, const Box& slot,
+// smallest, else two lines at that. One that two lines cannot hold without breaking a word is left
+// off, never cut: false.
+bool band_name(const Kit& k, ImDrawList* dl, ImFont* font, std::string_view name, const Box& slot,
                float width, ImVec4 ink) {
     const SteppedLines words =
         stepped_lines(font, k.s(tok::kCaption), k.s(kBandNameLeastPt), name, width);
-    if (words.lines->size() <= 2) {
-        label_lines(k, dl, font, words.size, slot, LabelAlign::Left, ink, *words.lines);
+    if (words.lines->size() > 2 || widest_word(font, words.size, name) > width) {
+        return false;
+    }
+    label_lines(k, dl, font, words.size, slot, LabelAlign::Left, ink, *words.lines);
+    return true;
+}
+
+// A section whose name is left off shows its place in the song (from 1) in its middle, where that
+// fits.
+void band_number(const Kit& k, ImDrawList* dl, std::size_t place, const Box& face, float width,
+                 ImVec4 ink) {
+    char n[24];
+    std::snprintf(n, sizeof n, "%zu", place);
+    const float size = k.s(tok::kCaption);
+    if (label_width(k.bold, size, n) <= width) {
+        label_at(k, dl, k.bold, size, face, LabelAlign::Centre, ink, n);
     }
 }
 
@@ -122,7 +137,7 @@ void SectionBand::draw(Kit& k, SongPort& song, const BandPlace& place) {
     const float cap = k.s(tok::kCaption);
     const FitText& time = clock(v.position_s, v.duration_s);
     const bool run = sp != nullptr && sp->view().run_active;
-    const BandLayout l = band_layout(b, text_size(k.regular, cap, time.c_str()).x, k.u, run, lane_);
+    const BandLayout l = band_layout(b, label_width(k.regular, cap, time.c_str()), k.u, run, lane_);
     ImGui::PushStyleVar(ImGuiStyleVar_Alpha, place.alpha);
     if (begin_layer("##band", min_of(b), {b.w, b.h})) {
         ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -273,10 +288,12 @@ void SectionBand::track(Kit& k, SongPort& song, SectionsPort* sp, const BandLayo
             st.hover = hovered && mouse.x >= a && mouse.x < e && !active;
             draw_state(k, dl, "##track-section", face, {t.x, t.y, t.right(), t.bottom()}, st,
                        Idle::None, k.s(tok::kRadiusInner));
-            if (e - a > k.s(tok::kS6)) {
-                band_name(k, dl, k.bold, r.label, {a + k.s(tok::kS2), face.y0, e, face.y1},
-                          e - a - k.s(tok::kS3),
-                          state_ink(st, with_alpha(col::kText, looping ? 1.0f : 0.9f)));
+            const ImVec4 ink = state_ink(st, with_alpha(col::kText, looping ? 1.0f : 0.9f));
+            const float room = e - a - k.s(tok::kS3);
+            if (e - a <= k.s(tok::kS6) ||
+                !band_name(k, dl, k.bold, r.label, {a + k.s(tok::kS2), face.y0, e, face.y1}, room,
+                           ink)) {
+                band_number(k, dl, i + 1, face, room, ink);
             }
         }
     }
@@ -330,8 +347,8 @@ void SectionBand::track(Kit& k, SongPort& song, SectionsPort* sp, const BandLayo
                 ImDrawList* fg = ImGui::GetForegroundDrawList();
                 overlay_card(k, fg, pa, {pa.x + lsz.x + 2.0f * pad, pa.y + lsz.y + k.s(tok::kS1)},
                              k.s(tok::kRadiusInner), col::kRaised);
-                fg->AddText(k.bold, size, {pa.x + pad, pa.y + k.s(tok::kS1) * 0.5f},
-                            u32(col::kText), cut_label_.c_str());
+                put_text(fg, k.bold, size, {pa.x + pad, pa.y + k.s(tok::kS1) * 0.5f},
+                         u32(col::kText), screen_text(std::string_view(cut_label_)));
             }
         }
     }

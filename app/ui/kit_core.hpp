@@ -4,6 +4,7 @@
 
 #include "../port_lists.hpp"
 #include "../ui_model.hpp"
+#include "face_layout.hpp"
 
 #include "etude/scroll_drag.hpp"
 #include "etude/slider_drag.hpp"
@@ -11,6 +12,7 @@
 
 #include <array>
 #include <functional>
+#include <memory>
 
 #include <imgui.h>
 
@@ -21,7 +23,9 @@
 struct SDL_Renderer;
 
 namespace etude::app {
+struct LoadedSong;
 class SheetPreview;
+class SheetSettingsPreview;
 struct ProfileInfo;
 }
 
@@ -39,7 +43,7 @@ class IconPort;
 class LibraryPort;
 // --- Kit ---------------------------------------------------------------------------------------
 
-// The toast on screen (core ToastState: one at a time, a fixed buffer) and where it points.
+// The toast on screen (core ToastState: one at a time) and where it points.
 struct Toast {
     ToastState state;
     // The Undo of a toast that is not a section edit's (a saved palette replaced or cleared): what
@@ -60,8 +64,22 @@ struct SheetChoice {
     bool refused() const { return song && known && !offered; }
 };
 
+struct Kit;
+// A drawing over an (i) bubble's words (`info_button`): its size in design points, who draws it
+// (`which` says which of its pictures), and the button's name.
+struct InfoArt {
+    const char* id = nullptr;
+    void (*draw)(Kit& k, ImDrawList* dl, const Box& box, int which) = nullptr;
+    int which = 0;
+    float w = 0.0f;
+    float h = 0.0f;
+};
+
 struct Kit {
-    float u = 1.0f;            // ImGui points per design point
+    float u = 1.0f; // ImGui points per design point
+    // `u` without the --ui-scale: where a screen has no room, a touch box may shrink to it (a hit
+    // area is then still 12 mm). Words keep `u`.
+    float u_min = 1.0f;
     ImFont* regular = nullptr; // Atkinson Hyperlegible with Lucide merged in
     ImFont* bold = nullptr;
     ImFont* music = nullptr;   // the music font (Noto Music): the notes and the clef of the title medals' emblems
@@ -71,6 +89,8 @@ struct Kit {
     bool touch = false;      // the last pointer event came from a finger: no hover states
     float top_row_bottom =
         0.0f;                // where the top row (the status text, the gear) ends; the host sets it
+    // A card squeezed up over the top row asks the host to leave the row out this frame.
+    bool cover_top_row = false;
     Toast toast;             // transient feedback (see `say`)
     // What the toast keeps clear of and where it may go (core place_toast). The host clears it at the
     // start of every frame; the sheet, the editor and the tempo popover add their rects as they
@@ -110,7 +130,8 @@ struct Kit {
     std::string tip;
     ImVec2 tip_min{0, 0};
     ImVec2 tip_max{0, 0};
-    // The open (i) bubble.
+    // The open (i) bubble, and the drawing over its words when it has one.
+    InfoArt info_art;
     ImGuiID info_id = 0;
     std::string info_text;
     ImVec2 info_anchor{0, 0};
@@ -147,6 +168,12 @@ struct Kit {
     LivePreview* library_preview = nullptr;
     // And its sheet music (its worker starts the first time it is shown).
     SheetPreview* library_sheet = nullptr;
+    // Live sheet music preview on Settings > Sheet music (starts its worker on first draw).
+    SheetSettingsPreview* sheet_preview = nullptr;
+    // The open song and its serial, for the Sheet music page's live preview (null when none).
+    const std::shared_ptr<const LoadedSong>* open_song = nullptr;
+    std::uint32_t open_song_serial = 0;
+    float px_per_mm = 0.0f;
     // The microphone, for the Input pages; the host sets it every frame.
     InputPort* input = nullptr;
     // The MIDI ports the watcher thread listed, for the Input page's port rows; null: only Auto.

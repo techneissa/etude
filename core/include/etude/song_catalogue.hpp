@@ -95,6 +95,9 @@ std::string catalogue_file_name(const CatalogueEntry& e);
 
 // Where a downloaded song came from, kept with the song (by its content hash) so its licence and
 // credit show wherever it is.
+// SongOrigin::catalogue of a song downloaded from a link the player pasted: `url` is that link.
+inline constexpr std::string_view kLinkOrigin = "link";
+
 struct SongOrigin {
     std::string catalogue; // CatalogueInfo::key
     std::string id;

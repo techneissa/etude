@@ -77,6 +77,20 @@ LibraryBinding::LibraryBinding(SongLibrary& library, HistoryStore& history, fs::
 }
 
 void LibraryBinding::update(bool library_changed, std::int64_t now_utc_s) {
+    update_with_budget(library_changed, now_utc_s, kSyncBudgetNs);
+}
+
+void LibraryBinding::settle(std::int64_t now_utc_s) {
+    update_with_budget(true, now_utc_s, 0);
+    if (!catalogue_.caught_up()) {
+        update_with_budget(false, now_utc_s, 0);
+    }
+    grouper_.wait_idle();
+    update_with_budget(false, now_utc_s, 0);
+}
+
+void LibraryBinding::update_with_budget(bool library_changed, std::int64_t now_utc_s,
+                                        std::int64_t sync_budget_ns) {
     now_utc_s_ = now_utc_s;
     if (library_changed) {
         catalogue_.library_changed();
@@ -112,6 +126,7 @@ void LibraryBinding::update(bool library_changed, std::int64_t now_utc_s) {
         library_.rescan();
     }
     update_catalogues();
+    record_links(library_changed);
     // The preview's song, read.
     if (std::optional<SongOpener::Opened> o = preview_opener_.take()) {
         if (o->load.ok) {
@@ -154,7 +169,7 @@ void LibraryBinding::update(bool library_changed, std::int64_t now_utc_s) {
         catalogue_.prefs_changed();
     }
     catalogue_.sync(library_.state(), history_.runs(),
-                    history_.loading() ? held_view_ : history_.song_prefs(), kSyncBudgetNs,
+                    history_.loading() ? held_view_ : history_.song_prefs(), sync_budget_ns,
                     history_.song_origins());
     if (!history_.loading()) {
         // The first time the library lists a song is its date added.

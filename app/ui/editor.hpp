@@ -75,6 +75,8 @@ class SectionEditor {
 
     // The full editor is open (over everything under the top row).
     bool is_open() const { return open_; }
+    // It is open over the top row (a window too short for it): the host leaves the row out.
+    bool covers_top_row() const { return open_ && covers_top_; }
     // Shows the whole song with the cursor at the playhead.
     void open(Kit& k);
     void close(Kit& k);
@@ -104,6 +106,7 @@ class SectionEditor {
     enum class Drag : std::uint8_t { None, Pan, Cursor, Handle };
 
     void toolbar(Kit& k, const SectionsView& v, const EditorLayout& l);
+    void accept_buttons(Kit& k, const SectionsView& v, const RectF& room, bool halves);
     void roll(Kit& k, const SectionsView& v, const EditorLayout& l);
     void loupe(Kit& k, const SectionsView& v, const EditorLayout& l);
     void actions(Kit& k, const SectionsView& v, const EditorLayout& l);
@@ -127,6 +130,7 @@ class SectionEditor {
     bool beats(const SectionsView& v) const;
 
     SDL_Renderer* renderer_;
+    bool covers_top_ = false;
     bool open_ = false;
     bool lane_ = false;
     RectF bubble_area_; // where the floating magnifier may go

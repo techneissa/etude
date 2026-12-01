@@ -73,7 +73,8 @@ struct UploadServer::Impl {
                                      const std::lock_guard<std::mutex> lock(random_mutex);
                                      return static_cast<std::uint32_t>(random());
                                  },
-                                 options.open_song, options.song_length}) {}
+                                 options.open_song, options.song_length, options.links.get(),
+                                 options.linked}) {}
 
     // One listener's settings, handlers and guard (every listener has its own copy).
     void configure(httplib::Server& server) {
@@ -183,6 +184,13 @@ struct UploadServer::Impl {
         });
         server.Post("/api/delete", [this](const httplib::Request& req, httplib::Response& res) {
             reply(res, api.remove(req.get_param_value("path")));
+        });
+        // Answers when the download is over. Stopping the server cancels it, and so does a cut
+        // request (the phone gave up, or the connection passed its deadline).
+        server.Post("/api/link", [this](const httplib::Request& req, httplib::Response& res) {
+            reply(res, api.link(req.get_param_value("url"), [this, &req] {
+                return !closing.load() && !req.is_connection_closed();
+            }));
         });
         server.Post("/api/upload",
                     [this](const httplib::Request& req, httplib::Response& res,

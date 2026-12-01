@@ -129,8 +129,7 @@ void Ui::Impl::draw_cards(DrawFrame& d) {
         } else {
             static const ReviewInfo kNoReview;
             const RectF page = summary_area(lay);
-            // The page never moves for the band hanging from the revealed bar: the band draws over
-            // it and takes the touches in its own area (`SummaryPageView::draw` keeps it behind).
+            // No band hangs over the page: it stays away while the page shows (`decide_bar`).
             const RectF page_area{page.x * scale, page.y * scale, page.w * scale, page.h * scale};
             const CardChoice tapped = im.results.draw(
                 k, modal ? nullptr : info.results, area,
@@ -189,7 +188,7 @@ bool Ui::Impl::sheet_side_waits_now(const DrawFrame& d) const {
     };
     SideCover cover;
     cover.covered = d.modal || results.shown() || run_card.shown() || info.results != nullptr ||
-                    info.replay != nullptr;
+                    info.replay != nullptr || (profile.panel_open() && covers(profile.panel_box()));
     cover.bar_popover = bar->holds_bar();
     cover.band_list = band.list_open();
     cover.band_menu = band.menu_open();
@@ -234,7 +233,7 @@ void Ui::Impl::draw_sheet_view_button(DrawFrame& d) {
     ImGui::End();
 }
 
-// Sheet music's reading helps beside its paper: icon-only switches of the Notes page's two
+// Sheet music's reading helps beside its paper: icon-only switches of the Sheet music page's
 // settings (declared bar shortcuts). They wait behind what covers their corner, on the condition they
 // share with the sheet-music button (`sheet_side_waits_now`), and come back when it goes.
 void Ui::Impl::draw_sheet_helps(DrawFrame& d) {
@@ -272,6 +271,16 @@ void Ui::Impl::draw_sheet_helps(DrawFrame& d) {
                             centre(info.sheet_colours), hit, k.s(tok::kFace), colours, true)) {
                 model.look.sheet_note_colours = !colours;
                 k.say(colours ? "No note colours on the sheet" : "Note colours on the sheet");
+            }
+            if (!info.sheet_sections.empty()) {
+                catalogue_sweep::drawn(Setting::SectionsOnSheet);
+                const bool show_sections = model.look.sections_on_sheet;
+                if (icon_toggle(k, "##sheet-sections", icon::kTag, "Sections on the sheet",
+                                centre(info.sheet_sections), hit, k.s(tok::kFace), show_sections,
+                                true)) {
+                    model.look.sections_on_sheet = !show_sections;
+                    k.say(show_sections ? "No sections on the sheet" : "Sections on the sheet");
+                }
             }
         }
         ImGui::End();

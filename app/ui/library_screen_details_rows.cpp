@@ -4,7 +4,6 @@
 // library_screen_details.cpp as they were).
 #include "kit_colour.hpp"
 #include "kit_core.hpp"
-#include "kit_fit.hpp"
 #include "kit_icon.hpp"
 #include "kit_label_stack.hpp"
 #include "kit_text.hpp"
@@ -23,7 +22,7 @@ void draw_practice_row(const Kit& k, ImDrawList* dl, float tx, float cy, float s
     const float pmid = cy + size * 0.6f;
     float px = tx;
     const char* head = "Practice";
-    const float head_w = text_size(k.regular, size, head).x;
+    const float head_w = label_width(k.regular, size, head);
     label_at(k, dl, k.regular, size, {px, pmid - isz, px + head_w, pmid + isz}, LabelAlign::Left,
              col::kText2, head);
     px += head_w + k.s(tok::kS2);
@@ -33,7 +32,7 @@ void draw_practice_row(const Kit& k, ImDrawList* dl, float tx, float cy, float s
     glyph(k, dl, icon::kGauge, {px + isz * 0.5f, pmid}, isz, col::kText2);
     px += isz + k.s(tok::kS1);
     const UnitText speed = format_unit(practice.speed_percent, Unit::Percent, 0);
-    const float speed_w = text_size(k.regular, size, speed.c_str()).x;
+    const float speed_w = label_width(k.regular, size, speed.c_str());
     label_at(k, dl, k.regular, size, {px, pmid - isz, px + speed_w, pmid + isz}, LabelAlign::Left,
              col::kText, speed.c_str());
 }
@@ -52,7 +51,7 @@ void draw_details_facts(Kit& k, ImDrawList* dl, const CatalogueSong& s, const So
     glyph(k, dl, icon::kTimer, {fx + k.s(tok::kIconSm) * 0.5f, mid}, k.s(tok::kIconSm),
           col::kText2);
     fx += k.s(tok::kIconSm) + k.s(tok::kS1);
-    const float len_w = text_size(k.regular, size, len.c_str()).x;
+    const float len_w = label_width(k.regular, size, len.c_str());
     const float row = k.s(tok::kIconSm);
     label_at(k, dl, k.regular, size, {fx, mid - row, fx + len_w, mid + row}, LabelAlign::Left,
              col::kText, len.c_str());
@@ -60,7 +59,7 @@ void draw_details_facts(Kit& k, ImDrawList* dl, const CatalogueSong& s, const So
     draw_level_stars(k, dl, fx, mid, s.half_stars);
     fx += level_stars_width(k) + k.s(tok::kS2);
     const char* word = level_word(s.difficulty);
-    const float word_w = text_size(k.regular, size, word).x;
+    const float word_w = label_width(k.regular, size, word);
     label_at(k, dl, k.regular, size, {fx, mid - row, fx + word_w, mid + row}, LabelAlign::Left,
              col::kText, word);
     fx += word_w + k.s(tok::kS4);

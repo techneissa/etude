@@ -132,8 +132,9 @@ struct CrashSheetGeom {
 };
 
 // The sheet in a screen `w` by `h` whose top row ends at `top`; `action_w` is the action chip's
-// width (its words'). All the rects are in screen points.
-inline CrashSheetGeom crash_sheet_geometry(float w, float h, float top, float u, float action_w) {
+// width (its words'), used when `has_action` is true. All the rects are in screen points.
+inline CrashSheetGeom crash_sheet_geometry(float w, float h, float top, float u, float action_w,
+                                           bool has_action = true) {
     CrashSheetGeom g;
     const float margin = tok::kS3 * u;
     const float pad = tok::kS3 * u;
@@ -144,11 +145,13 @@ inline CrashSheetGeom crash_sheet_geometry(float w, float h, float top, float u,
     SubviewGeometry head = subview_geometry(inner_w, sheet_h - 2.0f * pad, u, true);
     const float x = g.sheet.x + pad;
     const float y = g.sheet.y + pad;
-    const float aw = std::min(action_w, std::max(inner_w - head.back.w, 0.0f));
+    const float aw =
+        has_action ? std::min(action_w, std::max(inner_w - head.back.w, 0.0f)) : 0.0f;
     g.back = {x + head.back.x, y + head.back.y, head.back.w, head.back.h};
     g.action = {x + inner_w - aw, y, aw, head.back.h};
     const float title_x = g.back.right() + tok::kS2 * u;
-    g.title = {title_x, y, std::max(0.0f, g.action.x - tok::kS2 * u - title_x), head.back.h};
+    const float title_right = has_action ? g.action.x - tok::kS2 * u : x + inner_w;
+    g.title = {title_x, y, std::max(0.0f, title_right - title_x), head.back.h};
     g.body = {x, y + head.body.y, inner_w, head.body.h};
     return g;
 }

@@ -8,12 +8,8 @@
 
 namespace etude {
 
-namespace {
-
 // ---- UTF-8
 
-// Decodes one code point at `i`; returns its length in bytes, or 0 when the bytes there are not
-// well-formed UTF-8.
 std::size_t decode_utf8(std::string_view s, std::size_t i, char32_t& out) {
     auto byte = [&](std::size_t k) { return static_cast<unsigned char>(s[k]); };
     unsigned char b0 = byte(i);
@@ -73,10 +69,6 @@ void append_utf8(std::string& out, char32_t cp) {
         out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
     }
 }
-
-// Code points of well-formed UTF-8 text.
-
-} // namespace
 
 std::u32string code_points(std::string_view valid_utf8) {
     std::u32string out;
@@ -271,9 +263,92 @@ void append_folded(std::string& out, char32_t cp) {
     }
 }
 
+// ---- Split letters
+
+// The one letter `base` followed by the combining `mark` stands for, or 0.
+char32_t joined_letter(char32_t base, char32_t mark) {
+    const bool kana_mark = mark == 0x3099 || mark == 0x309A; // voiced and half-voiced
+    // Asked of every pair of letters on screen: nearly all end here, before any search.
+    if (!kana_mark && (mark < 0x301 || mark > 0x308)) {
+        return 0;
+    }
+    if (kana_mark) {
+        // Katakana mirrors hiragana, 0x60 higher.
+        const char32_t kana = base >= 0x30A1 && base <= 0x30FD ? base - 0x60 : base;
+        static constexpr std::u32string_view kRowOfH = U"はひふへほ";
+        if (kRowOfH.find(kana) != std::u32string_view::npos) {
+            return base + (mark == 0x3099 ? 1 : 2);
+        }
+        if (mark == 0x309A) {
+            return 0;
+        }
+        static constexpr std::u32string_view kVoicedNext = U"かきくけこさしすせそたちつてとゝ";
+        if (kVoicedNext.find(kana) != std::u32string_view::npos) {
+            return base + 1;
+        }
+        if (kana == U'う') {
+            return base + 0x4E; // ゔ, ヴ
+        }
+        return base >= U'ワ' && base <= U'ヲ' ? base + 8 : 0; // ヷ ヸ ヹ ヺ
+    }
+    struct Pair {
+        char32_t base, mark, joined;
+    };
+    static constexpr Pair kPairs[] = {
+        {U'α', 0x301, U'ά'}, {U'ε', 0x301, U'έ'}, {U'η', 0x301, U'ή'}, {U'ι', 0x301, U'ί'},
+        {U'ο', 0x301, U'ό'}, {U'υ', 0x301, U'ύ'}, {U'ω', 0x301, U'ώ'}, {U'Α', 0x301, U'Ά'},
+        {U'Ε', 0x301, U'Έ'}, {U'Η', 0x301, U'Ή'}, {U'Ι', 0x301, U'Ί'}, {U'Ο', 0x301, U'Ό'},
+        {U'Υ', 0x301, U'Ύ'}, {U'Ω', 0x301, U'Ώ'}, {U'ι', 0x308, U'ϊ'}, {U'υ', 0x308, U'ϋ'},
+        {U'ϊ', 0x301, U'ΐ'}, {U'ϋ', 0x301, U'ΰ'}, {U'и', 0x306, U'й'}, {U'И', 0x306, U'Й'},
+        {U'у', 0x306, U'ў'}, {U'У', 0x306, U'Ў'}, {U'е', 0x308, U'ё'}, {U'Е', 0x308, U'Ё'},
+        {U'і', 0x308, U'ї'}, {U'І', 0x308, U'Ї'}, {U'г', 0x301, U'ѓ'}, {U'Г', 0x301, U'Ѓ'},
+        {U'к', 0x301, U'ќ'}, {U'К', 0x301, U'Ќ'}};
+    for (const Pair& p : kPairs) {
+        if (p.base == base && p.mark == mark) {
+            return p.joined;
+        }
+    }
+    return 0;
+}
+
 } // namespace
 
 // ---- Public text functions
+
+bool has_split_letters(std::string_view text) {
+    char32_t before = 0;
+    for (std::size_t i = 0; i < text.size();) {
+        char32_t cp = 0;
+        const std::size_t n = decode_utf8(text, i, cp);
+        if (n > 0 && joined_letter(before, cp) != 0) {
+            return true;
+        }
+        before = n > 0 ? cp : 0;
+        i += n > 0 ? n : 1;
+    }
+    return false;
+}
+
+void join_split_letters_into(std::string_view text, std::string& out) {
+    out.clear();
+    char32_t before = 0;
+    std::size_t before_at = 0; // where `before` starts in `out`
+    for (std::size_t i = 0; i < text.size();) {
+        char32_t cp = 0;
+        const std::size_t n = decode_utf8(text, i, cp);
+        const char32_t joined = n > 0 ? joined_letter(before, cp) : 0;
+        if (joined != 0) {
+            out.resize(before_at);
+            append_utf8(out, joined);
+            before = joined; // ΐ takes two marks
+        } else {
+            before_at = out.size();
+            before = n > 0 ? cp : 0;
+            out.append(text.substr(i, n > 0 ? n : 1));
+        }
+        i += n > 0 ? n : 1;
+    }
+}
 
 bool is_valid_utf8(std::string_view text) {
     for (std::size_t i = 0; i < text.size();) {

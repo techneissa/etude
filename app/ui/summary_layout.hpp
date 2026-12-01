@@ -30,6 +30,7 @@ namespace etude::app::ui {
 namespace summary_tok {
 // Design points (times the UI unit `u`).
 inline constexpr float kLabelH = 20.0f;      // "Timing", "Trouble bars" over their parts
+inline constexpr float kFollowH = 18.0f;     // Follow Mode's line over the Timing tab's parts
 inline constexpr float kRulerH = 56.0f;      // the timing ruler and the words under it
 inline constexpr float kRulerLeanH = 40.0f;  // the same where the page is stacked
 inline constexpr float kHandRowH = 30.0f;    // a hand's line: its mark, accuracy and timing
@@ -59,7 +60,9 @@ struct SummaryLayout {
     std::array<RectF, 3> tabs{}; // Timing, Board, Runs: left of the pin, a hit tall each
     int tab_count = 2;           // 3 where the chart has no room beside the Board's table
     bool runs_tab = false;       // the Runs tab exists (tab_count is 3)
+    bool runs_clipped = false;   // the Board tab dropped the chart, and Runs did not fit `area`
     RectF title; // the title over what the run was, between Back and the tabs
+    RectF follow; // how slow Follow Mode went, on the Timing tab; empty with nothing to say of it
     RectF timing_label; // "Timing" and, at its right, the median and the spread
     RectF ruler;        // empty when dropped
     std::array<RectF, 2> hand_rows{}; // Left, Right; empty when dropped
@@ -74,12 +77,6 @@ struct SummaryLayout {
     SummaryRuns runs;          // the Runs tab's parts, when it is the one showing
 };
 
-// The page never moves for the band hanging from the revealed bar: the band draws over it and takes
-// the touches in its own area. The window order says who is on top, and a page above a live band
-// (it was made after the band, or touched last) is lowered behind it; one already behind it stays.
-// `page_index` and `band_index` are the windows' display positions, a higher one drawn later.
-inline bool lower_behind_band(int page_index, int band_index) { return page_index > band_index; }
-
 // What the page holds, as far as its layout goes.
 struct SummaryContent {
     int bars = 0;           // worst bars to name (at most `summary_tok::kBars` are placed)
@@ -90,6 +87,8 @@ struct SummaryContent {
     // and their row scrolls sideways.
     float bar_row_words_h = 0.0f;
     float bar_cell_w = 0.0f;
+    bool follow = false;         // Follow Mode's line to show
+    float follow_words_h = 0.0f; // its height where it wraps
 };
 
 namespace summary_detail {
@@ -108,7 +107,9 @@ struct Plan {
     int bar_count = 0;
     float bar_row_words_h = 0.0f;
     float bar_cell_w = 0.0f;
+    float follow_h = 0.0f;
     BoardPlan board;
+    bool actions = true;     // the row of actions under the body
     bool runs = false;       // the Runs tab: the chart fills the body
     bool runs_label = false; // ... under its label
     float runs_body = 0.0f;
@@ -146,9 +147,12 @@ struct Plan {
         if (board.on) {
             return board.left_h(sc, gap);
         }
-        return wide ? std::max(left_h(), bars_h()) : left_h() + (bars ? gap + bars_h() : 0.0f);
+        return (follow_h > 0.0f ? follow_h + gap : 0.0f) +
+               (wide ? std::max(left_h(), bars_h()) : left_h() + (bars ? gap + bars_h() : 0.0f));
     }
-    float total() const { return 2.0f * pad + hit() + gap + body_h() + gap + hit(); }
+    float total() const {
+        return 2.0f * pad + hit() + gap + body_h() + (actions ? gap + hit() : 0.0f);
+    }
 };
 
 // The Board tab fitted to `room`: the spacing tightens first, then the footnote goes, then a wide
@@ -196,10 +200,12 @@ inline void fit_board(Plan& p, float room, const BoardContent& b) {
     p.board.chart = chart && board_chart_fits(p.board.left_h(p.sc, p.gap), p.sc, p.gap);
 }
 
-// The Runs tab fitted to `room`, after the Board tab's plan `board_plan` (the same spacing and never
-// a shorter card, so a switch between the two does not shrink it): the spacing tightens first, then
-// the label goes. The chart is never under its least height; where that and the Board tab's height
-// do not both fit `room` the plan is over it and the page has no Runs tab (`wants_runs_tab`).
+// The Runs tab fitted to `room`, after the Board tab's plan `board_plan` (the same spacing and
+// never a shorter card while that fits `room`, so a switch between the two does not shrink it): the
+// spacing tightens first, then the label goes, then the actions row goes (the Timing tab keeps
+// them, and the chart's view button sits beside the chart). The chart is never under its least
+// height; where it still does not fit `room` the plan is over it and the page has no Runs tab
+// (`wants_runs_tab`).
 inline void fit_runs(Plan& p, float room, const Plan& board_plan) {
     p.runs = true;
     p.runs_label = true;
@@ -211,24 +217,28 @@ inline void fit_runs(Plan& p, float room, const Plan& board_plan) {
                board_runs_min_h(p.sc);
     };
     p.runs_body = std::max(board_plan.body_h(), least());
-    for (int step = 0; step < 2 && p.total() > room; ++step) {
+    for (int step = 0; step < 3 && p.total() > room; ++step) {
         if (step == 0) {
             p.compact = true;
             p.pad = tok::kS2 * p.sc;
             p.gap = tok::kHitGap * p.sc;
-        } else {
+        } else if (step == 1) {
             p.runs_label = false;
+        } else {
+            p.actions = false;
         }
         p.runs_body = least();
     }
-    // Never a shorter card than the Board tab's.
+    // Never a shorter card than the Board tab's while that fits `room`.
     const float chrome = p.total() - p.runs_body;
-    p.runs_body = std::max(p.runs_body, board_plan.total() - chrome);
+    const float want = std::min(board_plan.total(), room);
+    p.runs_body = std::max(p.runs_body, want - chrome);
 }
 
-// Fits the page to `area`: the spacing tightens first, then the hands, the ruler and the bars go.
-inline Plan fit_plan(const RectF& area, const CardSize& size, const SummaryContent& c,
-                     const BoardContent& board = {}) {
+// Fits all that `c` holds to `area`: the spacing tightens first, then the hands, the ruler and the
+// bars go.
+inline Plan fit_parts(const RectF& area, const CardSize& size, const SummaryContent& c,
+                      const BoardContent& board) {
     Plan p;
     p.sc = size.scale;
     p.width = size.width;
@@ -237,6 +247,7 @@ inline Plan fit_plan(const RectF& area, const CardSize& size, const SummaryConte
     p.bar_count = std::clamp(c.bars, 0, summary_tok::kBars);
     p.bar_row_words_h = c.bar_row_words_h;
     p.bar_cell_w = c.bar_cell_w;
+    p.follow_h = c.follow ? std::max(summary_tok::kFollowH * p.sc, c.follow_words_h) : 0.0f;
     p.wide = p.width - 2.0f * p.pad >= summary_tok::kWideAt * p.sc;
     p.hands = c.hands;
     p.ruler = c.timing;
@@ -253,6 +264,9 @@ inline Plan fit_plan(const RectF& area, const CardSize& size, const SummaryConte
     }
     if (board.on) {
         fit_board(p, room, board);
+        // With no chart, actions that would stand on the last row are left to the Timing tab; the
+        // card's bottom padding goes first.
+        p.actions = p.board.chart || p.total() - p.gap - p.board.row_gap <= area.h;
         return p;
     }
     for (int step = 0; step < 4 && p.total() > room; ++step) {
@@ -269,6 +283,22 @@ inline Plan fit_plan(const RectF& area, const CardSize& size, const SummaryConte
         }
     }
     return p;
+}
+
+// Fits the page to `area`. Follow Mode's line is the first to go: it is shown only where the page
+// with it keeps all that the page without it has.
+inline Plan fit_plan(const RectF& area, const CardSize& size, const SummaryContent& c,
+                     const BoardContent& board = {}) {
+    SummaryContent without = c;
+    without.follow = false;
+    const Plan plain = fit_parts(area, size, without, board);
+    if (!c.follow || board.on || board.runs) {
+        return plain;
+    }
+    const Plan with = fit_parts(area, size, c, board);
+    const bool costs_nothing = with.total() <= area.h && with.hands == plain.hands &&
+                               with.ruler == plain.ruler && with.bars == plain.bars;
+    return costs_nothing ? with : plain;
 }
 
 // One bar's cell in `row`: the slim face, the words, the two chips at the right end.
@@ -319,38 +349,54 @@ inline void place_bars(SummaryLayout& l, const Plan& p, float x, float inner, fl
 }
 
 // The Runs tab's parts from `body_top`: the label, the chart under it, down to the body's foot, and
-// the view button at the end of the actions' row.
+// the view button at the end of the actions' row (or at the body's bottom right when the actions
+// row was dropped for height).
 inline void place_runs(SummaryLayout& l, const Plan& p, float x, float inner, float body_top,
                        const RectF& actions) {
     const float sc = p.sc;
     SummaryRuns& r = l.runs;
     r.shown = true;
+    const bool side_view = actions.empty();
+    const float chart_w = side_view ? std::max(0.0f, inner - p.hit() - p.dead()) : inner;
     float top = body_top;
     if (p.runs_label) {
-        r.label = {x, top, inner, summary_tok::kLabelH * sc};
+        r.label = {x, top, chart_w, summary_tok::kLabelH * sc};
         top += summary_tok::kLabelH * sc + p.gap;
     }
-    r.chart = {x, top, inner, std::max(0.0f, body_top + p.runs_body - top)};
-    r.view = {x + inner - p.hit(), actions.y, p.hit(), p.hit()};
+    r.chart = {x, top, chart_w, std::max(0.0f, body_top + p.runs_body - top)};
+    r.view = side_view
+                 ? RectF{x + inner - p.hit(), body_top + p.runs_body - p.hit(), p.hit(), p.hit()}
+                 : RectF{x + inner - p.hit(), actions.y, p.hit(), p.hit()};
 }
+
+struct RunsFit {
+    bool tab = false;
+    bool clipped = false; // the Board tab dropped the chart, and Runs did not fit `area` either
+};
 
 // Whether the page has a Runs tab: the player has runs to chart, the Board tab, fitted to the area,
 // cannot draw the chart beside its table, and the Runs body (the chart at its least, under its
-// label where there is room, and a card no shorter than the Board's) fits the area.
-inline bool wants_runs_tab(const RectF& area, const CardSize& size, const SummaryContent& c,
-                           const BoardContent& board) {
+// label where there is room) fits the area.
+inline RunsFit runs_tab_fit(const RectF& area, const CardSize& size, const SummaryContent& c,
+                            const BoardContent& board) {
     if (!board.chart) {
-        return false;
+        return {};
     }
     BoardContent as_board = board;
     as_board.on = true;
     as_board.runs = false;
     if (fit_plan(area, size, c, as_board).board.chart) {
-        return false;
+        return {};
     }
     as_board.runs = true;
     const Plan runs = fit_plan(area, size, c, as_board);
-    return runs.total() <= area.h - 2.0f * card_tok::kMargin * runs.sc;
+    const bool fits = runs.total() <= area.h - 2.0f * card_tok::kMargin * runs.sc + 0.5f;
+    return {fits, !fits};
+}
+
+inline bool wants_runs_tab(const RectF& area, const CardSize& size, const SummaryContent& c,
+                           const BoardContent& board) {
+    return runs_tab_fit(area, size, c, board).tab;
 }
 
 // The Board tab's parts from `body_top`, `body_h` tall: the table's column, and where the card is
@@ -451,7 +497,9 @@ inline SummaryLayout summary_layout(const RectF& area, float u, const SummaryCon
     }
     // The Runs tab is there exactly where the Board tab drops the chart; a page asked for it
     // elsewhere shows the Board tab.
-    const bool runs_tab = summary_detail::wants_runs_tab(area, size, c, board);
+    const summary_detail::RunsFit runs_fit = summary_detail::runs_tab_fit(area, size, c, board);
+    const bool runs_tab = runs_fit.tab;
+    l.runs_clipped = runs_fit.clipped;
     BoardContent shown = board;
     if (shown.runs && !runs_tab) {
         shown.runs = false;
@@ -473,10 +521,14 @@ inline SummaryLayout summary_layout(const RectF& area, float u, const SummaryCon
     summary_detail::place_header(l, p, x, inner, y, runs_tab);
     y += hit + p.gap;
     const float body_top = y;
-    l.actions = {x, l.card.bottom() - p.pad - hit, inner, hit};
+    if (p.actions) {
+        l.actions = {x, l.card.bottom() - p.pad - hit, inner, hit};
+    }
     if (p.runs) {
         summary_detail::place_runs(l, p, x, inner, body_top, l.actions);
-        l.actions.w = std::max(0.0f, l.runs.view.x - p.dead() - l.actions.x);
+        if (!l.actions.empty()) {
+            l.actions.w = std::max(0.0f, l.runs.view.x - p.dead() - l.actions.x);
+        }
         return l;
     }
     if (p.board.on) {
@@ -486,6 +538,10 @@ inline SummaryLayout summary_layout(const RectF& area, float u, const SummaryCon
             l.actions.w = std::max(0.0f, l.board.chart_view.x - p.dead() - l.actions.x);
         }
         return l;
+    }
+    if (p.follow_h > 0.0f) {
+        l.follow = {x, y, inner, p.follow_h};
+        y += p.follow_h + p.gap;
     }
     const float left_w = p.wide ? (inner - tok::kS4 * sc) * 0.5f : inner;
     l.timing_label = {x, y, left_w, summary_tok::kLabelH * sc};
@@ -504,7 +560,7 @@ inline SummaryLayout summary_layout(const RectF& area, float u, const SummaryCon
     l.bar_count = p.bars ? p.bar_count : 0;
     l.stacked_bars = !p.wide;
     if (l.bar_count > 0) {
-        summary_detail::place_bars(l, p, x, inner, left_w, body_top, ly);
+        summary_detail::place_bars(l, p, x, inner, left_w, l.timing_label.y, ly);
     }
     return l;
 }

@@ -12,6 +12,7 @@
 #include "etude/run_events.hpp"
 #include "etude/runs_chart.hpp"
 #include "etude/scales.hpp"
+#include "etude/session_modes.hpp"
 #include "etude/settings_doc.hpp"
 #include "etude/transport.hpp"
 
@@ -22,17 +23,6 @@
 #include <vector>
 
 namespace etude {
-
-// How the Learn scale card picks the key, and which hands its Play plays.
-enum class LearnPicker : std::uint8_t { Ring, Keys };
-enum class LearnHands : std::uint8_t { Both, Right, Left };
-enum class LearnDirection : std::uint8_t { Up, Down, UpDown };
-// What the Ear card asks (#374): one note to find, or an interval from a note shown: up, down, or the
-// two notes together.
-enum class LearnEarMode : std::uint8_t { Note, IntervalUp, IntervalDown, Together };
-// How the medal wall shows the achievements: a category at a time as large medals (Category), or every
-// category in a row of its own on one screen (Rows).
-enum class BadgeWallView : std::uint8_t { Category, Rows };
 
 // What the app keeps between runs, in two pieces: the session (where you left off
 // in a song) and the app settings (what does not depend on the song). The look and the user preset
@@ -51,62 +41,11 @@ inline constexpr double kMaxSessionSeconds =
 inline constexpr std::size_t kMaxSongPathBytes = 4096;
 inline constexpr std::size_t kMaxNameBytes = 256; // keyboard and MIDI port names
 inline constexpr std::size_t kMaxDeviceCheckSeenBytes = 400; // the keyboards the check has seen
-inline constexpr int kMaxCountInBars = 2;
 inline constexpr int kMaxAccompanimentVolume = 100;
 inline constexpr int kDefaultAccompanimentVolume = 100;
-inline constexpr int kDefaultCountInBars = 1;
 inline constexpr int kMaxSessionSectionId = 2'000'000'000; // as kMaxSectionId in sections.hpp
 inline constexpr int kMaxSessionPlanItems = 64;            // as kMaxPlanItems in sections.hpp
 inline constexpr int kMinKeyboardKeys = 12; // a manual range narrower than an octave is a typo
-
-// Index 0 is the default of every enum below.
-enum class PracticeMode : std::uint8_t {
-    FreePlay, // no grading: the song plays or waits for nothing
-    Wait,     // the song stops at the hit line until the right notes are down
-    Flow,     // the song keeps going and each note is graded
-    Follow,   // as Flow, the tempo easing while the player is late (follow_tempo.hpp)
-};
-
-// What you hear of the song while you practise (Playback mutes the rest).
-// Your own playing always sounds.
-enum class PianoPlays : std::uint8_t {
-    Nothing,   // Mute: you hear only what you play
-    OtherHand, // the hand you are not practising; nothing when you practise both
-    Left,
-    Right,
-    Both, // the whole song: watching it
-};
-
-// How the control bar looks when revealed: a full-width strip (the default), floating groups, or a
-// centred dock. A UI preference, not part of the look: presets leave it alone.
-enum class BarStyle : std::uint8_t {
-    Strip,  // a full-width translucent strip
-    Groups, // floating button groups with captions under the icons
-    Dock,   // a centred floating dock
-};
-
-// What the note area shows while a song is open: the falling notes, the song as sheet music, or a
-// strip of sheet music above the falling notes. The keyboard stays below in all three. Free play
-// (no song) always shows the falling notes.
-enum class ViewMode : std::uint8_t {
-    Falling,
-    Sheet,
-    Both,
-};
-
-enum class KeyboardChoice : std::uint8_t {
-    Auto,    // match the connected device by name (find_profile), else ask
-    Profile, // the built-in profile called `keyboard_name`
-    Manual,  // `keyboard_lowest` .. `keyboard_highest`
-};
-
-// Where the player's notes come from. Typing and the on-screen keys always play.
-enum class InputMode : std::uint8_t {
-    Midi,       // the MIDI keyboard only; the microphone is never opened
-    Microphone, // what the microphone hears; MIDI keyboards are ignored
-    Both,       // both at once; a note the microphone hears just after the keyboard sent it is
-                // not played twice
-};
 
 inline constexpr int kMinMicA4Tenths = 4150; // A4 in tenths of a hertz
 inline constexpr int kMaxMicA4Tenths = 4650;
@@ -194,6 +133,8 @@ inline constexpr int kMaxActiveProfile = 1'000'000;
 // load).
 inline constexpr int kMinResumeCountdownS = 1;
 inline constexpr int kMaxResumeCountdownS = 10;
+// The longest a medal's moment waits before it closes by itself.
+inline constexpr int kMaxMedalCloseS = 15;
 
 struct AppSettings {
     int hit_window_ms = 80;        // 20 .. 250: Flow Mode's window either side of a note
@@ -300,18 +241,27 @@ struct AppSettings {
     LearnDirection learn_direction = LearnDirection::Up;
     int learn_octaves = 1; // 1 or 2
     bool learn_arpeggio = false;
-    // The Ear card (#374): what it asks, the octave of the C its keyboard starts on (the notes asked
-    // lie on the keys shown), whether any octave of the note counts as right, and the largest
-    // interval asked (the smallest is a semitone).
+    // The Ear card (#374): what it asks, the octave of the C its keyboard starts on (the notes
+    // asked lie on the keys shown), whether any octave of the note counts as right, the largest
+    // interval asked (the smallest is a semitone) and the set of chords asked (core
+    // `ear_chord_qualities`).
     LearnEarMode learn_ear_mode = LearnEarMode::Note;
     int learn_ear_octave = 4; // 1..6
     bool learn_ear_any_octave = false;
     int learn_ear_max = 12; // 2..12
+    int learn_ear_chords = 1; // 1..3
     // The chord card's chord: the root (0..11), the quality (never None) and the inversion (0 root
     // position .. 4); the picker's look above is shared with the scale card.
     int learn_chord_root = 0;
     ChordQuality learn_chord = ChordQuality::Major;
     int learn_inversion = 0;
+    // A medal earned is celebrated after playing (`medal_animation`: with motion; off, or with
+    // Reduced effects, it stands still), in the middle of the screen or, with `medal_corner`, at
+    // the top right. It closes by itself `medal_close_s` seconds after its motion ends (0: it
+    // stays until tapped).
+    bool medal_animation = true;
+    bool medal_corner = false;
+    int medal_close_s = 10;
     // The medal wall of the Progress page (#396): the view last chosen with its toggle, kept like
     // `library_view` (not a row of a settings page).
     BadgeWallView badge_wall_view = BadgeWallView::Category;

@@ -15,6 +15,8 @@ const char* page_screen(ui::Page page) {
     switch (page) {
     case ui::Page::Notes:
         return "notes";
+    case ui::Page::SheetMusic:
+        return "sheet-music";
     case ui::Page::Colours:
         return "effects";
     case ui::Page::View:

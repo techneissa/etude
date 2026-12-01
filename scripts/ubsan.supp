@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# UBSan runtime suppressions for sanitizer runs:
+#   UBSAN_OPTIONS=suppressions=$PWD/scripts/ubsan.supp:print_stacktrace=1
+# They hide a report only in a build that recovers: with -fno-sanitize-recover the program still
+# stops there. Only third-party code goes here, one function a line, with its upstream report.
+
+# SDL_ttf 3.2.2 adds an offset to the NULL bitmap of an empty glyph (a space) before it blits
+# nothing. Upstream: https://github.com/libsdl-org/SDL_ttf/issues/537, fixed by
+# https://github.com/libsdl-org/SDL_ttf/pull/544, which no release has yet. Drop these lines when
+# the pin in cmake/Dependencies.cmake moves to a release with the fix.
+# arm64 (Apple silicon, the Pi):
+pointer-overflow:Render_Line_NEON_Blended_Opaque
+# x86-64 (Linux, Intel Macs), the same code:
+pointer-overflow:Render_Line_SSE_Blended_Opaque

@@ -90,10 +90,11 @@ class TempoControls {
 bool metronome_button(Kit& k, UiModel& model, ImVec2 centre, ImVec2 hit, float drawn, bool live,
                       const char* caption, bool* long_press);
 
-// The metronome's own settings, in a column of the Practice page: volume, sound, accent,
-// subdivision and beat pulse. Its on-off switch and the count-in are not here: they live on the bar
-// and in the tempo popover.
-void metronome_rows(Kit& k, UiModel& model);
+// The metronome's own settings on the Practice page: volume, sound and accent, then subdivision
+// and beat pulse (two calls, for a split page's two columns). Its on-off switch and the count-in
+// are not here: they live on the bar and in the tempo popover.
+void metronome_sound_rows(Kit& k, UiModel& model);
+void metronome_beat_rows(Kit& k, UiModel& model);
 
 // The count-in's beat dots and number, small, in the top row where `where` puts them (core
 // place_top_indicator; no disc, nothing over the notes), in the status font's size `font`. Draws

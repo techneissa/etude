@@ -11,7 +11,6 @@
 #include "kit_card.hpp"
 #include "kit_colour.hpp"
 #include "kit_core.hpp"
-#include "kit_fit.hpp"
 #include "kit_icon_toggle.hpp"
 #include "kit_text.hpp"
 #include "sections_ui.hpp"
@@ -288,17 +287,26 @@ bool SectionEditor::draw(Kit& k, const Frame& f) {
         return true; // the song went away
     }
     want_close_ = false;
-    const float margin = k.s(tok::kS3);
-    const RectF area{margin, f.top, f.display.x - 2.0f * margin,
-                     f.display.y - f.top - margin};
-    const float pad = k.s(10.0f);
-    const EditorLayout l =
-        editor_layout({area.x + pad, area.y + pad, area.w - 2.0f * pad, area.h - 2.0f * pad}, k.u);
+    float margin = k.s(tok::kS3);
+    RectF area{margin, f.top, f.display.x - 2.0f * margin, f.display.y - f.top - margin};
+    float pad = k.s(10.0f);
+    const auto laid_out = [&] {
+        return editor_layout({area.x + pad, area.y + pad, area.w - 2.0f * pad, area.h - 2.0f * pad},
+                             k.u);
+    };
+    EditorLayout l = laid_out();
+    // A window too short for the rows under the top row: the editor takes the whole window.
+    covers_top_ = l.actions.bottom() > area.bottom() + 0.5f;
+    if (covers_top_) {
+        margin = pad = k.s(tok::kS1);
+        area = {margin, margin, f.display.x - 2.0f * margin, f.display.y - 2.0f * margin};
+        l = laid_out();
+    }
+    const float scrim_y = covers_top_ ? 0.0f : f.row_max.y;
     k.block_edge_swipe({l.roll.x, l.ruler.y, l.roll.w, l.bands.bottom() - l.ruler.y});
 
     // The scrim, so nothing under the editor takes a touch.
-    if (begin_scrim("##editor-scrim", {0.0f, f.row_max.y},
-                    {f.display.x, f.display.y - f.row_max.y})) {
+    if (begin_scrim("##editor-scrim", {0.0f, scrim_y}, {f.display.x, f.display.y - scrim_y})) {
         ImGui::GetWindowDrawList()->AddRectFilled(ImGui::GetWindowPos(), {f.display.x, f.display.y},
                                                   u32(col::kScrim));
         ImGui::SetCursorPos({0, 0});
@@ -306,7 +314,7 @@ bool SectionEditor::draw(Kit& k, const Frame& f) {
     }
     ImGui::End();
 
-    if (begin_layer("##editor", {0.0f, f.row_max.y}, {f.display.x, f.display.y - f.row_max.y})) {
+    if (begin_layer("##editor", {0.0f, scrim_y}, {f.display.x, f.display.y - scrim_y})) {
         ImDrawList* dl = ImGui::GetWindowDrawList();
         sheet_card(k, dl, min_of(area), max_of(area), k.s(tok::kRadiusLg), col::kSurface);
         // A toast keeps off the toolbar and the ruler; the card is where it may stand over the
@@ -416,18 +424,27 @@ void SectionEditor::toolbar(Kit& k, const SectionsView& v, const EditorLayout& l
     if (button("##ed-close", icon::kClose, "Close the editor", t.close, false, true)) {
         want_close_ = true;
     }
-    if (button("##ed-fit", icon::kFitAll, "Show the whole song", t.fit, false, true)) {
+    // Accepting the suggested cuts takes the zoom tools' places whenever the title slot cannot
+    // hold the buttons it needs (a pinch still zooms).
+    const bool offer = v.suggestions_on && !v.cuts.empty();
+    bool has_trouble = false;
+    for (const CutRow& c : v.cuts) {
+        has_trouble = has_trouble || c.trouble;
+    }
+    const float need_w = has_trouble ? 2.0f * k.s(150.0f) + k.s(tok::kHitGap) : k.s(150.0f);
+    const bool in_tools = offer && t.title.w < need_w;
+    if (!in_tools && button("##ed-fit", icon::kFitAll, "Show the whole song", t.fit, false, true)) {
         view_ = whole_song_view(*v.song);
     }
     const double focus = cursor_set_ && cursor_s_ >= view_.start_s && cursor_s_ <= view_.end_s
                              ? cursor_s_
                              : (view_.start_s + view_.end_s) * 0.5;
-    if (button("##ed-out", icon::kZoomOut, "Zoom out", t.zoom_out, false,
-               view_.span_s() < v.duration_s - 1e-6)) {
+    if (!in_tools && button("##ed-out", icon::kZoomOut, "Zoom out", t.zoom_out, false,
+                            view_.span_s() < v.duration_s - 1e-6)) {
         zoom(v, 1.0 / kButtonZoom, focus);
     }
-    if (button("##ed-in", icon::kZoomIn, "Zoom in", t.zoom_in, false,
-               view_.span_s() > min_view_span(*v.song, focus) + 1e-6)) {
+    if (!in_tools && button("##ed-in", icon::kZoomIn, "Zoom in", t.zoom_in, false,
+                            view_.span_s() > min_view_span(*v.song, focus) + 1e-6)) {
         zoom(v, kButtonZoom, focus);
     }
     if (button("##ed-undo", icon::kUndo, "Undo", t.undo, false, v.can_undo)) {
@@ -438,9 +455,9 @@ void SectionEditor::toolbar(Kit& k, const SectionsView& v, const EditorLayout& l
         // How many steps back there are.
         const std::string n = std::to_string(v.undo_depth);
         const float size = k.s(tok::kCaption) * 0.85f;
-        const ImVec2 ts = text_size(k.bold, size, n.c_str());
+        const float tw = label_width(k.bold, size, n.c_str());
         const ImVec2 c{t.undo.right() - k.s(9.0f), t.undo.y + k.s(9.0f)};
-        const float badge_r = std::max(k.s(7.0f), ts.x * 0.5f + k.s(3.0f));
+        const float badge_r = std::max(k.s(7.0f), tw * 0.5f + k.s(3.0f));
         dl->AddCircleFilled(c, badge_r, u32(col::kAccent), 16);
         label_at(k, dl, k.bold, size, {c.x - badge_r, c.y - badge_r, c.x + badge_r, c.y + badge_r},
                  LabelAlign::Centre, col::kAccentInk, n.c_str());
@@ -450,36 +467,58 @@ void SectionEditor::toolbar(Kit& k, const SectionsView& v, const EditorLayout& l
         k.say(sp->take_message());
     }
     // The title, or the way to accept the suggestions.
-    if (!t.title.empty()) {
-        const float h = k.s(tok::kHit);
-        const float cy = t.title.y + t.title.h * 0.5f;
-        if (v.suggestions_on && !v.cuts.empty()) {
-            bool trouble = false;
-            for (const CutRow& c : v.cuts) {
-                trouble = trouble || c.trouble;
+    if (in_tools) {
+        accept_buttons(k, v,
+                       {l.toolbar.x, l.toolbar.y, t.zoom_in.right() - l.toolbar.x, l.toolbar.h},
+                       true);
+    } else if (!t.title.empty() && offer) {
+        accept_buttons(k, v, t.title, false);
+    } else if (!t.title.empty()) {
+        const char* text = v.suggestions_on ? "No cuts to suggest" : "Split the song";
+        const float floor = label_size(k.s(tok::kCaption));
+        const bool fits_floor =
+            widest_word(k.bold, floor, text) <= t.title.w + 0.5f &&
+            lines_ink_height(floor, wrapped_count(k.bold, floor, text, t.title.w)) <= t.title.h;
+        if (fits_floor) {
+            const SteppedLines shown =
+                face_lines(k.bold, k.s(tok::kTitle), floor, text, t.title.w, t.title.h);
+            if (shown.lines != nullptr && !shown.lines->empty() &&
+                widest_line(k.bold, shown.size, *shown.lines) <= t.title.w + 0.5f) {
+                label_lines(k, dl, k.bold, shown.size,
+                            {t.title.x, t.title.y, t.title.right(), t.title.bottom()},
+                            LabelAlign::Left, col::kText, *shown.lines);
             }
-            const float gap = k.s(tok::kS2);
-            const std::string all = "Accept all " + std::to_string(v.cuts.size());
-            const float aw = std::min(t.title.w, k.s(150.0f));
-            if (action_button(k, "##ed-accept-all", icon::kCheck, all.c_str(),
-                              {t.title.x, cy - h * 0.5f}, {aw, h}, true, true)) {
-                sp->accept_all_cuts(false, k.now_ns);
-                k.say(sp->take_message());
-            }
-            const float tw = std::min(t.title.right() - (t.title.x + aw + gap), k.s(150.0f));
-            if (trouble && tw > k.s(100.0f) &&
-                action_button(k, "##ed-accept-trouble", icon::kFlash, "Trouble spots",
-                              {t.title.x + aw + gap, cy - h * 0.5f}, {tw, h}, true)) {
-                sp->accept_all_cuts(true, k.now_ns);
-                k.say(sp->take_message());
-            }
-        } else {
-            const char* text = v.suggestions_on ? "No cuts to suggest" : "Split the song";
-            const float size = k.s(tok::kTitle);
-            const FitText shown = fit(k.bold, size, text, t.title.w);
-            label_at(k, dl, k.bold, size, {t.title.x, t.title.y, t.title.right(), t.title.bottom()},
-                     LabelAlign::Left, col::kText, shown.c_str());
         }
+    }
+}
+
+// "Accept all N" in `room`, and "Trouble spots" beside it where cuts come from trouble spots; when
+// `room` is narrower than two full buttons, the two share it in halves (keeping 12 mm hits and 2 mm
+// gap).
+void SectionEditor::accept_buttons(Kit& k, const SectionsView& v, const RectF& room, bool halves) {
+    SectionsPort* sp = k.sections;
+    bool trouble = false;
+    for (const CutRow& c : v.cuts) {
+        trouble = trouble || c.trouble;
+    }
+    const float h = k.s(tok::kHit);
+    const float y = room.y + (room.h - h) * 0.5f;
+    const float gap = k.s(tok::kHitGap);
+    const std::string all = "Accept all " + std::to_string(v.cuts.size());
+    const float full = k.s(150.0f);
+    const bool split = trouble && room.w < 2.0f * full + gap;
+    const float aw = split ? std::max(h, (room.w - gap) * 0.5f) : std::min(room.w, full);
+    if (action_button(k, "##ed-accept-all", icon::kCheck, all.c_str(), {room.x, y}, {aw, h}, true,
+                      true)) {
+        sp->accept_all_cuts(false, k.now_ns);
+        k.say(sp->take_message());
+    }
+    const float tw = std::min(room.right() - (room.x + aw + gap), full);
+    if (trouble && (halves || split || tw > k.s(100.0f)) && tw >= h - 0.5f &&
+        action_button(k, "##ed-accept-trouble", icon::kFlash, "Trouble spots",
+                      {room.x + aw + gap, y}, {tw, h}, true)) {
+        sp->accept_all_cuts(true, k.now_ns);
+        k.say(sp->take_message());
     }
 }
 
@@ -543,17 +582,35 @@ void SectionEditor::actions(Kit& k, const SectionsView& v, const EditorLayout& l
     // The selected band's own bar.
     if (!s.band_chip.empty()) {
         const RectF& c = s.band_chip;
+        const float text_w = c.w - k.s(34.0f);
+        const std::string text = have ? v.sections[index].label : "No section selected";
+        const float max_text_h = std::max(1.0f, c.h - k.s(tok::kS1));
+        const float floor = label_size(k.s(tok::kCaption));
+        const bool fits_floor =
+            text_w > 0.0f && widest_word(k.bold, floor, text) <= text_w + 0.5f &&
+            lines_ink_height(floor, wrapped_count(k.bold, floor, text, text_w)) <= max_text_h;
+        SteppedLines shown;
+        bool draw_label = false;
+        if (fits_floor) {
+            shown = face_lines(k.bold, k.s(tok::kLabel), floor, text, text_w, max_text_h);
+            draw_label = shown.lines != nullptr && !shown.lines->empty() &&
+                         widest_line(k.bold, shown.size, *shown.lines) <= text_w + 0.5f;
+        }
         const float cy = c.y + c.h * 0.5f;
-        const float ch = k.s(34.0f);
+        const float ch =
+            !draw_label || shown.lines->size() <= 1
+                ? k.s(34.0f)
+                : std::clamp(lines_ink_height(shown.size, shown.lines->size()) + k.s(tok::kS2),
+                             k.s(34.0f), c.h);
         const ImVec4 tint = have ? band_tint(index) : col::kText3;
         dl->AddRectFilled({c.x, cy - ch * 0.5f}, {c.right(), cy + ch * 0.5f},
                           u32(with_alpha(tint, 0.2f)), k.s(tok::kRadiusMd));
         dl->AddCircleFilled({c.x + k.s(14.0f), cy}, k.s(5.0f), u32(tint), 14);
-        const float size = k.s(tok::kLabel);
-        const std::string text = have ? v.sections[index].label : "No section selected";
-        const FitText shown = fit(k.bold, size, text, c.w - k.s(34.0f));
-        label_at(k, dl, k.bold, size, {c.x + k.s(26.0f), c.y, c.right(), c.bottom()},
-                 LabelAlign::Left, col::kText, shown.c_str());
+        if (draw_label) {
+            label_lines(k, dl, k.bold, shown.size,
+                        {c.x + k.s(26.0f), cy - ch * 0.5f, c.right() - k.s(8.0f), cy + ch * 0.5f},
+                        LabelAlign::Left, col::kText, *shown.lines);
+        }
     }
     if (button("##ed-band-name", icon::kRename, "Rename", "Rename", s.band_rename, have)) {
         open_section_rename(v.sections[index].id,

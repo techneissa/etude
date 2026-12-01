@@ -192,6 +192,11 @@ RunRecord sanitized(const RunRecord& in) {
     r.all = sanitized_hand(in.all);
     r.score = std::clamp(in.score, 0, kMaxRunScore);
     r.covered_percent = std::clamp(in.covered_percent, 0, 100);
+    r.follow = {};
+    if (r.mode == RunMode::Follow && in.follow.slowest_percent > 0) {
+        r.follow = {std::min(in.follow.slowest_percent, kMaxSpeedPercent),
+                    std::clamp(in.follow.slowed_percent, 0, 100)};
+    }
 
     r.measures.clear();
     r.measures.reserve(std::min(in.measures.size(), kMaxRunMeasures));
@@ -239,6 +244,7 @@ RunRecord make_run_record(const EvaluationSummary& summary, const RunContext& co
     r.end_utc_s = context.end_utc_s;
     r.local_day = context.local_day;
     r.duration_ms = context.duration_ms;
+    r.follow = context.follow;
 
     r.counts = {summary.counts.perfect, summary.counts.good,   summary.counts.early,
                 summary.counts.late,    summary.counts.missed, summary.counts.played};

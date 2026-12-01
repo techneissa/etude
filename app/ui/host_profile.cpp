@@ -18,7 +18,8 @@ void Ui::Impl::draw_profile(DrawFrame& d) {
     if (d.info.profiles == nullptr) {
         return;
     }
-    if (d.profile_chip && !im.profile.covers_top_row()) {
+    if (d.profile_chip && !im.profile.covers_top_row() && !k.cover_top_row &&
+        !im.editor->covers_top_row()) {
         const Box& b = d.profile_box;
         begin_layer("##profile-layer", {b.x0, b.y0}, {b.w(), b.h()});
         ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());

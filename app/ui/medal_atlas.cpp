@@ -15,11 +15,13 @@ ImTextureRef texture_ref(SDL_Texture* t) {
     return ImTextureRef(static_cast<ImTextureID>(reinterpret_cast<std::intptr_t>(t)));
 }
 
-// The flat stand-in's colour for each material, until the atlas is there.
-constexpr std::uint32_t kFlat[etude::kMaterialCount] = {0x8A5A2B, 0x3E424B, 0xB87238, 0xC8CFDA,
-                                                          0xF2BC38, 0xC4D2EC, 0x8FD6F6, 0x1C1626};
-
 } // namespace
+
+std::uint32_t material_tint(etude::Material material) {
+    constexpr std::uint32_t kTint[etude::kMaterialCount] = {0xC79B66, 0xA9B4C6, 0xE0965A, 0xDCE3EE,
+                                                            0xF5C84A, 0xC4D2EC, 0x8FD6F6, 0xB58CFF};
+    return kTint[static_cast<std::size_t>(material)];
+}
 
 MedalAtlas::~MedalAtlas() {
     if (worker_.joinable()) {
@@ -91,7 +93,7 @@ void MedalAtlas::draw(ImDrawList* dl, etude::Material material, bool large, ImVe
     const float scale = d / (2.0f * f.radius);
     const ImU32 tinted = ImGui::ColorConvertFloat4ToU32(tint);
     if (texture_ == nullptr) { // until the atlas is there: a flat disc
-        const std::uint32_t c = kFlat[static_cast<std::size_t>(material)];
+        const std::uint32_t c = material_tint(material);
         const ImVec4 flat{static_cast<float>((c >> 16) & 0xFF) / 255.0f * tint.x,
                           static_cast<float>((c >> 8) & 0xFF) / 255.0f * tint.y,
                           static_cast<float>(c & 0xFF) / 255.0f * tint.z, tint.w};

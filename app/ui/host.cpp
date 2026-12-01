@@ -8,6 +8,7 @@
 #include "../frame_log.hpp"
 #include "../music_font.hpp"
 #include "../sheet/sheet_preview.hpp"
+#include "../sheet/sheet_settings_preview.hpp"
 #include "../touch_device.hpp"
 #include "../ui.hpp"
 #include "host_fonts.hpp"
@@ -246,6 +247,8 @@ Ui::Ui(SDL_Window* window, SDL_Renderer* renderer) : impl_(std::make_unique<Impl
     }
     impl_->library_sheet = std::make_unique<SheetPreview>(renderer);
     impl_->kit.library_sheet = impl_->library_sheet.get();
+    impl_->sheet_preview = std::make_unique<SheetSettingsPreview>(renderer);
+    impl_->kit.sheet_preview = impl_->sheet_preview.get();
     impl_->kit.renderer = renderer;
     impl_->bar = make_bar(impl_->bar_style);
     IMGUI_CHECKVERSION();
@@ -271,6 +274,7 @@ Ui::~Ui() {
         preview.reset();
     }
     impl_->library_sheet.reset();
+    impl_->sheet_preview.reset();
     if (!impl_->renderer_dropped) { // a renderer that could not be replaced left the backend shut
         ImGui_ImplSDLRenderer3_Shutdown();
     }
@@ -288,6 +292,7 @@ void Ui::drop_renderer() {
         preview->drop_renderer();
     }
     impl_->library_sheet->drop_renderer();
+    impl_->sheet_preview->drop_renderer();
     impl_->medals->drop_renderer();
     // The backend destroys the atlas's texture; ImGui keeps its pixels and asks for it again.
     ImGui_ImplSDLRenderer3_Shutdown();
@@ -304,6 +309,7 @@ void Ui::adopt_renderer(SDL_Renderer* renderer) {
         preview->adopt_renderer(renderer);
     }
     impl_->library_sheet->adopt_renderer(renderer);
+    impl_->sheet_preview->adopt_renderer(renderer);
     impl_->medals->adopt_renderer(renderer);
     ImGui_ImplSDLRenderer3_Init(renderer);
     impl_->renderer_dropped = false;
@@ -366,7 +372,7 @@ bool Ui::owns_point(float nx, float ny) const {
     return false;
 }
 
-bool Ui::blocks_key_presses() const { return impl_->scale_pill.open(); }
+bool Ui::blocks_key_presses() const { return impl_->scale_pill.open() || impl_->celebration.up(); }
 
 bool Ui::panel_open() const {
     return impl_->open || impl_->editor->is_open() || impl_->want_editor ||
@@ -417,6 +423,14 @@ bool Ui::library_open() const { return impl_->library.is_open(); }
 bool Ui::library_behind() const {
     return impl_->library_port != nullptr &&
            impl_->library.behind(impl_->library_port->catalogue());
+}
+
+bool Ui::sheet_preview_behind() const {
+    return impl_->sheet_preview != nullptr && impl_->sheet_preview->behind();
+}
+
+bool Ui::sheet_preview_playing() const {
+    return impl_->sheet_preview != nullptr && impl_->sheet_preview->playing();
 }
 
 RectF Ui::toast_slot() const { return impl_->toast_slot; }

@@ -16,6 +16,7 @@
 #include "etude/sections_store.hpp"
 #include "etude/session_state.hpp"
 #include "etude/settings_doc.hpp"
+#include "etude/sheet_names.hpp"
 #include "etude/song_builder.hpp"
 
 #include <doctest/doctest.h>
@@ -264,6 +265,19 @@ TEST_CASE("file: a newer major version loads what it can and recommends read-onl
     CHECK(has_issue(loaded.issues, Kind::NewerVersion));
 }
 
+TEST_CASE("an Ear card saved on Together opens on Chord, with nothing reported") {
+    std::vector<SettingsIssue> issues;
+    const AppSettings app =
+        read_app_settings(SettingsDocument::parse("[app]\nlearn_ear_mode = together\n"), &issues);
+    CHECK(app.learn_ear_mode == LearnEarMode::Chord);
+    CHECK(issues.empty());
+}
+
+TEST_CASE("a look saved with the old note colours switch reads as By note when on, Off when off") {
+    CHECK(sheet_colour_choice(parse_look("sheet_note_colours = true\n")) == 1);
+    CHECK(sheet_colour_choice(parse_look("sheet_note_colours = false\n")) == 0);
+}
+
 TEST_CASE("file: a value that cannot be read keeps the default, one out of range is clamped, both are reported") {
     std::vector<SettingsIssue> issues;
     SessionState s = read_state("[session]\nspeed_percent = fast\nposition_s = nan\nloop_enabled = maybe\nsong_hash = xyz\n"
@@ -358,6 +372,16 @@ TEST_CASE("a model survives the trip through the file text, every look field and
     s.sheet_naming = SheetNaming::Solfege;
     s.sheet_chords = SheetChords::Symbols;
     s.sheet_note_colours = true;
+    s.sheet_colour_by = SheetColourBy::Hand;
+    s.sheet_played_fade = true;
+    s.sheet_paper = SheetPaper::Dark;
+    s.sections_on_sheet = false;
+    s.sheet_bar_numbers = SheetBarNumbers::EveryBar;
+    s.sheet_fingering = false;
+    s.sheet_lyrics = false;
+    s.sheet_dynamics = false;
+    s.sheet_pedal = false;
+    s.sheet_size = SheetSize::Large;
     s.black_key_names = BlackKeyNames::Always;
     s.block_layout = BlockLayout::EvenLanes;
     s.c_markers = false;
@@ -588,6 +612,11 @@ TEST_CASE("copying another profile's config leaves their settings alone, and Und
 TEST_CASE("sections store: an entry reads back as it was written, several songs each in their own document section") {
     Song song = song16();
     SongSections original = example(song);
+    // A Persian name keeps its half space (گل‌ها); one anywhere else is dropped.
+    const std::string persian = "\u06AF\u0644\u200C\u0647\u0627";
+    REQUIRE(original.rename(original.sections[1].id, "\u200C" + persian + "\u200C").ok);
+    CHECK(original.sections[1].name == persian);
+    CHECK(sanitize_section_name("A\u200CB") == "AB");
     SectionLibrary lib;
     lib.put(original);
     SectionLibrary back = read_sections(SettingsDocument::parse(written(lib).serialize()));
@@ -697,6 +726,50 @@ TEST_CASE("sections property: clear forgets every undo step, so an Undo from an 
     CHECK_FALSE(history.undo(s).has_value());
 }
 
+TEST_CASE("practice list: a clean loop pass in Follow Mode adds a pass and a speed-up step") {
+    SongController songs;
+    song_test::Host host(songs);
+    std::int64_t now = song_test::kSec;
+    songs.load(song_test::two_hand_song(4), now);
+    songs.set_practice_hands(HandFilter::Right, now);
+    songs.set_mode(PracticeMode::Follow, now);
+    SectionLibrary lib;
+    SectionsController sc(songs, lib);
+    sc.update(now);
+    REQUIRE(sc.split_at(4.0, now));
+    sc.update(now);
+    sc.plan_add(sc.view().sections[0].id);
+    sc.update(now);
+    PlanItem item = sc.view().plan[0].item;
+    item.repeats = 2;
+    item.clean_passes_only = true;
+    item.speed_up = AutoSpeedUp{true, 60, 5, 100};
+    sc.plan_set(0, item);
+    sc.plan_start(now);
+    sc.update(now);
+    REQUIRE(sc.view().plan_running);
+    // Every note is played as it reaches the hit line.
+    double last = 0.0;
+    int fastest = songs.speed_percent();
+    while (sc.view().plan_running && now < 60 * song_test::kSec) {
+        now += 16 * song_test::kMs;
+        const double at = songs.position_s();
+        for (const Note& n : songs.song().song.notes) {
+            if (n.hand == Hand::Right && (at < last ? 0.0 : last) <= n.start_s && n.start_s < at) {
+                host.queue.push_back(song_test::note_on(n.pitch, now));
+            }
+        }
+        last = at;
+        host.finish_frame(now);
+        sc.update(now);
+        if (sc.view().plan_running) {
+            fastest = std::max(fastest, songs.speed_percent());
+        }
+    }
+    CHECK_FALSE(sc.view().plan_running); // both passes counted: the list is done
+    CHECK(fastest == 65);                // the first one stepped the speed up
+}
+
 TEST_CASE("sections undo: a held run of stepper steps is one undo entry and earlier edits survive") {
     SongController songs;
     songs.load(song_test::two_hand_song(16), 0);
@@ -744,4 +817,57 @@ TEST_CASE("sections undo: a held run of stepper steps is one undo entry and earl
     REQUIRE(sc.undo(0));
     sc.update(0);
     CHECK_FALSE(sc.view().sections[0].custom_name);
+}
+
+TEST_CASE("sheet sections: two sections starting in one bar both get an anchor and stay clear of each other") {
+    const Song song = song16(); // 16 bars of 2 s each (1920 ticks/bar)
+    SheetLayout layout;
+    layout.systems.push_back({1000.0f, 300.0f, 120.0f, 220.0f, 2});
+    SheetMap map;
+    for (int i = 0; i < 4; ++i) {
+        layout.bars.push_back({i, 0, static_cast<float>(i) * 250.0f, static_cast<float>(i + 1) * 250.0f});
+        map.bar_start.push_back(static_cast<std::int64_t>(i) * 1920);
+        map.bar_written.push_back(i);
+        map.bar_run.push_back(0);
+    }
+    SongSections s;
+    s.song_hash = kHash;
+    // Two unsnapped cuts inside bar 2 ([2.0 s, 4.0 s)): at 2.5 s and 3.5 s.
+    REQUIRE(s.add_marker(song, 2.5, false).ok);
+    REQUIRE(s.add_marker(song, 3.5, false).ok);
+    REQUIRE(s.sections.size() == 3);
+
+    std::vector<SheetSectionAnchor> anchors;
+    bool conflict = true;
+    sheet_section_anchors(layout, map, song, s.sections, 0, anchors, &conflict);
+    CHECK_FALSE(conflict);
+    REQUIRE(anchors.size() == 3);
+    CHECK(anchors[0].bar == 0);
+    CHECK(anchors[1].bar == 1);
+    CHECK(anchors[2].bar == 1);
+    CHECK(anchors[1].has_cut);
+    CHECK(anchors[2].has_cut);
+    CHECK(anchors[1].x < anchors[2].x);
+
+    SheetNameStyle style;
+    style.size = 14.0f;
+    style.gap = 4.0f;
+    style.clear = 18.0f;
+    style.top_limit = 0.0f;
+    style.bottom_limit = 300.0f;
+    std::vector<SheetSectionLabel> labels;
+    for (const SheetSectionAnchor& a : anchors) {
+        labels.push_back({a.section, a.x, 1000.0f, 90.0f, 22.0f});
+    }
+    std::vector<SheetSectionPlacement> placed;
+    place_sheet_sections(layout, 0, labels, {}, style, placed);
+    REQUIRE(placed.size() == 3);
+    for (std::size_t i = 0; i < placed.size(); ++i) {
+        for (std::size_t j = i + 1; j < placed.size(); ++j) {
+            const RectF& a = placed[i].box;
+            const RectF& b = placed[j].box;
+            const bool overlap = a.x < b.right() && b.x < a.right() && a.y < b.bottom() && b.y < a.bottom();
+            CHECK_FALSE(overlap);
+        }
+    }
 }

@@ -151,8 +151,8 @@ int HistoryStore::compact_progress(void* self) {
 
 // What write_phase() writes with write_run(): a finished run, not a read, a pin or a library edit.
 bool HistoryStore::is_run_job(const Job& job) {
-    return job.extra == Job::Extra::None && job.practice_hash == 0 && job.prefs.empty() &&
-           job.groups.empty() && job.sources.empty() && job.versions.empty();
+    return job.extra == Job::Extra::None && !job.ear && job.practice_hash == 0 &&
+           job.prefs.empty() && job.groups.empty() && job.sources.empty() && job.versions.empty();
 }
 
 // After a run that deleted event sets: hands their pages back, a few hundred a transaction and a

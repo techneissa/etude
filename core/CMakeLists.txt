@@ -10,6 +10,7 @@ add_library(etude_core
   src/accidental_glyph.cpp
   src/accidental_text.cpp
   src/accompaniment.cpp
+  src/arabic_text.cpp
   src/band_touch.cpp
   src/bar_order.cpp
   src/base64.cpp
@@ -95,6 +96,7 @@ add_library(etude_core
   src/machine_os.cpp
   src/medal_art.cpp
   src/medal_eval.cpp
+  src/medal_unlock.cpp
   src/medals.cpp
   src/melody_added.cpp
   src/melody_manifest.cpp

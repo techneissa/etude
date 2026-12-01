@@ -5,7 +5,9 @@
 // one thread (the sheet worker) owns an engraver.
 #pragma once
 
+#include "etude/look.hpp"
 #include "etude/sheet_map.hpp"
+#include "etude/sheet_source.hpp"
 
 #include <cstdint>
 #include <memory>
@@ -21,16 +23,18 @@ struct EngraveOptions {
     // Wider spacing, fewer bars per system: room across for note names.
     float spacing_linear = 0.0f;
     float spacing_non_linear = 0.0f;
+    SheetBarNumbers bar_numbers = SheetBarNumbers::Off;
+    SheetMarkingFilter markings;
 };
 
 // A note head's colour ring: its width at an engraved staff space, never under a pixel and a half.
 float sheet_ring_px(float staff_space_px);
 
 // One system drawn three times, each `width` x `height` RGBA8 pixels (R, G, B, A in memory order,
-// alpha not premultiplied): the page without its note marks (`base`); the note marks alone in white
-// (`notes`), which the view tints mark by mark; and in white a ring round each note head
-// (`rings`, sheet_ring_px wide), round its outer edge only, so a half or whole note's hollow stays
-// as engraved, which the view tints in the note's colour.
+// alpha not premultiplied), all in white for the view to tint: the page without its note marks
+// (`base`), tinted in the paper's ink; the note marks alone (`notes`), tinted mark by mark; and a
+// ring round each note head (`rings`, sheet_ring_px wide), round its outer edge only, so a half or
+// whole note's hollow stays as engraved, which the view tints in the note's colour.
 struct SystemPicture {
     int width = 0;
     int height = 0;

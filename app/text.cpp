@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "text.hpp"
 
+#include "etude/arabic_text.hpp"
 #include "frame_log.hpp"
 #include "frame_picture.hpp"
 #include "gfx.hpp"
@@ -18,8 +19,15 @@ namespace etude::app {
 
 // Generated from the font file by cmake/EmbedFile.cmake.
 std::span<const unsigned char> embedded_font();
+std::span<const unsigned char> embedded_font_script();
+std::span<const unsigned char> embedded_font_arabic();
 
 namespace {
+// The script font's size as a share of the text's: its ascent (1.075 em) at this size is Atkinson's
+// (0.95), so with no patched copy its letters stand on the same baseline.
+constexpr float kScriptScale = 0.95f / 1.075f;
+// The same for the Arabic font, whose ascent is 1.069 em.
+constexpr float kArabicScale = 0.95f / 1.069f;
 // Font sizes are rounded to this step so a slow window resize does not re-rasterise every frame.
 constexpr float kSizeStep = 2.0f;
 } // namespace
@@ -50,22 +58,40 @@ Text::Text(SDL_Renderer* renderer) : renderer_(renderer) {
                     SDL_GetError());
         return;
     }
-    // Atkinson has no flat or sharp sign: the music font answers for U+266D and U+266F.
-    const auto music = music_font_for_em();
-    SDL_IOStream* music_io = SDL_IOFromConstMem(music.data(), music.size());
-    music_font_ = music_io != nullptr ? TTF_OpenFontIO(music_io, true, 32.0f) : nullptr;
-    if (music_font_ == nullptr || !TTF_AddFallbackFont(font_, music_font_)) {
-        SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "the music font failed to load: %s",
+    // Atkinson has no flat or sharp sign: the music font answers for U+266D and U+266F. The script
+    // font answers for the Greek, Cyrillic and Japanese of section names, the Arabic font for the
+    // Arabic.
+    fallbacks_ = {Fallback{open_fallback(music_font_for_em()), kSignScale},
+                  Fallback{open_fallback(embedded_font_script()), kScriptScale},
+                  Fallback{open_fallback(embedded_font_arabic()), kArabicScale}};
+}
+
+std::string_view Text::drawn(std::string_view text) {
+    if (!has_right_to_left(text)) {
+        return text;
+    }
+    visual_order_into(text, drawn_);
+    return drawn_;
+}
+
+TTF_Font* Text::open_fallback(std::span<const unsigned char> data) {
+    SDL_IOStream* io = SDL_IOFromConstMem(data.data(), data.size());
+    TTF_Font* font = io != nullptr ? TTF_OpenFontIO(io, true, 32.0f) : nullptr;
+    if (font == nullptr || !TTF_AddFallbackFont(font_, font)) {
+        SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "a fallback font failed to load: %s",
                     SDL_GetError());
     }
+    return font;
 }
 
 Text::~Text() {
     if (font_ != nullptr) {
-        TTF_CloseFont(font_); // the fallback leaves its list with it
+        TTF_CloseFont(font_); // the fallbacks leave its list with it
     }
-    if (music_font_ != nullptr) {
-        TTF_CloseFont(music_font_);
+    for (const Fallback& f : fallbacks_) {
+        if (f.font != nullptr) {
+            TTF_CloseFont(f.font);
+        }
     }
     TTF_Quit();
 }
@@ -102,15 +128,26 @@ void Text::refresh_stale(TextSlot& slot) {
 }
 
 void Text::set_font(float size, bool bold) {
-    // A fallback is used at its own size and style, so it is set with the main font's; the music
-    // font's signs are small for their em, so it is drawn `kSignScale` bigger (music_font.hpp),
-    // as the UI's ImGui fonts draw them.
+    // A fallback is used at its own size and style, so it is set with the main font's, each at its
+    // own scale: the music font's signs are small for their em, so it is drawn `kSignScale` bigger
+    // (music_font.hpp), as the UI's ImGui fonts draw them.
     const TTF_FontStyleFlags style = bold ? TTF_STYLE_BOLD : TTF_STYLE_NORMAL;
     TTF_SetFontSize(font_, size);
     TTF_SetFontStyle(font_, style);
-    if (music_font_ != nullptr) {
-        TTF_SetFontSize(music_font_, size * kSignScale);
-        TTF_SetFontStyle(music_font_, style);
+    for (const Fallback& f : fallbacks_) {
+        if (f.font != nullptr) {
+            TTF_SetFontSize(f.font, size * f.scale);
+            TTF_SetFontStyle(f.font, style);
+        }
+    }
+}
+
+void Text::set_outline(int px) {
+    TTF_SetFontOutline(font_, px);
+    for (const Fallback& f : fallbacks_) {
+        if (f.font != nullptr) {
+            TTF_SetFontOutline(f.font, px);
+        }
     }
 }
 
@@ -179,8 +216,9 @@ SDL_FPoint Text::prepare_exact(TextSlot& slot, std::string_view text, float size
     const FrameDetailScope timing(FrameDetail::Text);
     set_font(size, bold);
     // White glyphs, so the colour and alpha come from the texture's modulation at draw time.
+    const std::string_view glyphs = drawn(text);
     SDL_Surface* surface =
-        TTF_RenderText_Blended(font_, text.data(), text.size(), {255, 255, 255, 255});
+        TTF_RenderText_Blended(font_, glyphs.data(), glyphs.size(), {255, 255, 255, 255});
     if (surface != nullptr) {
         slot.texture = SDL_CreateTextureFromSurface(renderer_, surface);
         slot.width = static_cast<float>(surface->w);
@@ -265,16 +303,11 @@ void Text::prepare_outline(TextSlot& slot, int px) {
     }
     const FrameDetailScope timing(FrameDetail::Text);
     set_font(slot.size, slot.bold);
-    TTF_SetFontOutline(font_, px);
-    if (music_font_ != nullptr) {
-        TTF_SetFontOutline(music_font_, px);
-    }
+    set_outline(px);
+    const std::string_view glyphs = drawn(slot.text);
     SDL_Surface* surface =
-        TTF_RenderText_Blended(font_, slot.text.data(), slot.text.size(), {255, 255, 255, 255});
-    TTF_SetFontOutline(font_, 0);
-    if (music_font_ != nullptr) {
-        TTF_SetFontOutline(music_font_, 0);
-    }
+        TTF_RenderText_Blended(font_, glyphs.data(), glyphs.size(), {255, 255, 255, 255});
+    set_outline(0);
     if (surface != nullptr) {
         slot.outline = SDL_CreateTextureFromSurface(renderer_, surface);
         SDL_DestroySurface(surface);

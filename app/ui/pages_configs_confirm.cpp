@@ -31,7 +31,7 @@ ImVec2 g_max{};
 
 std::vector<std::string> wrapped(ImFont* font, float size, const std::string& text, float max_w) {
     return wrap_report(text, max_w,
-                       [&](const std::string& s) { return text_size(font, size, s.c_str()).x; });
+                       [&](const std::string& s) { return label_width(font, size, s.c_str()); });
 }
 
 // One line of `lines` per slot of height `lh` from the top of `block`, centred.

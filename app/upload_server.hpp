@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The local web server behind "Add songs from phone": off until started, a 4-digit PIN made at each
-// start, uploads into Songs/Inbox only, the library's files listed and renamed, moved and deleted
+// start, uploads and pasted links into Songs/Inbox only, the library's files listed and renamed, moved and deleted
 // from the phone, and its own end after ten idle minutes. It runs on threads of its own (the
 // listener, a small pool for requests, a watchdog); the frame thread only starts and stops it and
 // reads its status. HTTP is cpp-httplib, kept in upload_server.cpp alone. No SDL.
@@ -41,6 +41,12 @@ struct UploadServerOptions {
     // How long the song at a path plays, in seconds, or a negative number when not known: the
     // listing shows it beside the size. Called from request threads; it must not read the file.
     std::function<double(const std::filesystem::path&)> song_length;
+    // What downloads a link pasted on the page; null: links are refused (and in tests nothing can
+    // reach the network).
+    std::shared_ptr<Fetcher> links;
+    // A link's song was stored: its name in the Inbox and the address it came from. Called from
+    // request threads.
+    std::function<void(const std::string& saved_as, const std::string& address)> linked;
     // No connection lives longer than this, however slowly its client sends; a peer may hold at
     // most `max_per_peer` connections at once.
     std::chrono::milliseconds request_deadline{180'000};

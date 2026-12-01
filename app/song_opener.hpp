@@ -33,7 +33,7 @@ inline constexpr std::int64_t kOpeningShownNs = 150'000'000;
 // True once an open that began `elapsed_ns` ago should show the state (exactly at the limit).
 constexpr bool opening_shown(std::int64_t elapsed_ns) { return elapsed_ns >= kOpeningShownNs; }
 
-// The status text of an open in flight: "Opening NAME...".
+// The status text of an open in flight: "Opening… NAME".
 std::string opening_text(const std::filesystem::path& file, std::string_view tune);
 
 class SongOpener {

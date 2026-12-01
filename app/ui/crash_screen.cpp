@@ -33,15 +33,16 @@ CrashScreenTap CrashScreenUi::draw(Kit& k, const CrashScreenView& view, const Cr
     // The words wrap to the column: never cut, never an ellipsis.
     if (lines_w_ != col_w || lines_size_ != body || lines_from_ != view.detail) {
         lines_ = wrap_report(view.detail, col_w, [&](const std::string& s) {
-            return text_size(k.regular, body, s.c_str()).x;
+            return label_width(k.regular, body, s.c_str());
         });
         lines_w_ = col_w;
         lines_size_ = body;
         lines_from_ = view.detail;
     }
-    const std::vector<std::string> title_lines = wrap_report(view.title, col_w, [&](const std::string& s) {
-        return text_size(k.bold, title_size, s.c_str()).x;
-    });
+    const std::vector<std::string> title_lines =
+        wrap_report(view.title, col_w, [&](const std::string& s) {
+            return label_width(k.bold, title_size, s.c_str());
+        });
     const std::size_t count = std::min<std::size_t>(view.buttons.size(), 2);
     std::array<float, 2> widths{};
     for (std::size_t i = 0; i < count; ++i) {

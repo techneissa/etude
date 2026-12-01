@@ -25,6 +25,9 @@ User=etude
 # setup.sh adds the user to these. A group missing on your image makes the unit fail to start:
 # remove it here.
 SupplementaryGroups=video render input audio
+# Allows the MIDI and audio threads to request SCHED_FIFO without CAP_SYS_NICE (works with
+# NoNewPrivileges=yes).
+LimitRTPRIO=60
 Environment=SDL_VIDEO_DRIVER=kmsdrm
 # Hypothesis to test: the GLES renderer is picked on its own under KMSDRM. Force it if it is not.
 #Environment=SDL_RENDER_DRIVER=opengles2

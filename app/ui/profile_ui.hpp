@@ -54,9 +54,12 @@ class ProfileUi {
     // Escape or the gear: closes the sheet, else the panel. False when none was open.
     bool close_top();
     bool panel_open() const { return panel_ || panel_p_ > 0.0f; }
-    // The delete's confirm is up and its card reaches over the top row (a small window with the
-    // keyboard up): the host leaves the top row out, so nothing shows through or can be tapped.
-    bool covers_top_row() const { return confirming_ && covers_top_; }
+    // Where the panel was last drawn.
+    RectF panel_box() const { return panel_box_; }
+    // The sheet or the delete's confirm is up and its card reaches over the top row (a small window
+    // with the keyboard up): the host leaves the top row out, so nothing shows through or can be
+    // tapped.
+    bool covers_top_row() const { return (confirming_ || sheet_open_) && covers_top_; }
     bool sheet_open() const { return sheet_open_ || sheet_requested_; }
     // Developer (--panel profiles ...): opens the panel (with Edit on), or the sheet for a new
     // profile (with the keyboard up and "Dani" typed).
@@ -126,6 +129,7 @@ class ProfileUi {
     bool keys_ = false;
     bool confirming_ = false; // the delete's confirm is in the sheet's place
     bool covers_top_ = false; // and its card reaches over the top row
+    RectF panel_box_;
     std::string confirm_text_; // what was typed in it
     bool last_match_ = false;  // ... and it was the name when last drawn
     Demo demo_ = Demo::None;

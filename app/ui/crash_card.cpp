@@ -11,7 +11,6 @@
 #include "kit_chip.hpp"
 #include "kit_colour.hpp"
 #include "kit_core.hpp"
-#include "kit_fit.hpp"
 #include "kit_icon.hpp"
 #include "kit_motion.hpp"
 #include "kit_scroll.hpp"
@@ -43,7 +42,8 @@ bool chip_in(Kit& k, const char* id, std::string_view text, const Rect& r, ChipO
 
 // `text` wrapped to `max_w` in `font` at `size`.
 std::vector<std::string> wrapped(ImFont* font, float size, const char* text, float max_w) {
-    return wrap_report(text, max_w, [&](const std::string& s) { return text_size(font, size, s.c_str()).x; });
+    return wrap_report(text, max_w,
+                       [&](const std::string& s) { return label_width(font, size, s.c_str()); });
 }
 
 const char* action_words(const CrashView& v) {
@@ -63,7 +63,7 @@ float crash_button_w(const Kit& k, std::string_view words, float label_pt, float
     if (grow <= 1.0f) {
         return chip_width(k, nullptr, words);
     }
-    const float words_w = text_size(k.bold, k.s(label_pt), std::string(words).c_str()).x;
+    const float words_w = label_width(k.bold, k.s(label_pt), std::string(words).c_str());
     return std::ceil(words_w + 2.0f * k.s(tok::kS5) + k.s(tok::kHairline));
 }
 
@@ -195,9 +195,10 @@ void CrashCard::draw_report_body(Kit& k, const CrashView& v, const Rect& body) {
     const float line_h = size * crash_tok::kLineRatio;
     if (lines_w_ != body.w || lines_size_ != size || lines_from_ != v.report.data() ||
         lines_len_ != v.report.size()) {
-        lines_ = wrap_report(std::string(v.report), body.w - k.s(tok::kS3), [&](const std::string& s) {
-            return text_size(k.regular, size, s.c_str()).x;
-        });
+        lines_ =
+            wrap_report(std::string(v.report), body.w - k.s(tok::kS3), [&](const std::string& s) {
+                return label_width(k.regular, size, s.c_str());
+            });
         lines_w_ = body.w;
         lines_size_ = size;
         lines_from_ = v.report.data();
@@ -225,8 +226,10 @@ void CrashCard::draw_report_body(Kit& k, const CrashView& v, const Rect& body) {
 }
 
 CrashChoice CrashCard::draw_sheet(Kit& k, const CrashView& v, ImVec2 display, float top, float) {
-    const float action_w = chip_width(k, v.opens_browser ? nullptr : icon::kPhone, action_words(v));
-    CrashSheetGeom g = crash_sheet_geometry(display.x, display.y, top, k.u, action_w);
+    const bool code = stage_ == Stage::Qr;
+    const float action_w =
+        code ? 0.0f : chip_width(k, v.opens_browser ? nullptr : icon::kPhone, action_words(v));
+    CrashSheetGeom g = crash_sheet_geometry(display.x, display.y, top, k.u, action_w, !code);
     CrashChoice choice = CrashChoice::None;
     if (begin_scrim("##crash-scrim", {0.0f, top}, {display.x, display.y - top})) {
         ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());
@@ -241,7 +244,6 @@ CrashChoice CrashCard::draw_sheet(Kit& k, const CrashView& v, ImVec2 display, fl
         probe::add_rect("##crash-sheet-rect", {g.sheet.x, g.sheet.y}, {g.sheet.right(), g.sheet.bottom()});
         sheet_card(k, dl, {g.sheet.x, g.sheet.y}, {g.sheet.right(), g.sheet.bottom()},
                    k.s(tok::kRadiusSheet), col::kSurface);
-        const bool code = stage_ == Stage::Qr;
         const float hit = k.s(tok::kHit);
         ChipOpts back;
         back.icon = icon::kBack;
@@ -250,8 +252,8 @@ CrashChoice CrashCard::draw_sheet(Kit& k, const CrashView& v, ImVec2 display, fl
             stage_ = code ? Stage::Report : Stage::Notice;
         }
         const Box title = box_of(g.title);
-        label_at(k, dl, k.bold, k.s(tok::kTitle), title, LabelAlign::Left, col::kText,
-                 fit(k.bold, k.s(tok::kTitle), code ? "Report this crash" : "Crash report", title.w()).c_str());
+        face_label(k, dl, k.bold, k.s(tok::kTitle), title, LabelAlign::Left, col::kText,
+                   code ? "Report this crash" : "Crash report");
         if (!code) {
             ChipOpts act = action_opts(v);
             const Rect at{g.action.x, g.action.y + (g.action.h - hit) * 0.5f, g.action.w, hit};
@@ -265,19 +267,31 @@ CrashChoice CrashCard::draw_sheet(Kit& k, const CrashView& v, ImVec2 display, fl
             draw_report_body(k, v, g.body);
         } else {
             // The code, the line saying what it is and what to do with it, in the sheet's body.
-            const AboutSheet s = about_sheet(g.body.w, g.body.h + g.back.h + k.s(tok::kS2), k.u);
+            constexpr const char* kQrTitle = "Scan to report it on GitHub";
+            constexpr const char* kQrHint =
+                "Your phone writes the issue. Nothing is sent from here.";
+            const float title_size = k.s(tok::kTitle);
+            const float hint_size = k.s(tok::kBody);
+            const float total_h = g.body.h + g.back.h + k.s(tok::kS2);
+            AboutSheet s = about_sheet(g.body.w, total_h, k.u);
+            for (int pass = 0; pass < 2; ++pass) {
+                const int title_lines = static_cast<int>(
+                    wrapped_lines(k.bold, title_size, kQrTitle, s.address.w).size());
+                const int hint_lines = static_cast<int>(
+                    wrapped_lines(k.regular, hint_size, kQrHint, s.hint.w).size());
+                s = about_sheet(g.body.w, total_h, k.u, title_lines, hint_lines);
+            }
             const ImVec2 o{g.body.x, g.back.y};
             const auto at = [&](const Rect& r) { return Box{o.x + r.x, o.y + r.y, o.x + r.right(), o.y + r.bottom()}; };
             const Box qr = at(s.qr);
             draw_qr(k, dl, {qr.x0, qr.y0}, qr.w(), qr_for(std::string(v.qr_url)));
             const LabelAlign align = s.side_by_side ? LabelAlign::Left : LabelAlign::Centre;
             const Box address = at(s.address);
-            label_at(k, dl, k.bold, k.s(tok::kTitle), address, align, col::kText,
-                     fit(k.bold, k.s(tok::kTitle), "Scan to report it on GitHub", address.w()).c_str());
+            label_lines(k, dl, k.bold, title_size, address, align, col::kText,
+                        wrapped_lines(k.bold, title_size, kQrTitle, address.w()));
             const Box hint = at(s.hint);
-            label_at(k, dl, k.regular, k.s(tok::kBody), hint, align, col::kText2,
-                     fit(k.regular, k.s(tok::kBody), "Your phone writes the issue. Nothing is sent from here.",
-                         hint.w()).c_str());
+            label_lines(k, dl, k.regular, hint_size, hint, align, col::kText2,
+                        wrapped_lines(k.regular, hint_size, kQrHint, hint.w()));
         }
     }
     ImGui::End();

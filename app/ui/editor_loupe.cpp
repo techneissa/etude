@@ -56,6 +56,9 @@ EditorHit SectionEditor::hit_at(Kit& k, const SectionsView& v, const EditorLayou
 }
 
 void SectionEditor::loupe(Kit& k, const SectionsView& v, const EditorLayout& l) {
+    if (l.loupe.empty()) {
+        return;
+    }
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const float radius = k.s(tok::kRadiusMd);
     dl->AddRectFilled(min_of(l.loupe), max_of(l.loupe), u32({0.045f, 0.052f, 0.075f, 1.0f}), radius);
@@ -112,13 +115,13 @@ void SectionEditor::draw_loupe(Kit& k, ImDrawList* dl, const SectionsView& v, co
     const float cy = g.header.y + g.header.h * 0.5f;
     const float icon_half = k.s(tok::kIconSm) * 0.5f + k.s(4.0f);
     const Box header{g.header.x, g.header.y, g.header.right(), g.header.bottom()};
-    const ImVec2 bs = text_size(k.regular, cap, "before the cut");
-    if (g.header.x + k.s(6.0f) + bs.x <= mid - icon_half) {
+    const float before_w = label_width(k.regular, cap, "before the cut");
+    if (g.header.x + k.s(6.0f) + before_w <= mid - icon_half) {
         label_at(k, dl, k.regular, cap, {header.x0 + k.s(6.0f), header.y0, mid, header.y1},
                  LabelAlign::Left, col::kText3, "before the cut");
     }
-    const ImVec2 as = text_size(k.regular, cap, "after");
-    if (g.header.right() - k.s(6.0f) - as.x >= mid + icon_half) {
+    const float after_w = label_width(k.regular, cap, "after");
+    if (g.header.right() - k.s(6.0f) - after_w >= mid + icon_half) {
         label_at(k, dl, k.regular, cap, {mid, header.y0, header.x1 - k.s(6.0f), header.y1},
                  LabelAlign::Right, col::kText3, "after");
     }

@@ -73,8 +73,8 @@ float calendar_legend(const Kit& k, ImDrawList* dl, const Box& head, float title
     const float cell = k.s(pg::kLegendCell);
     const float gap = k.s(pg::kCellGap);
     const float word = k.s(tok::kCaption);
-    const float less_w = text_size(k.regular, word, "Less").x;
-    const float more_w = text_size(k.regular, word, "More").x;
+    const float less_w = label_width(k.regular, word, "Less");
+    const float more_w = label_width(k.regular, word, "More");
     const int steps = etude::kCalendarLevels + 1;
     const float cells_w = static_cast<float>(steps) * cell + static_cast<float>(steps - 1) * gap;
     const float total = less_w + k.s(tok::kS1) + cells_w + k.s(tok::kS1) + more_w;
@@ -119,7 +119,7 @@ void draw_calendar(Kit& k, ImDrawList* dl, const Box& box, const etude::Progress
         std::snprintf(goal, sizeof goal, "no daily goal");
     }
     const float legend =
-        calendar_legend(k, dl, head, text_size(k.bold, k.s(tok::kLabel), "Practice calendar").x);
+        calendar_legend(k, dl, head, label_width(k.bold, k.s(tok::kLabel), "Practice calendar"));
     caption_right(k, dl, head, "Practice calendar", goal, legend);
     if (view.calendar.empty()) {
         return;

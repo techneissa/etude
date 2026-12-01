@@ -91,8 +91,8 @@ void swatch_heading(Kit& k, LookSettings& look, float width) {
     const float lsize = k.s(tok::kLabel);
     const float isize = k.s(tok::kIconSm);
     const char* label = "Reset";
-    const ImVec2 ls = text_size(k.regular, lsize, label);
-    const float bw = std::max(h, k.s(tok::kS3) * 2.0f + isize + k.s(tok::kS2) + ls.x);
+    const float words_w = label_width(k.regular, lsize, label);
+    const float bw = std::max(h, k.s(tok::kS3) * 2.0f + isize + k.s(tok::kS2) + words_w);
     const ImVec2 ba{pos.x + width - bw, pos.y};
     ImGui::SetCursorScreenPos(ba);
     const bool pressed = ImGui::InvisibleButton("##reset-palette", {bw, h});
@@ -126,11 +126,11 @@ void swatch_heading(Kit& k, LookSettings& look, float width) {
     const char* hint = g_picker.swatch >= 0 ? nullptr : "tap one to change it";
     const float size = k.s(tok::kCaption);
     const char* title = scheme_heading(look.color_scheme);
-    const ImVec2 ts = text_size(k.bold, size, title);
+    const float title_w = label_width(k.bold, size, title);
     label_at(k, dl, k.bold, size, {pos.x + k.s(tok::kS1), pos.y, ba.x, pos.y + h}, LabelAlign::Left,
              col::kText3, title);
     if (hint != nullptr) {
-        const float x = pos.x + k.s(tok::kS1) + ts.x + k.s(tok::kS2);
+        const float x = pos.x + k.s(tok::kS1) + title_w + k.s(tok::kS2);
         face_label(k, dl, k.regular, size, {x, pos.y, std::max(x, ba.x - k.s(tok::kS2)), pos.y + h},
                    LabelAlign::Left, col::kText3, hint);
     }
@@ -190,7 +190,7 @@ void swatch_grid(Kit& k, LookSettings& look, float width) {
             draw_swatch(k, dl, centre, nr, c, inside.data(), chosen);
             const float x = centre.x + nr + k.s(kRingGap) + k.s(kRingWidth) + k.s(tok::kS1);
             const float room = std::max(0.0f, a.x + cw - x - k.s(tok::kS1));
-            const float size = text_size(k.regular, k.s(tok::kLabel), name.data()).x <= room
+            const float size = label_width(k.regular, k.s(tok::kLabel), name.data()) <= room
                                    ? k.s(tok::kLabel)
                                    : k.s(tok::kCaption);
             face_label(k, dl, k.regular, size, {x, a.y, x + room, a.y + hit}, LabelAlign::Left,

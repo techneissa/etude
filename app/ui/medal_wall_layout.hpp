@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Where the parts of the medal wall go (medal_wall.hpp): pure geometry from the body under the Progress
-// page's header, the UI unit and the view, so the layout tests can check every size without ImGui.
+// Where the parts of the medal wall go (medal_wall.hpp): pure geometry from the body under the
+// Progress page's header, the UI unit and the view, so the layout tests can check every size
+// without ImGui.
 //
-// Two views of the same 24 medals (#396), one icon toggles them:
-// - Category: the five categories as tabs along the top, the medals of the chosen one large (ribbon
+// Two views of the same medals (#396), one icon toggles them:
+// - Category: the categories as tabs along the top, the medals of the chosen one large (ribbon
 //   and all) in one row of up to six with their names and counts, and under them the strip of the
 //   achievements nearest their next tier (given up first when the body is short). A body too short
 //   for even one row of readable medals stacks them three to a row and scrolls, tabs included.
-// - Rows: every category on one screen, a row each: the category at the left, its medals small along
-//   the row with their names under them.
+// - Rows: every category on one screen, a row each: the category at the left, its medals small
+//   along the row with their names under them.
 // A tap on a medal in either opens the ladder: a card over the wall with the eight tiers of that
 // achievement (their materials, titles and what each asks for), planned by `plan_ladder`.
 #pragma once
@@ -16,7 +17,8 @@
 #include "face_layout.hpp"
 #include "tokens.hpp"
 
-#include "etude/session_state.hpp"
+#include "etude/medals.hpp"
+#include "etude/session_modes.hpp"
 
 #include <algorithm>
 #include <array>
@@ -35,6 +37,7 @@ inline constexpr float kTabNamedW = 132.0f;   // a tab this wide shows its categ
 inline constexpr float kStripH = 72.0f;       // "closest to next tier": its title and a card of this
 inline constexpr float kNearMaxW = 260.0f;    // one card of the strip, as wide as it gets
 inline constexpr float kNearMedal = 36.0f;    // the small medal in one
+inline constexpr float kNearBorder = 2.0f;    // the progress border round a closest-to-next card
 inline constexpr float kNameH = 22.0f;        // a medal's name line (bold, body size)
 inline constexpr float kCaptionH = 18.0f;     // ... and the line under it (caption size)
 inline constexpr float kLargeMax = 148.0f;    // a large medal's disc, at most
@@ -63,6 +66,11 @@ inline constexpr float kLadderRungText = 2.0f * kCaptionH; // a rung's title and
 inline constexpr float kRungMax = 56.0f;
 inline constexpr float kRungMin = 26.0f;
 } // namespace wall_tok
+
+// A tab, and a row of the rows view, for each category.
+inline constexpr std::size_t kWallCategories = etude::kMedalCategoryCount;
+inline constexpr int kWallLast = static_cast<int>(kWallCategories) - 1;
+inline constexpr float kWallCategoriesF = static_cast<float>(kWallCategories);
 
 // One medal of the wall and the room it has: `cell` the whole slot (the hit area), the medal's centre
 // and its disc across, then the lines under it.
@@ -94,7 +102,7 @@ struct WallLayout {
     float height = 0.0f; // the category view's content, from the body's top; more than the body's: it scrolls
     WallLines under; // the lines under each large medal: what was asked for, or one each when a medal would shrink too far
     // Category view.
-    std::array<Box, 5> tab{};
+    std::array<Box, kWallCategories> tab{};
     bool tab_names = false;           // every tab shows its name (else only the chosen one)
     std::array<WallSlot, 6> slot{};
     int slots = 0;
@@ -109,7 +117,7 @@ struct WallLayout {
         std::array<WallSlot, 6> slot{};
         int slots = 0;
     };
-    std::array<Row, 5> row{};
+    std::array<Row, kWallCategories> row{};
     int rows = 0;
     bool row_stacked = false;         // rows tall enough for the head's icon, name and count in three lines
     bool row_names = true;            // rows tall enough for the names under their small medals
@@ -270,22 +278,25 @@ inline float row_cell_w(const Box& body, float u) {
     return (body.w() - head - wall_tok::kGap * u) / wall_tok::kMaxPerCategory;
 }
 
-// The rows view: five rows share `body`, each a category at the left and its medals small along the row.
+// The rows view: a row for each category shares `body`, the category at the left and its medals
+// small along the row.
 inline void plan_rows(WallLayout& l, const Box& body, float u,
-                      const std::array<int, 5>& per_category, const WallLines& under) {
+                      const std::array<int, kWallCategories>& per_category,
+                      const WallLines& under) {
     namespace w = wall_tok;
     const float gap = w::kGap * u;
     const float row_gap = gap;
     const float rows_top = body.y0;
-    const float row_h = (body.y1 - rows_top - row_gap * 4.0f) / 5.0f;
+    const float row_h =
+        (body.y1 - rows_top - row_gap * (kWallCategoriesF - 1.0f)) / kWallCategoriesF;
     l.row_stacked = row_h >= w::kRowStackedH * u;
     const float line = under.row_name_h > 0.0f ? under.row_name_h : w::kRowNameH * u;
     // The medal gives the name its lines, down to its least size; past that there is no name.
     l.row_names =
         under.row_names_fit && row_h >= (w::kSmallMin * w::kSmallFrame + w::kGap * 0.5f) * u + line;
     l.row_head_icon = body.w() < w::kRowHeadNarrow * u;
-    l.rows = 5;
-    for (std::size_t r = 0; r < 5; ++r) {
+    l.rows = static_cast<int>(kWallCategories);
+    for (std::size_t r = 0; r < kWallCategories; ++r) {
         WallLayout::Row& out = l.row[r];
         const float y = rows_top + static_cast<float>(r) * (row_h + row_gap);
         out.row = {body.x0, y, body.x1, y + row_h};
@@ -303,22 +314,24 @@ inline void plan_rows(WallLayout& l, const Box& body, float u,
 
 } // namespace wall_detail
 
-// Whether the rows view has the room for its five rows, each a hit tall, and for six medals across,
-// each a hit wide with the dead gap between neighbours (a medal in it is pressed to open its ladder): a
-// short or narrow body (800x480 at 1.25 or more) shows only the category view, and the page has no
-// toggle there.
+// Whether the rows view has the room for its rows, each a hit tall, and for six medals across,
+// each a hit wide with the dead gap between neighbours (a medal in it is pressed to open its
+// ladder): a short or narrow body (800x480 at 1.25 or more) shows only the category view, and the
+// page has no toggle there.
 inline bool wall_rows_fit(const Box& body, float u) {
     const float gap = wall_tok::kGap * u;
     const float cell_w = wall_detail::row_cell_w(body, u);
-    return (body.h() - 4.0f * gap) / 5.0f >= tok::kHit * u - 1e-3f && cell_w >= tok::kCell * u - 1e-3f;
+    return (body.h() - (kWallCategoriesF - 1.0f) * gap) / kWallCategoriesF >=
+               tok::kHit * u - 1e-3f &&
+           cell_w >= tok::kCell * u - 1e-3f;
 }
 
 // The wall in `body`. `per_category[i]` is how many medals category i holds (at most six);
 // `chosen` the category shown in the Category view; `near_wanted` how many closest-to-next cards
 // there are to show (at most three).
 inline WallLayout plan_wall(const Box& body, float u, BadgeWallView view,
-                            const std::array<int, 5>& per_category, int chosen, int near_wanted,
-                            WallLines under = {}) {
+                            const std::array<int, kWallCategories>& per_category, int chosen,
+                            int near_wanted, WallLines under = {}) {
     namespace w = wall_tok;
     WallLayout l;
     l.body = body;
@@ -330,22 +343,26 @@ inline WallLayout plan_wall(const Box& body, float u, BadgeWallView view,
     const float top_h = hit;
     const float cell = tok::kCell * u; // an icon-only tab: a hit area and the dead gap
     if (view == BadgeWallView::Category || !wall_rows_fit(body, u)) {
-        const float tab_w = body.w() / 5.0f;
+        const float tab_w = body.w() / kWallCategoriesF;
         l.tab_names = tab_w >= w::kTabNamedW * u;
-        // Too narrow for five names: the tabs not chosen are icons a hit wide and the chosen one has the rest.
-        const std::size_t on = static_cast<std::size_t>(std::clamp(chosen, 0, 4));
+        // Too narrow for every name: the tabs not chosen are icons a hit wide and the chosen one
+        // has the rest.
+        const std::size_t on = static_cast<std::size_t>(std::clamp(chosen, 0, kWallLast));
         float tab_x = body.x0;
-        for (std::size_t i = 0; i < 5; ++i) {
-            const float width = l.tab_names ? tab_w : (i == on ? body.w() - 4.0f * cell : cell);
+        for (std::size_t i = 0; i < kWallCategories; ++i) {
+            const float width =
+                l.tab_names ? tab_w
+                            : (i == on ? body.w() - (kWallCategoriesF - 1.0f) * cell : cell);
             l.tab[i] = {tab_x, body.y0, tab_x + width, body.y0 + top_h};
             tab_x += width;
         }
         float below = body.y0 + top_h + gap;
-        const int n = std::clamp(per_category[static_cast<std::size_t>(std::clamp(chosen, 0, 4))], 0, 6);
+        const int n = std::clamp(per_category[on], 0, 6);
         // The strip goes first when the medals would get too little.
-        // Its cards grow with wrapped words.
-        const float strip_own = std::max(w::kStripH * u, (w::kCaptionH + tok::kS2) * u +
-                                                             gap * 0.5f + under.near_words_h);
+        // Its cards grow with wrapped words, keeping padding inside the progress border.
+        const float strip_own =
+            std::max(w::kStripH * u, (w::kCaptionH + 2.0f * (w::kNearBorder + tok::kS1)) * u +
+                                         gap * 0.5f + under.near_words_h);
         const float strip_h = std::min(near_wanted, 3) > 0 ? strip_own + gap : 0.0f;
         float cells_bottom = body.y1;
         const float least_h = (w::kLargeMin * w::kLargeH + w::kNameH * static_cast<float>(under.name) +

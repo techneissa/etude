@@ -29,6 +29,9 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .ib{width:12mm;height:12mm;flex:none;margin-left:2px;display:flex;align-items:center;justify-content:center;color:#9AA4B8;font-size:20px;border-radius:6mm}
 .ib:active{background:rgba(255,255,255,.08)}
 .about{font-size:15px;line-height:1.5;color:#c9d1e0;margin:6px 0 14px}
+.link{display:flex;gap:2mm;margin-top:2mm}
+.link .field{flex:1;min-width:0;margin:0;font-size:16px}
+.link button{flex:none;min-width:12mm;min-height:12mm;padding:8px 18px;border-radius:12px;background:rgba(90,170,255,.18);box-shadow:inset 0 0 0 1px rgba(90,170,255,.45);font-size:15px}
 .q{margin-top:12px;display:flex;flex-direction:column;gap:2mm}
 .qi{min-height:52px;border-radius:12px;background:#161922;padding:8px 6px 10px 12px;position:relative;display:flex;align-items:center;gap:12px}
 .qi>.i{font-size:20px;color:#9AA4B8}
@@ -140,6 +143,10 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
       <button class="drop" id="pick"><svg class="i"><use href="#i-upload"/></svg><div><b>Add songs</b><span>MIDI, MusicXML, PDF, photos</span></div></button>
       <button class="cam" id="photo"><svg class="i"><use href="#i-camera"/></svg>Photo</button>
     </div>
+    <form class="link" id="linkform" novalidate>
+      <input class="field" id="link" type="url" placeholder="Paste a link to a song file" aria-label="Link to a song file" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <button type="submit">Add</button>
+    </form>
     <input id="files" type="file" multiple class="hide">
     <input id="shot" type="file" accept="image/*" capture="environment" class="hide">
     <div class="q" id="queue"></div>
@@ -278,7 +285,7 @@ function poll() {
   });
 }
 
-// ---- uploads, one at a time
+// ---- uploads and pasted links, one at a time
 var queue = [], working = false, fresh = {}, later = null;
 function add(list) {
   for (var k = 0; k < list.length; k++) {
@@ -293,19 +300,31 @@ function pump() {
   if (!item) { return; }
   working = true;
   item.state = "up";
-  var fd = new FormData();
-  fd.append("file", item.file, item.file.name);
-  var x = new XMLHttpRequest();
+  var x = new XMLHttpRequest(), body;
   item.xhr = x;
-  x.open("POST", "/api/upload");
-  x.upload.onprogress = function (e) {
-    if (e.lengthComputable) { item.pct = Math.min(99, Math.round(100 * e.loaded / e.total)); drawQueue(); }
-  };
+  x.open("POST", item.link ? "/api/link" : "/api/upload");
+  if (item.link) {
+    body = new URLSearchParams({ url: item.link });
+  } else {
+    body = new FormData();
+    body.append("file", item.file, item.file.name);
+    x.upload.onprogress = function (e) {
+      if (e.lengthComputable) { item.pct = Math.min(99, Math.round(100 * e.loaded / e.total)); drawQueue(); }
+    };
+  }
   x.onload = function () {
     var data = {};
     try { data = JSON.parse(x.responseText); } catch (e) { data = {}; }
+    // The Pi takes one link at a time: this one waits its turn.
+    if (item.link && x.status === 409) {
+      item.state = "wait"; item.msg = "the Pi is downloading another link";
+      working = false;
+      drawQueue();
+      setTimeout(pump, 3000);
+      return;
+    }
     if (x.status === 200 && data.ok) {
-      item.state = "done"; item.pct = 100; item.saved = data.saved_as || item.file.name;
+      item.state = "done"; item.pct = 100; item.saved = data.saved_as;
       fresh["Inbox/" + item.saved] = true;
     } else {
       item.state = "fail"; item.msg = data.error || "Did not upload";
@@ -313,9 +332,18 @@ function pump() {
     }
     finish();
   };
-  x.onerror = function () { item.state = "fail"; item.msg = "Lost the connection"; finish(); };
+  x.onerror = function () {
+    item.state = "fail";
+    item.msg = "Lost the connection";
+    // The Pi may not have noticed: it can still be downloading, and the song can still arrive.
+    if (item.link) {
+      item.msg += ". The Pi may still be downloading it, so check the library in a moment.";
+      setTimeout(load, 15000);
+    }
+    finish();
+  };
   x.onabort = function () { item.state = "gone"; finish(); };
-  x.send(fd);
+  x.send(body);
   drawQueue();
 }
 function finish() {
@@ -339,14 +367,17 @@ function drawQueue() {
     var row = el("div", "qi " + q.state);
     row.appendChild(icon(q.state === "done" ? "check" : q.state === "fail" ? "x" : "file"));
     var n = el("div", "n");
-    n.appendChild(el("b", null, q.state === "done" ? q.saved : q.file.name));
-    var sub = q.state === "done" ? "Added to Inbox · " + size(q.file.size)
+    n.appendChild(el("b", null, q.state === "done" ? q.saved : q.link || q.file.name));
+    var bytes = q.link ? "" : size(q.file.size);
+    var sub = q.state === "done" ? "Added to Inbox" + (bytes && " · " + bytes)
       : q.state === "fail" ? q.msg
-      : q.state === "up" ? size(Math.round(q.file.size * q.pct / 100)) + " of " + size(q.file.size) + " · " + q.pct + "%"
-      : "Waiting · " + size(q.file.size);
+      : q.state === "wait" ? "Waiting" + (bytes && " · " + bytes) + (q.msg && " · " + q.msg)
+      : q.link ? "The Pi is downloading it"
+      : size(Math.round(q.file.size * q.pct / 100)) + " of " + bytes + " · " + q.pct + "%";
     n.appendChild(el("span", null, sub));
     row.appendChild(n);
-    if (q.state === "wait" || q.state === "up") {
+    // The Pi finishes a link it has started, so only a waiting one is cancelled.
+    if (q.state === "wait" || (q.state === "up" && !q.link)) {
       var x = el("button", "x");
       x.setAttribute("aria-label", "Cancel");
       x.appendChild(icon("x"));
@@ -355,7 +386,7 @@ function drawQueue() {
       };
       row.appendChild(x);
     }
-    if (q.state === "up") {
+    if (q.state === "up" && !q.link) {
       var pr = el("div", "pr"), bar = el("i");
       bar.style.width = q.pct + "%";
       pr.appendChild(bar);
@@ -364,6 +395,16 @@ function drawQueue() {
     box.appendChild(row);
   });
 }
+$("linkform").onsubmit = function (e) {
+  e.preventDefault();
+  var address = $("link").value.trim();
+  if (!address) { return; }
+  $("link").value = "";
+  $("link").blur();
+  queue.push({ link: address, state: "wait", pct: 0, msg: "" });
+  drawQueue();
+  pump();
+};
 $("pick").onclick = function () { $("files").click(); };
 $("photo").onclick = function () { $("shot").click(); };
 $("files").onchange = function (e) { add(e.target.files); e.target.value = ""; };

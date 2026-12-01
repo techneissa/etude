@@ -126,9 +126,13 @@ inline constexpr float kOwnFundamentalShare = 0.01f;
 
 // A fundamental under this share of the strongest partial (-5 dB) may be other notes' sound
 // leaking into its search window, so it must be new: its growth at the onset at least
-// kOwnFundamentalShare of the growth of the partial that grew most. A note struck out of silence
+// kOwnGrowthShare of the growth of the partial that grew most. A note struck out of silence
 // grows by all its sound; one struck again grows at all its partials alike.
 inline constexpr float kWeakFundamentalShare = 0.3f;
+
+// Minimum fundamental growth share of the strongest partial's growth (-20 dB) for a weak
+// fundamental, separate from kOwnFundamentalShare so level and growth gates tune independently.
+inline constexpr float kOwnGrowthShare = 0.01f;
 
 // A fundamental counts as already sounding when, before the onset, it had at least this share of
 // its energy after it (it grew by less than 6 dB).

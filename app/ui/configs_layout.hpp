@@ -116,10 +116,19 @@ inline ConfigsCards cards_of(float avail_w, float u, int columns, bool beside, i
 // The three cards in `avail_w`, at `u` points per design point: across when the buttons fit under a
 // card, else stacked.
 // `name_lines`: the most lines any card's name needs (configs_name_room says how wide they may be).
-inline ConfigsCards configs_cards(float avail_w, float u, int name_lines = 1) {
-    const ConfigsCards across =
-        configs_detail::cards_of(avail_w, u, kUserPresetSlots, false, name_lines);
+// `max_h`, when over 0, is the height cards standing across should keep to: their previews give up
+// what is over it, down to the least.
+inline ConfigsCards configs_cards(float avail_w, float u, int name_lines = 1, float max_h = 0.0f) {
+    ConfigsCards across = configs_detail::cards_of(avail_w, u, kUserPresetSlots, false, name_lines);
     if (across.buttons_fit) {
+        if (max_h > 0.0f && across.h > max_h) {
+            const float cut = std::min(std::ceil(across.h - max_h),
+                                       across.preview_h - configs_tok::kPreviewMinH * u);
+            across.preview_h -= cut;
+            across.tap_h -= cut;
+            across.btns_y -= cut;
+            across.h -= cut;
+        }
         return across;
     }
     const ConfigsCards beside = configs_detail::cards_of(avail_w, u, 1, true, name_lines);

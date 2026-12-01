@@ -131,7 +131,8 @@ void Transport::push(const TransportOp& op) {
     if (op.kind == TransportOp::Kind::Move && !ops_.empty()) {
         TransportOp& last = ops_.back();
         if (last.kind == TransportOp::Kind::Move && last.end_ns == op.at_ns &&
-            last.to_s == op.from_s && last.speed_percent == op.speed_percent) {
+            last.to_s == op.from_s && last.speed_percent == op.speed_percent &&
+            last.eased == op.eased) {
             last.end_ns = op.end_ns;
             last.to_s = op.to_s;
             return;
@@ -241,6 +242,7 @@ void Transport::settle(std::int64_t now_ns) {
         move.from_s = p;
         move.to_s = limit;
         move.speed_percent = rate_now;
+        move.eased = rate_now < speed_percent_;
         push(move);
         position_s_ = limit;
         spent = t1;

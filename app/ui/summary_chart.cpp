@@ -72,7 +72,7 @@ const FitText& SummaryChart::too_short_head(Kit& k, float size, float width) {
     short_width_ = width;
     const char* words = "This run is too short to score";
     for (const char* shorter : {"Too short to score", "Too short"}) {
-        if (text_size(k.bold, size, words).x > width) {
+        if (label_width(k.bold, size, words) > width) {
             words = shorter;
         }
     }

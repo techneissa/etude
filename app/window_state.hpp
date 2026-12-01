@@ -188,7 +188,8 @@ etude::app::FolderWatcher::Options songs_watch_options(const std::filesystem::pa
 // developer run binds no socket.
 std::unique_ptr<etude::app::ui::UploadPort>
 make_upload_port(const WindowOptions& opt, const std::filesystem::path& write_dir,
-                 etude::app::OpenSongBox& open_song, const etude::app::SongLengthBook& lengths);
+                 etude::app::OpenSongBox& open_song, etude::app::LinkedSongs& linked,
+                 const etude::app::SongLengthBook& lengths);
 
 // The Add songs page's network folder and USB stick; songs are copied under `write_dir`.
 std::unique_ptr<etude::app::SourcesController>
@@ -266,8 +267,9 @@ struct WindowBase {
     etude::OwnDownloads own_downloads;
     // The song that is open, as the upload server's threads may read it; and the server's port.
     etude::app::OpenSongBox open_song_box;
+    etude::app::LinkedSongs linked_songs; // from links pasted on the phone page
     std::unique_ptr<etude::app::ui::UploadPort> upload_port{
-        make_upload_port(opt, write_dir, open_song_box, library.lengths())};
+        make_upload_port(opt, write_dir, open_song_box, linked_songs, library.lengths())};
     std::chrono::steady_clock::time_point watch_quiet_until{};
     std::unique_ptr<etude::app::SourcesController> sources{make_sources(opt, write_dir)};
     std::unique_ptr<etude::app::ui::AboutPort> about_port{make_about_port(opt, data_dir)};
@@ -371,6 +373,7 @@ struct WindowBase {
     void setup_songs();
     void restore_saved_session();
     void apply_run_options();
+    void settle_library();
 
     // Songs: opening, installing and restoring them (window_songs.cpp).
     etude::app::SongOptions song_options();
@@ -435,6 +438,15 @@ struct WindowBase {
     std::int64_t today_read_ns = 0; // when the local day was last looked up
     std::int32_t today_cached = 0;
     SongBoardCache song_board;
+
+    // New medals (window_medals.cpp): what was played since the last look, asked of the history
+    // once nothing is being played, and shown then.
+    void note_medal_play(std::int64_t at_utc_ms);
+    std::int64_t medals_since_ms = 0; // the earliest run or Ear answer not looked at yet (0: none)
+    std::int64_t medals_ready_ns = 0; // not before this: a moment after the last of them
+    std::int64_t medals_shown_ns = 0; // when the celebration up now came
+    std::int64_t medals_profile = 0;  // whose they are
+    std::vector<etude::NewMedal> medals_waiting;
 
     // The toast, the history, the results card and the run's check-in (window_runs.cpp).
     void show_message(std::string text, bool warning = false);
@@ -598,6 +610,13 @@ struct WindowState : WindowBase {
     etude::SoundSink& active_sink();
     void send_song(std::vector<etude::SongSoundEvent>& events);
     void send_learn_sound();
+    // The Ear card's answers go to the practice history (window_runs.cpp).
+    void save_ear_answers();
+    // Asks for and shows new medals when nothing is being played (window_medals.cpp).
+    void update_medals(std::int64_t now);
+    // While a medal is up, Space and Return are its tap and no other shortcut acts behind it.
+    bool medal_key(const SDL_KeyboardEvent& key);
+    void show_medal_demo(); // --medal-demo
     bool card_up();
     bool run_present();
     bool run_card_up();

@@ -2,7 +2,6 @@
 #include "kit_text.hpp"
 #include "kit_colour.hpp"
 #include "kit_core.hpp"
-#include "kit_fit.hpp"
 #include "kit_hands.hpp"
 #include "kit_icon.hpp"
 #include "kit_label_stack.hpp"
@@ -13,6 +12,8 @@
 #include "clef_icon.hpp"
 #include "crash_layout.hpp" // wrap_report
 #include "etude/accidental_text.hpp"
+#include "etude/arabic_text.hpp"
+#include "etude/library.hpp"
 #include "etude/note_style.hpp"
 #include "exact_shot.hpp"
 #include "font_ink.hpp"
@@ -34,6 +35,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <functional>
 #include <map>
 #include <tuple>
 #include <unordered_map>
@@ -44,11 +46,6 @@
 namespace etude::app::ui {
 
 namespace {
-
-FitCache& fit_cache() {
-    static FitCache cache;
-    return cache;
-}
 
 std::unordered_map<std::uint64_t, std::vector<std::string>>& wrap_cache() {
     static std::unordered_map<std::uint64_t, std::vector<std::string>> cache;
@@ -62,6 +59,36 @@ std::unordered_map<std::uint64_t, std::vector<std::string>>& wrap_cache() {
 LabelMetricsStore& metrics_store() {
     static LabelMetricsStore store;
     return store;
+}
+
+// Arabic is shaped, and turned round to be drawn, once for each string and not every frame: both
+// answers are kept until there are many (`trim_wrapped_lines`). A kept answer is found without
+// allocating.
+struct ViewHash {
+    using is_transparent = void;
+    std::size_t operator()(std::string_view s) const { return std::hash<std::string_view>{}(s); }
+};
+using KeptText = std::unordered_map<std::string, std::string, ViewHash, std::equal_to<>>;
+
+KeptText& shaped_texts() {
+    static KeptText kept;
+    return kept;
+}
+
+KeptText& drawn_texts() {
+    static KeptText kept;
+    return kept;
+}
+
+// What `make(out)` writes for `text`, made once.
+template <class Make>
+std::string_view kept_text(KeptText& kept, std::string_view text, const Make& make) {
+    if (const auto it = kept.find(text); it != kept.end()) {
+        return it->second;
+    }
+    std::string made;
+    make(made);
+    return kept.emplace(text, std::move(made)).first->second;
 }
 
 // The widths `text_width` kept: direct-mapped like the metrics store (a slot answers only for the
@@ -83,13 +110,32 @@ WidthStore& width_store() {
 } // namespace
 
 std::string_view screen_text(std::string_view text) {
-    if (!has_accidental_spelling(text)) {
+    const bool split = has_split_letters(text);
+    const bool unshaped = needs_arabic_shaping(text);
+    if (!split && !unshaped && !has_accidental_spelling(text)) {
         return text;
+    }
+    const auto write = [&](std::string& out) {
+        static std::string joined;
+        static std::string shaped;
+        std::string_view from = text;
+        if (split) {
+            join_split_letters_into(from, joined);
+            from = joined;
+        }
+        if (unshaped) {
+            shape_arabic_into(from, shaped);
+            from = shaped;
+        }
+        accidental_display_text_into(from, out);
+    };
+    if (unshaped) {
+        return kept_text(shaped_texts(), text, write);
     }
     static std::array<std::string, 8> ring;
     static std::size_t next = 0;
     std::string& out = ring[next++ % ring.size()];
-    accidental_display_text_into(text, out);
+    write(out);
     return out;
 }
 
@@ -102,13 +148,48 @@ const char* screen_text(const char* text) {
     return out.data() == whole.data() ? text : out.data();
 }
 
+std::string_view drawn_order(std::string_view shown) {
+    if (!has_right_to_left(shown)) {
+        return shown;
+    }
+    return kept_text(drawn_texts(), shown,
+                     [&](std::string& out) { visual_order_into(shown, out); });
+}
+
+void put_text(ImDrawList* dl, ImFont* font, float size, ImVec2 at, ImU32 colour,
+              std::string_view shown, float wrap) {
+    const char* from = shown.data();
+    const char* const end = from + shown.size();
+    if (!has_right_to_left(shown)) {
+        dl->AddText(font, size, at, colour, from, end, wrap);
+        return;
+    }
+    // Line by line, as `AddText` wraps: the break is found in the order written.
+    while (from < end) {
+        const char* stop = std::find(from, end, '\n');
+        if (wrap > 0.0f && stop != from) {
+            stop = font->CalcWordWrapPosition(size, from, stop, wrap);
+        }
+        const std::string_view line = drawn_order({from, static_cast<std::size_t>(stop - from)});
+        dl->AddText(font, size, at, colour, line.data(), line.data() + line.size());
+        at.y += size;
+        from = stop;
+        while (wrap > 0.0f && from < end && (*from == ' ' || *from == '\t')) {
+            ++from;
+        }
+        if (from < end && *from == '\n') {
+            ++from;
+        }
+    }
+}
+
 float wrapped_height(const Kit& k, float wrap, float size, const char* text) {
     return k.regular->CalcTextSizeA(size, 1.0e6f, wrap, screen_text(text)).y;
 }
 
 float wrapped_text(const Kit& k, ImDrawList* dl, ImVec2 at, float wrap, float size, ImVec4 ink,
                    const char* text) {
-    dl->AddText(k.regular, size, at, u32(ink), screen_text(text), nullptr, wrap);
+    put_text(dl, k.regular, size, at, u32(ink), screen_text(std::string_view(text)), wrap);
     return wrapped_height(k, wrap, size, text);
 }
 
@@ -131,7 +212,8 @@ float text_width(ImFont* font, float size, const char* text) {
 void text_at(const Kit& k, ImDrawList* dl, ImFont* font, float size, ImVec2 pos, ImVec4 colour,
              const char* text) {
     (void)k;
-    dl->AddText(font, size, {std::round(pos.x), std::round(pos.y)}, u32(colour), screen_text(text));
+    put_text(dl, font, size, {std::round(pos.x), std::round(pos.y)}, u32(colour),
+             screen_text(std::string_view(text)));
 }
 
 LabelMetrics label_metrics(ImFont* font, float size, const char* text) {
@@ -214,7 +296,8 @@ void label_at(const Kit& k, ImDrawList* dl, ImFont* font, float size, const Box&
         return;
     }
     size = label_size(size);
-    text = screen_text(text);
+    // In the order drawn from here: its first and last glyphs are the ones placed by their ink.
+    text = drawn_order(screen_text(text)).data();
     const ImVec2 at = label_pen(font, size, slot, align, text);
     if (audit::on()) {
         const ImVec2 ts = text_size(font, size, text);
@@ -296,6 +379,7 @@ void face_label(const Kit& k, ImDrawList* dl, ImFont* font, float size, const Bo
 }
 
 float widest_word(ImFont* font, float size, std::string_view text) {
+    size = label_size(size);
     std::string_view rest = screen_text(text);
     float widest = 0.0f;
     while (!rest.empty()) {
@@ -371,30 +455,29 @@ void face_stack(const Kit& k, ImDrawList* dl, const Box& box, const StackLine& t
     }
 }
 
-// The Ear card's modes: rounded blocks of a third of the icon, one (a note) or two (the second
-// higher, lower, or beside the first), the pair centred as one. False for another icon.
+// The Ear card's modes as keys, short upright bars centred as one: one (a note), two side by side
+// with the second raised or lowered (an interval up or down), or three level (a chord). False for
+// another icon.
 static bool draw_ear_glyph(ImDrawList* dl, const char* icon, ImVec2 centre, float size, ImVec4 colour) {
     const bool one = std::strcmp(icon, icon::kEarNote) == 0;
     const bool up = std::strcmp(icon, icon::kEarUp) == 0;
     const bool down = std::strcmp(icon, icon::kEarDown) == 0;
-    const bool together = std::strcmp(icon, icon::kEarTogether) == 0;
-    if (!one && !up && !down && !together) {
+    const bool chord = std::strcmp(icon, icon::kEarChord) == 0;
+    if (!one && !up && !down && !chord) {
         return false;
     }
-    const float side = size * 0.3f;
-    const float step = size * 0.22f; // each block's centre from the middle, along each axis
-    const auto block = [&](float cx, float cy) {
-        dl->AddRectFilled({cx - side * 0.5f, cy - side * 0.5f}, {cx + side * 0.5f, cy + side * 0.5f},
-                          u32(colour), side * 0.25f);
-    };
-    if (one) {
-        block(centre.x, centre.y);
-    } else if (together) {
-        block(centre.x - step, centre.y);
-        block(centre.x + step, centre.y);
-    } else {
-        block(centre.x - step, centre.y + (up ? step : -step));
-        block(centre.x + step, centre.y + (up ? -step : step));
+    const float w = size * 0.22f;
+    const float h = size * 0.62f;
+    const float step = size * 0.34f;  // from one bar's middle to the next one's
+    const float shift = size * 0.24f; // how far an interval's second bar is above or below
+    const int bars = one ? 1 : chord ? 3 : 2;
+    const float rise = up ? -shift : down ? shift : 0.0f;
+    for (int i = 0; i < bars; ++i) {
+        const float cx =
+            centre.x + (static_cast<float>(i) - static_cast<float>(bars - 1) * 0.5f) * step;
+        const float cy = centre.y + (static_cast<float>(i) - 0.5f) * rise;
+        dl->AddRectFilled({cx - w * 0.5f, cy - h * 0.5f}, {cx + w * 0.5f, cy + h * 0.5f},
+                          u32(colour), w * 0.25f);
     }
     return true;
 }
@@ -592,7 +675,6 @@ void hand_pair(const Kit& k, ImDrawList* dl, ImVec2 centre, float size, ImVec4 c
 
 void forget_fonts() {
     forget_font_ink();
-    fit_cache().clear();
     wrap_cache().clear();
     metrics_store().clear();
     width_store() = {};
@@ -703,8 +785,14 @@ SteppedLines face_lines(ImFont* font, float size, float floor, std::string_view 
 }
 
 void trim_wrapped_lines() {
+    // Searches, messages and window sizes come and go.
     if (wrap_cache().size() > 4000) {
-        wrap_cache().clear(); // searches, messages and window sizes come and go
+        wrap_cache().clear();
+    }
+    for (KeptText* kept : {&shaped_texts(), &drawn_texts()}) {
+        if (kept->size() > 4000) {
+            kept->clear();
+        }
     }
 }
 
@@ -716,15 +804,6 @@ void label_lines(const Kit& k, ImDrawList* dl, ImFont* font, float size, const B
         label_at(k, dl, font, size, {slot.x0, y, slot.x1, y + line_h}, align, colour, line.c_str());
         y += line_h;
     }
-}
-
-FitText fit(ImFont* font, float size, std::string_view text, float max_w) {
-    text = screen_text(text);
-    const FitText shown = fit_cache().fit(font, size, text, max_w, [font, size](const char* line) {
-        return text_size(font, size, line).x;
-    });
-    audit::cut(text, shown.view()); // the audit lists what the settings sheet cut
-    return shown;
 }
 
 } // namespace etude::app::ui

@@ -17,6 +17,7 @@
 #include "learn_screen.hpp"
 #include "library_screen.hpp"
 #include "medal_atlas.hpp"
+#include "medal_celebration.hpp"
 #include "medal_demo.hpp"
 #include "preview.hpp"
 #include "profile_ui.hpp"
@@ -31,6 +32,7 @@
 #include "transpose.hpp"
 
 #include "../sheet/sheet_preview.hpp"
+#include "../sheet/sheet_settings_preview.hpp"
 #include "etude/finger_count.hpp"
 #include "etude/screen_layout.hpp"
 #include "etude/top_indicator.hpp"
@@ -45,6 +47,8 @@
 #include <cstdint>
 #include <memory>
 #include <span>
+#include <string>
+#include <string_view>
 
 namespace etude::app {
 
@@ -79,7 +83,6 @@ struct DrawFrame {
     ImVec2 gear_max{0, 0};
     // The status text, measured once (measure_status) and drawn later (draw_status).
     float status_size = 0.0f;
-    FitText label_text;
     std::span<const StatusPart> status_parts;
     std::array<float, kMaxStatusParts> status_part_w{};
     StatusFitInput status_in;
@@ -126,6 +129,7 @@ struct Ui::Impl {
     std::unique_ptr<LivePreview> library_preview;
     std::array<std::unique_ptr<LivePreview>, kUserPresetSlots> config_previews; // the Configs cards
     std::unique_ptr<SheetPreview> library_sheet;
+    std::unique_ptr<SheetSettingsPreview> sheet_preview;
     std::unique_ptr<MedalAtlas> medals; // the medals' pixels, rendered once on a worker thread
     std::unique_ptr<BarLook> bar;
     BarStyle bar_style = BarStyle::Strip;
@@ -140,6 +144,7 @@ struct Ui::Impl {
     ProfileUi profile;
     KeyRingDemo key_ring_demo; // --panel key-ring
     MedalDemo medal_demo;      // --panel medal-sheet, medal-titles
+    MedalCelebration celebration; // a medal tier just earned, over everything
     ScalePill scale_pill;      // free play's scale overlay: the pill in the top row and its popover
     TopMenu top_menu;          // a narrow row's menu button's popover
     LibraryPort* library_port = nullptr;
@@ -201,6 +206,8 @@ struct Ui::Impl {
     bool want_runs = false;      // ... on its Runs tab
     RunCardAction run_choice = RunCardAction::None; // tapped on the check-in or summary
     GlyphWarmUp glyph_warm;
+    std::string status_label_buf; // reused across frames for the top row's label
+    std::string status_notes_buf; // reused across frames for the top row's notes
     float card_scale = 0.0f; // the scale the results card would draw at in the note area now
     int frames = 0;          // frames drawn, for the glyph warm-up to start after the first few
 
@@ -234,6 +241,7 @@ struct Ui::Impl {
     void draw_sheet_helps(DrawFrame& d);
     void draw_bar(DrawFrame& d);
     void draw_band(DrawFrame& d);
+    void draw_section_rename(DrawFrame& d);
     void draw_gear(DrawFrame& d);
     void draw_library_button(DrawFrame& d);
     void draw_profile(DrawFrame& d);

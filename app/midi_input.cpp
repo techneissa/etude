@@ -3,6 +3,7 @@
 
 #include "loop_wake.hpp"
 #include "midi_port_identity.hpp"
+#include "thread_priority.hpp"
 
 #include <libremidi/libremidi.hpp>
 
@@ -18,7 +19,6 @@
 #include <iterator>
 #include <optional>
 #include <span>
-#include <string_view>
 #include <tuple>
 #include <utility>
 
@@ -26,21 +26,12 @@ namespace etude::app {
 
 namespace {
 
-// Ports the app never opens: its own, loopbacks that are not a keyboard, and nameless ones
-// (CoreMIDI briefly lists a source that is going away with an empty name).
-bool skip_port(const libremidi::input_port& port) {
-    const std::string_view name = port.port_name;
-    const std::string_view device = port.device_name;
-    return name.empty() || name.starts_with("etude") || device.starts_with("etude") ||
-           name.find("Midi Through") != std::string_view::npos ||
-           device.find("Midi Through") != std::string_view::npos;
-}
-
 // MIDI thread. Splits the bytes (state carries over from the last callback), decodes, keeps only
 // what the trainer uses, and pushes; no allocation, lock, or logging. The one exception: when the
 // frame loop is idle waiting for an event, wake_loop() pushes one SDL event to wake it.
 template <class Stream>
 void feed_stream(Stream& stream, std::span<const std::uint8_t> bytes, libremidi::timestamp time_ns) {
+    ensure_realtime_callback_priority(ThreadPriority::RealtimeMidi);
     stream.splitter.feed(bytes);
     ChannelMessage msg;
     bool pushed = false;
@@ -76,7 +67,8 @@ std::int64_t retry_delay_ns(int attempts) {
 libremidi::observer_configuration port_list_config() {
     libremidi::observer_configuration conf;
     conf.track_hardware = true;
-    // Virtual sources too, so `midi-demo` and software keyboards work; skip_port() drops our own.
+    // Virtual sources too, so `midi-demo` and software keyboards work; may_be_keyboard_port() drops
+    // our own.
     conf.track_virtual = true;
     conf.notify_in_constructor = false;
     return conf;
@@ -211,7 +203,7 @@ class MidiInput::Opener {
     void publish_names(const std::vector<libremidi::input_port>& ports) {
         std::vector<std::string> names;
         for (const auto& port : ports) {
-            if (!skip_port(port)) {
+            if (may_be_keyboard_port(port)) {
                 names.push_back(label(port));
             }
         }
@@ -223,7 +215,7 @@ class MidiInput::Opener {
         std::vector<std::string> keys;
         std::vector<std::uint64_t> handles;
         for (const auto& port : ports) {
-            if (!skip_port(port)) {
+            if (may_be_keyboard_port(port)) {
                 keys.push_back(port_key(label(port)));
                 handles.push_back(port.port);
             }
@@ -320,7 +312,7 @@ class MidiInput::Opener {
         const std::int64_t now = midi_clock_ns();
         for (std::size_t n = 0; n < ports.size(); ++n) {
             const auto& port = ports[n];
-            if (skip_port(port)) {
+            if (!may_be_keyboard_port(port)) {
                 continue;
             }
             const std::string name = label(port);
@@ -376,7 +368,14 @@ class MidiInput::Opener {
 
             auto in = std::make_unique<libremidi::midi_in>(
                 conf, libremidi::midi_in_configuration_for(*lister_));
-            if (const auto err = in->open_port(port, "etude in"); err != stdx::error{}) {
+            stdx::error err;
+            {
+                // Raise while libremidi starts its ALSA input thread so it inherits SCHED_FIFO
+                // before the first MIDI event arrives; feed_stream() also promotes as a fallback.
+                const ScopedThreadPriority rt(ThreadPriority::RealtimeMidi);
+                err = in->open_port(port, "etude in");
+            }
+            if (err != stdx::error{}) {
                 if (failed == failed_.end()) {
                     failed_.push_back({port.port, name, 0, 0});
                     failed = std::prev(failed_.end());
@@ -458,6 +457,7 @@ void MidiInput::pump_system_events() {
 }
 
 PortChanges MidiInput::update() {
+    flush_thread_priority_log();
     PortChanges changes;
     std::shared_ptr<const OpenPorts> next = shared_->ports.poll();
     if (next == nullptr) {

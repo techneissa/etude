@@ -4,7 +4,7 @@
 // the next choice. No ImGui here, so a test can run it.
 #pragma once
 
-#include "etude/session_state.hpp"
+#include "etude/session_modes.hpp"
 
 #include <array>
 #include <cstdio>

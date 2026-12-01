@@ -12,6 +12,11 @@
 // below; the foot row, centred under the keyboard, with the hands' toggles (left, then right, as in
 // the player's top bar), the chord card's inversion stepper, Listen and Practice. The types and the
 // foot are 1.3 times a hit tall, the keyboard giving way.
+//
+// A body too short even for the twelve keys and one button under them (the 7 inch panel at a UI
+// scale above 1) is stacked instead, in one column that scrolls (`learn_stacked_card`): the keyboard
+// first, then the foot row, the Options button, the twelve keys and the types in rows. The scale's
+// or chord's name takes the page's name's place in the header.
 #pragma once
 
 #include "face_layout.hpp"
@@ -84,6 +89,10 @@ struct LearnCardLayout {
     Box fingers_left;               // and the row under it
     float badge = 0.0f;             // a finger badge's diameter
     float ring_side = 0.0f;         // the picker's square
+    bool stacked = false;           // one column that scrolls, clipped to `view`
+    Box view;                       // what shows of it: under the header
+    float scroll = 0.0f;            // as laid out: how far down, 0..max_scroll
+    float max_scroll = 0.0f;
 };
 
 // What the card's pieces are laid out from: the room under the header and the sizes in pixels.
@@ -112,7 +121,8 @@ struct LearnTabs {
 // The header: the back arrow, and at the right the tabs, each an icon with its name beside it when
 // all four fit with room left for the page's name (`kTitleRoom`, or `kTitleNeed` when the scale's
 // name is in the header too) and, in the Compact column, the tempo; else only the shown tab keeps its
-// name and the others are their icons. `d` gets the tempo stepper of the Compact column.
+// name and the others are their icons; where even that leaves the page's name too little, all four
+// are icons. `d` gets the tempo stepper of the Compact column.
 inline void learn_place_header(LearnCardLayout& c, const Box& area, const LearnCardRoom& r,
                                const LearnTabs& tabs, LearnColumn mode, DrillBoxes& d) {
     // The header stands a dead gap under the top row's buttons.
@@ -130,10 +140,14 @@ inline void learn_place_header(LearnCardLayout& c, const Box& area, const LearnC
         all += need * r.u;
     }
     const bool every = tabs_right - all >= room_left;
+    const float shown_w =
+        static_cast<float>(kLearnTabs - 1) * (r.hit + r.tight) +
+        std::max(tabs.need[static_cast<std::size_t>(tabs.selected)] * r.u, r.hit);
+    const bool one = tabs_right - shown_w >= room_left;
     float x1 = tabs_right;
     for (int i = kLearnTabs - 1; i >= 0; --i) {
         const std::size_t n = static_cast<std::size_t>(i);
-        const bool label = every || i == tabs.selected;
+        const bool label = every || (one && i == tabs.selected);
         c.tab_label[n] = label;
         const float w = label ? std::max(tabs.need[n] * r.u, r.hit) : r.hit;
         c.tabs[n] = {x1 - w, head_y, x1, head_y + r.hit};
@@ -459,9 +473,79 @@ inline void learn_place_left(LearnCardLayout& c, const LearnCardRoom& r, const L
     }
 }
 
+// The card as one column that scrolls, for a body too short for the columns: the keyboard with its
+// fingers (as tall as the view lets it be, never under `kStackKeysMin`), the foot row with the chord
+// card's inversion stepper, the Options button (its card opens over the header), the twelve keys and
+// the types in rows of as many as hold their words. `scroll` is how far down it is.
+inline LearnCardLayout learn_stacked_card(const Box& area, float u, const LearnCells& cells,
+                                          const LearnTabs& tabs, float scroll) {
+    using namespace learn_tok;
+    LearnCardLayout c;
+    c.stacked = true;
+    c.column = LearnColumn::Popover;
+    c.ring_fits = false;
+    LearnCardRoom r;
+    r.u = u;
+    r.hit = tok::kHit * u;
+    r.gap = tok::kS2 * u;
+    r.tight = tok::kHitGap * u;
+    r.left = area.x0 + r.gap;
+    r.right = area.x1 - r.gap;
+    DrillBoxes unused;
+    learn_place_header(c, area, r, tabs, LearnColumn::Full, unused);
+    c.name = c.title;
+    c.title = {};
+    c.name_in_header = true;
+    c.view = {area.x0, c.header.y1 + r.tight, area.x1, area.y1};
+
+    const float width = std::max(0.0f, r.right - r.left);
+    c.badge = std::min(kBadge * u, kBadgeShare * width / 9.0f); // neighbours never touch
+    const float frow = c.badge + tok::kS1 * u;
+    const float key_h = std::clamp(c.view.h() - 2.0f * frow, kStackKeysMin * u,
+                                   std::max(kStackKeysMin * u, width / 8.0f * kKeyAspect));
+    const float keys_h = 3.0f * r.hit + 2.0f * r.tight;
+    const int per_row = std::clamp(
+        static_cast<int>((width + r.gap) / (cells.cell_min * u + r.gap)), 1, cells.per_row);
+    const int rows = (cells.count + per_row - 1) / per_row;
+    const float types_h = static_cast<float>(rows) * r.hit + static_cast<float>(rows - 1) * r.tight;
+    const float page_h = 2.0f * frow + key_h + r.hit + keys_h + types_h + r.hit + 4.0f * r.gap;
+    c.max_scroll = std::max(0.0f, page_h - c.view.h());
+    c.scroll = std::clamp(scroll, 0.0f, c.max_scroll);
+
+    float y = c.view.y0 - c.scroll;
+    c.fingers_right = {r.left, y, r.right, y + frow};
+    c.keyboard = {r.left, c.fingers_right.y1, r.right, c.fingers_right.y1 + key_h};
+    c.fingers_left = {r.left, c.keyboard.y1, r.right, c.keyboard.y1 + frow};
+    y = c.fingers_left.y1 + r.gap;
+    learn_place_foot(c, r, c.keyboard.cx(), width, y + r.hit, r.hit, cells.stepper_w, false);
+    y += r.hit + r.gap;
+    c.options = true;
+    c.settings = {r.left, y, r.right, y + r.hit};
+    y += r.hit + r.gap;
+    c.slot = {r.left, y, r.right, y + keys_h};
+    c.ring_side = width;
+    y += keys_h + r.gap;
+    c.rows = true;
+    c.type_cells = cells.count;
+    const float cell = (width - static_cast<float>(per_row - 1) * r.gap) / static_cast<float>(per_row);
+    for (int i = 0; i < cells.count; ++i) {
+        const float x = r.left + static_cast<float>(i % per_row) * (cell + r.gap);
+        const float cy = y + static_cast<float>(i / per_row) * (r.hit + r.tight);
+        c.type[static_cast<std::size_t>(i)] = {x, cy, x + cell, cy + r.hit};
+    }
+    // The settings' card: the inversion stepper is in the foot row already.
+    LearnCells in_card = cells;
+    in_card.stepper_w = 0.0f;
+    LearnCardRoom over = r;
+    over.top = c.header.y0;
+    learn_place_popover(c, over, in_card, 0);
+    c.popover.x1 = r.right; // the whole header, so no part of a tab is left beside it
+    return c;
+}
+
 inline LearnCardLayout learn_card_layout(const Box& area, float u,
                                          const LearnCells& cells = kScaleCells,
-                                         const LearnTabs& tabs = {}) {
+                                         const LearnTabs& tabs = {}, float scroll = 0.0f) {
     LearnCardLayout c;
     LearnCardRoom r;
     // The body in its own unit (the header in the window's).
@@ -479,6 +563,13 @@ inline LearnCardLayout learn_card_layout(const Box& area, float u,
     // Listen and Practice carry their words only on a window wide enough for them (not the 7 inch 800x480 panel).
     const bool words = area.w() / u >= learn_tok::kFootWordsMinW;
     const LearnColumnChoice choice = learn_place_picker(r, cells.kinds);
+    // The twelve keys and the button under them need four hits down, with the margin below the body
+    // that the Popover column may borrow; a shorter body is stacked.
+    const float spare = std::max(0.0f, r.pad - 0.75f * r.gap);
+    if (choice.mode == LearnColumn::Popover &&
+        r.bottom - r.top + spare < 4.0f * r.hit + 3.0f * r.tight - 0.5f) {
+        return learn_stacked_card(area, u, cells, tabs, scroll);
+    }
     c.column = choice.mode;
     c.ring_fits = choice.ring_fits;
     c.ring_side = choice.side;

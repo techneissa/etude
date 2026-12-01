@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // What the "Add songs" settings page needs from the two other ways songs come in: the network
-// folder (Samba on the Pi) and a USB stick. A read-only view of each and a few actions; the page
+// folder (Samba on the Pi) and a USB stick; and which of the page's own views is open (those two,
+// or Find Songs on the Web). A read-only view of each and a few actions; the page
 // draws from the views on the frame thread and never touches a file. app/sources_controller.hpp
 // binds the port to the real readers, which run on threads of their own.
 #pragma once
+
+#include "about_port.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -52,11 +55,13 @@ struct UsbView {
 };
 
 // Which of the page's own views is open instead of the Phone row and the tiles.
-enum class SourcesSheet : std::uint8_t { None, Network, Usb };
+enum class SourcesSheet : std::uint8_t { None, Network, Usb, Web };
 
 class SourcesPort {
   public:
     virtual ~SourcesPort() = default;
+
+    SongSourcesView web; // where Find Songs on the Web is: the chosen site and its scroll
 
     // The latest views. A reference stays valid until the next call of the same function.
     virtual const NetworkView& network() = 0;

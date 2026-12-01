@@ -185,7 +185,7 @@ void picker_block(Kit& k, LookSettings& look, float width);
 // in colour-wheel order, light, bright and deep down each column, the greys last. The recent colours
 // are `kRecentRows` rows of the same cells, newest first; the cells not yet used are drawn faint.
 // One tap puts a colour on the swatch being changed. Every cell is a hit area.
-void quick_picks_block(Kit& k, LookSettings& look, float width);
+void quick_picks_block(Kit& k, LookSettings& look, float width, bool titled = true);
 
 void hit_tiles(Kit& k, LookSettings& look, float width);
 

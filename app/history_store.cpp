@@ -163,6 +163,15 @@ void HistoryStore::apply_loaded_profiles(HistoryPoll& result) {
     }
     runs_ = std::move(merged);
     ++runs_serial_;
+    // The same for the Ear answers: this session's come after the database's.
+    ear_ = loaded_ear_[active_];
+    loaded_ear_.erase(active_);
+    other_ear_ = std::move(loaded_ear_);
+    loaded_ear_.clear();
+    for (const EarAnswer& answer : early_ear_) {
+        ear_.add(answer);
+    }
+    early_ear_.clear();
     for (ProfiledPractice& stored : loaded_practice_) {
         (stored.profile_id == active_ ? practice_ : other_practice_[stored.profile_id])
             .try_emplace(stored.hash, std::move(stored.practice)); // this session's choice wins

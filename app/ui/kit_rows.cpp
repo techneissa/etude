@@ -119,7 +119,7 @@ std::vector<std::string> wrapped(Kit& k, std::string_view text, float size, floa
         }
         const std::string word(text.substr(at, end - at));
         const std::string trial = line.empty() ? word : line + " " + word;
-        if (!line.empty() && text_size(k.regular, size, trial.c_str()).x > room) {
+        if (!line.empty() && label_width(k.regular, size, trial.c_str()) > room) {
             lines.push_back(line);
             line = word;
         } else {

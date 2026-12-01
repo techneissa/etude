@@ -4,6 +4,7 @@
 #include "library_screen_shared.hpp"
 
 #include "../sheet/sheet_preview.hpp"
+#include "../upload_service.hpp"
 #include "icon_audit.hpp"
 #include "icons.hpp"
 #include "kit_chip.hpp"
@@ -163,7 +164,8 @@ void LibraryScreen::draw_places(Kit& k, LibraryPort& port, ImVec2 at, float widt
     if (places) {
         FitText text;
         // The Inbox first while it holds new imports.
-        if (scope.kind == LibraryScope::Kind::All && cat.inbox_count() > 0) {
+        const bool inbox = scope.kind == LibraryScope::Kind::All && cat.inbox_count() > 0;
+        if (inbox) {
             text.format("Inbox %zu", cat.inbox_count());
             if (chip("##place-inbox", lib_icon::kInbox, text.view(), nullptr, true)) {
                 LibraryScope to;
@@ -177,6 +179,11 @@ void LibraryScreen::draw_places(Kit& k, LibraryPort& port, ImVec2 at, float widt
         }
         const std::vector<Collection>& cols = cat.collections();
         for (std::size_t c = 0; c < cols.size(); ++c) {
+            // Uploads land in Songs/Inbox: while the Inbox chip shows, that folder has no chip
+            // of its own.
+            if (inbox && cols[c].path == kInboxFolder) {
+                continue;
+            }
             ImGui::PushID(static_cast<int>(c));
             text.format("%s %u", cols[c].name.c_str(), cols[c].songs);
             if (chip("##place-folder", lib_icon::kFolder, text.view(), nullptr, false)) {

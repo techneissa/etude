@@ -2,8 +2,10 @@
 #pragma once
 
 #include "etude/chord.hpp"
+#include "etude/sections.hpp"
 #include "etude/sheet_map.hpp"
 
+#include <cstddef>
 #include <cstdint>
 #include <span>
 #include <vector>
@@ -107,5 +109,50 @@ struct SheetNameStacks {
     int below = 0;
 };
 SheetNameStacks sheet_name_stacks(const Song& song, bool two_staves, bool chord_symbols = false);
+
+// Where one section begins on the sheet, in written bars.
+struct SheetSectionAnchor {
+    std::size_t section = 0; // index into SongSections::sections
+    int system = 0;          // index into SheetLayout::systems
+    int bar = 0;             // written bar (SheetBar::bar) where the section starts
+    float x = 0.0f;          // cut position in the system's picture (bar left edge when bar-aligned)
+    float max_x = 0.0f;      // right edge of the section's stretch on that system
+    bool has_cut = false;    // false for the song's first section, true for each cut after
+};
+
+// The reading run (SheetMap::bar_run) holding `tick`, or 0 when `map` has no bars.
+int sheet_reading_run(const SheetMap& map, double tick);
+
+// Maps `sections` onto `layout` through `map` and `song`: one anchor per section whose first bar
+// was engraved, in system then x order. Multiple sections starting in the same written bar within
+// one reading run each get their own anchor. When repeats put sections from different reading runs
+// on the same written bar, the run matching `active_run` wins (else the earliest run seen on that
+// bar) and `has_repeat_conflict` (when not null) is set true. `out` is refilled.
+void sheet_section_anchors(const SheetLayout& layout, const SheetMap& map, const Song& song,
+                           std::span<const Section> sections, int active_run,
+                           std::vector<SheetSectionAnchor>& out,
+                           bool* has_repeat_conflict = nullptr);
+
+// A section name to place on one system (from sheet_section_anchors, measured by the caller).
+struct SheetSectionLabel {
+    std::size_t section = 0; // index into SongSections::sections
+    float x = 0.0f;          // bar's left edge in the system's picture
+    float max_x = 0.0f;      // right edge of the section's stretch on this system
+    float width = 0.0f;      // drawn badge width in the system's picture
+    float height = 0.0f;     // drawn badge height in the system's picture
+};
+
+struct SheetSectionPlacement {
+    std::size_t section = 0; // index into SongSections::sections
+    RectF box;               // the badge's box in the system's picture
+};
+
+// Places `labels` above `system`'s top staff, in the lane note names use: clear of the cursor and
+// loop bracket (`style.clear`), every engraving obstacle, every already-placed note name in
+// `note_names`, and every section label placed before it. `out` is refilled.
+void place_sheet_sections(const SheetLayout& layout, int system,
+                          std::span<const SheetSectionLabel> labels,
+                          std::span<const SheetName> note_names, const SheetNameStyle& style,
+                          std::vector<SheetSectionPlacement>& out);
 
 } // namespace etude

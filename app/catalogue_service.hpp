@@ -191,7 +191,7 @@ class CatalogueService {
     int fetches() const { return fetches_.load(); }
 
     // The largest file and index page fetched.
-    static constexpr std::uint64_t kMaxFileBytes = 8u << 20;
+    static constexpr std::uint64_t kMaxFileBytes = kMaxFetchedBytes;
     static constexpr std::uint64_t kMaxPageBytes = 4u << 20;
 
   private:

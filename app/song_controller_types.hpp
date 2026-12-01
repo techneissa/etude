@@ -13,7 +13,7 @@
 #include "etude/progress.hpp"
 #include "etude/run_events.hpp"
 #include "etude/run_record.hpp"
-#include "etude/session_state.hpp"
+#include "etude/session_modes.hpp"
 #include "etude/song_schedule.hpp"
 
 #include <cstdint>

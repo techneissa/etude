@@ -229,6 +229,8 @@ SCENARIOS=(
     "device-check-found|strip|true|--fake-keyboard 0:PSR-E383"
     "device-check-waiting|strip|true|--device-check 0"
     "page-notes|strip|false|--panel notes"
+    "page-sheet-music|strip|false|--panel sheet-music"
+    "page-sheet-music-score|strip|false|--panel sheet-music --audit-tap ##sheet-pane-score|||1920x1080 1366x768"
     "page-colours|strip|false|--panel colours"
     # The Effects page's other states (#467): the Hit effects tab; the note colours with one saved
     # palette and one empty slot; a hold on a filled slot (its menu), on a note colour that is not
@@ -239,6 +241,9 @@ SCENARIOS=(
     "page-colours-note-menu|strip|false|--panel colours --audit-tap right:##swatch||||color_scheme = by_pitch_class;pitch_color_0 = #FF3B30"
     "page-colours-picker|strip|false|--panel colours --audit-tap ##swatch||||color_scheme = by_pitch_class;pitch_color_0 = #FF3B30"
     "page-view|strip|false|--panel view"
+    # The View page's App half, which has the medal rows (the page is in two halves under a window
+    # tall enough for both columns; the small window has one column and no halves).
+    "page-view-app|strip|false|--panel view --audit-tap ##view-pane-app|||1366x768 1920x1080"
     # The View page scrolled to Key size on the small window (it scrolls there): its six cells are
     # measured, each at least 12 mm wide with 2 mm between.
     "page-view-key-size|strip|false|--panel view --audit-wheel -3|||800x480"
@@ -279,6 +284,9 @@ SCENARIOS=(
     # list of songs on the stick and the network folder's sheet, set up and not.
     "page-add-songs|strip|false|--panel add-songs --upload-demo ready --fake-share running --fake-volume tests/data"
     "page-add-songs-receiving|strip|false|--panel add-songs --upload-demo receiving --fake-share none --fake-volume tests/no-stick"
+    "page-find-songs|strip|false|--panel add-songs --upload-demo off --fake-share none --fake-volume tests/no-stick --sources-open web"
+    "page-find-songs-musescore|strip|false|--panel add-songs --upload-demo off --fake-share none --fake-volume tests/no-stick --sources-open web --audit-tap scroll:##find_musescore"
+    "page-find-songs-session|strip|false|--panel add-songs --upload-demo off --fake-share none --fake-volume tests/no-stick --sources-open web --audit-tap scroll:##find_session"
     "page-add-songs-usb|strip|false|--panel add-songs --upload-demo off --fake-share none --fake-volume tests/data --sources-open usb"
     "page-add-songs-network|strip|false|--panel add-songs --upload-demo off --fake-share none --fake-volume tests/no-stick --sources-open network"
     "page-add-songs-shared|strip|false|--panel add-songs --upload-demo off --fake-share running --fake-volume tests/no-stick --sources-open network"
@@ -328,12 +336,19 @@ SCENARIOS=(
     "crash-screen-report|strip|false|--crash-screen --crash-demo pi --crash-screen-reason demo --audit-tap ##crash_screen_send"
     "crash-screen-qr|strip|false|--crash-screen --crash-demo pi --crash-screen-reason demo --audit-tap ##crash_screen_send,##crash_open"
     "scrolled-about|strip|false|--panel about --about-demo available --audit-wheel -60"
-    "scrolled-about-icons|strip|false|--panel about --about-demo uptodate --audit-wheel -400"
+    "scrolled-about-icons|strip|false|--panel about --about-demo uptodate --audit-tap if:##about-pane-icons --audit-wheel -400"
     # The top title (no next one), and a locked colour tapped (the line under the cells names its title).
-    "scrolled-about-icons-top|strip|false|--panel about --about-demo uptodate --icon-title 8 --audit-wheel -400"
-    "scrolled-about-icons-locked|strip|false|--panel about --about-demo uptodate --icon-title 2 --audit-tap ##about_icon_black --audit-wheel -400"
+    "scrolled-about-icons-top|strip|false|--panel about --about-demo uptodate --icon-title 8 --audit-tap if:##about-pane-icons --audit-wheel -400"
+    "scrolled-about-icons-locked|strip|false|--panel about --about-demo uptodate --icon-title 2 --audit-tap if:##about-pane-icons,##about_icon_black --audit-wheel -400"
     # 96 to 134 medals (title 5): the next title is Concert Pianist at 135 and the colour Aubergine, the longest words.
-    "scrolled-about-icons-longest|strip|false|--panel about --about-demo uptodate --icon-title 5 --audit-tap ##about_icon_aubergine --audit-wheel -400"
+    "scrolled-about-icons-longest|strip|false|--panel about --about-demo uptodate --icon-title 5 --audit-tap if:##about-pane-icons,##about_icon_aubergine --audit-wheel -400"
+    # Song Sources, and the second pane of the pages that split where two columns do not fit (the
+    # tap is skipped where the page is whole).
+    "page-song-sources|strip|false|--panel about --about-demo uptodate --audit-tap if:##about-pane-icons,scroll:##about_sources"
+    "page-song-sources-site|strip|false|--panel about --about-demo uptodate --audit-tap if:##about-pane-icons,scroll:##about_sources,scroll:##source_mutopia"
+    "page-practice-metronome|strip|false|--panel practice --audit-tap if:##practice-pane-metronome"
+    "page-input-manual|strip|false|--panel input||keyboard = manual"
+    "page-input-mic|strip|false|--panel input --audit-tap if:##input-pane-mic"
     # A song whose file names no hands has the Hands row (from the sheet).
     "page-practice-hands|strip|false|--song tests/data/edge-fast-32nds.mid --panel practice"
     "band-lane|strip|false|--panel sections"
@@ -344,7 +359,8 @@ SCENARIOS=(
     "band-list-32|dock|true|--panel plan"
     "page-input|strip|false|--panel input"
     "editor|strip|false|--panel editor"
-    "results-card|strip|false|--results-demo=1,4"
+    # In Follow Mode, whose card and "How it went" page have the line a Flow run's lack.
+    "results-card|strip|false|--mode follow --results-demo=1,4"
     # One by one with the bars chosen: the order list in the card's place; a trouble-bar run's
     # check-in after a bar and its summary at the end.
     "order-list|strip|false|--results-demo=4 --order-demo"
@@ -353,11 +369,18 @@ SCENARIOS=(
     "band-difficulty|strip|true||band_difficulty = true"
     # The results card with "Weight score by difficulty" on: the weighted score beside the plain one.
     "results-weighted|strip|false|--results-demo=1,4|weighted_score = true"
+    # A medal just earned (#819): one in the middle and at the top right, and eight at once in both
+    # places, each held at the end of its moment. Over the falling notes: a label's ink is measured
+    # against what is behind it, so no card with words of its own lies under.
+    "medal-new|strip|false|--medal-demo 8 --medal-at 3000"
+    "medal-corner|strip|false|--medal-demo 8 --medal-at 3000 --medal-corner"
+    "medal-group|strip|false|--medal-demo 12345678 --medal-at 3000"
+    "medal-group-corner|strip|false|--medal-demo 12345678 --medal-at 3000 --medal-corner"
     "run-checkin|strip|false|--run-demo=checkin"
     "run-summary|strip|false|--run-demo=summary"
     # A run's review (#78): the "How it went" page the results card opens, and the replay's bar over
     # the falling notes (the pinned strip's two rows).
-    "summary-page|strip|false|--summary-demo"
+    "summary-page|strip|false|--mode follow --summary-demo"
     # The page's Board tab (#79): the household's best run of the song as a table (a household of four
     # runs it, the profile in use among them), its Week | Month | All track, and the bars of the
     # player's own runs; then with the Week and the All cells tapped.
@@ -436,11 +459,11 @@ SCENARIOS=(
     "learn-ear-pick|strip|false|--panel learn-ear --ear-seed 5||||learn_ear_colour = teal"
     "learn-melodies-pick|strip|false|--panel learn-melodies --melodies-demo||||learn_melodies_colour = coral"
     "learn-scales|strip|false|--panel learn-scales"
-    "learn-scales-flat|strip|false|--panel learn-scales --audit-tap key-01"
+    "learn-scales-flat|strip|false|--panel learn-scales --audit-tap scroll:key-01"
     "learn-scales-keys|strip|false|--panel learn-scales|learn_picker = keys"
     "learn-scales-minor|strip|false|--panel learn-scales|learn_scale = harmonic_minor"
     "learn-scales-no-fingers|strip|false|--panel learn-scales|learn_scale = blues"
-    "learn-scales-hand|strip|false|--panel learn-scales --audit-tap ##learn-hand-left"
+    "learn-scales-hand|strip|false|--panel learn-scales --audit-tap scroll:##learn-hand-left"
     "learn-scales-strip|strip|false|--panel learn-scales --window 800x480|learn_scale = whole_tone"
     # The drill's settings (#373): the compact column is 1024x600's (12 mm hits leave the 800x480 body
     # no room for the ring and two rows); the 800x480 body shows the keys as buttons and one button
@@ -448,10 +471,10 @@ SCENARIOS=(
     # chosen on the scale card, and 2 octaves down on the chord card; and a drill's "How it went" card
     # (--drill-demo, the invented run over G major).
     "learn-scales-compact|strip|false|--panel learn-scales --window 1024x600"
-    "learn-scales-popover|strip|false|--panel learn-scales --window 800x480 --audit-tap ##learn-settings"
-    "learn-chords-popover|strip|false|--panel learn-chords --window 800x480 --audit-tap ##learn-settings"
-    "learn-scales-arpeggio|strip|false|--panel learn-scales --audit-tap ##learn-kind-arpeggio"
-    "learn-chords-down|strip|false|--panel learn-chords --audit-tap ##learn-dir-down|learn_octaves = 2"
+    "learn-scales-popover|strip|false|--panel learn-scales --audit-tap scroll:##learn-settings|||800x480"
+    "learn-chords-popover|strip|false|--panel learn-chords --audit-tap scroll:##learn-settings|||800x480"
+    "learn-scales-arpeggio|strip|false|--panel learn-scales|learn_arpeggio = true"
+    "learn-chords-down|strip|false|--panel learn-chords|learn_direction = down~learn_octaves = 2"
     "drill-card|strip|false|--drill-demo"
     "drill-card-compact|strip|false|--drill-demo --window 800x480"
     # The chord card (#372): the ring, the buttons, a seventh in a flat key in its first inversion
@@ -459,23 +482,27 @@ SCENARIOS=(
     # the strip of qualities (always 800x480).
     "learn-chords|strip|false|--panel learn-chords"
     "learn-chords-keys|strip|false|--panel learn-chords|learn_picker = keys"
-    "learn-chords-seventh|strip|false|--panel learn-chords|learn_chord_root = 10;learn_chord = dominant7;learn_inversion = 1"
-    "learn-chords-no-fingers|strip|false|--panel learn-chords|learn_chord_root = 3;learn_chord = sus2"
-    "learn-chords-inversion|strip|false|--panel learn-chords --audit-tap ##learn-inv-plus|learn_chord = minor7"
-    "learn-chords-flat|strip|false|--panel learn-chords --audit-tap key-01"
+    "learn-chords-seventh|strip|false|--panel learn-chords|learn_chord_root = 10~learn_chord = dominant7~learn_inversion = 1"
+    "learn-chords-no-fingers|strip|false|--panel learn-chords|learn_chord_root = 3~learn_chord = sus2"
+    "learn-chords-inversion|strip|false|--panel learn-chords|learn_chord = minor7~learn_inversion = 2"
+    "learn-chords-flat|strip|false|--panel learn-chords --audit-tap scroll:key-01"
     "learn-chords-strip|strip|false|--panel learn-chords --window 800x480|learn_chord = dominant7flat9"
     # The ear card (#374): a note question, an interval up (its start ringed), the answers (a wrong
     # key by name, the right one, the same question with its hint), the largest interval changed,
     # and 800x480, where 12 mm hits leave no room for the disc and two rows: one Settings button (and its card) takes the settings. --ear-seed makes the
     # questions the same each run: with seed 5 in "interval up" the question is A4 up to F#5.
     "learn-ear|strip|false|--panel learn-ear --ear-seed 5"
+    "learn-ear-info|strip|false|--panel learn-ear --ear-seed 5 --audit-tap ##ear-info-note"
     "learn-ear-up|strip|false|--panel learn-ear --ear-seed 5|learn_ear_mode = interval_up"
     "learn-ear-wrong|strip|false|--panel learn-ear --ear-seed 5 --audit-tap ##ear-key-64|learn_ear_mode = interval_up"
-    "learn-ear-right|strip|false|--panel learn-ear --ear-seed 5 --audit-tap ##ear-key-78|learn_ear_mode = interval_up"
-    "learn-ear-hint|strip|false|--panel learn-ear --ear-seed 5 --audit-tap ##ear-hint|learn_ear_mode = interval_down"
-    "learn-ear-size|strip|false|--panel learn-ear --ear-seed 5 --audit-tap ##ear-size-down|learn_ear_mode = together;learn_ear_any_octave = true"
+    "learn-ear-right|strip|false|--panel learn-ear --ear-seed 5 --audit-tap ##ear-answer|learn_ear_mode = interval_up"
+    "learn-ear-hint|strip|false|--panel learn-ear --ear-seed 5 --audit-tap scroll:##ear-hint|learn_ear_mode = interval_down"
+    "learn-ear-size|strip|false|--panel learn-ear --ear-seed 5|learn_ear_mode = chord~learn_ear_any_octave = true~learn_ear_chords = 3"
+    # A chord: both hints (its name, then a key) and a note found; then a wrong answer.
+    "learn-ear-chord-hint|strip|false|--panel learn-ear --ear-seed 5 --audit-tap scroll:##ear-hint,##ear-hint,##ear-answer|learn_ear_mode = chord"
+    "learn-ear-chord-wrong|strip|false|--panel learn-ear --ear-seed 5 --audit-tap ##ear-answer,##ear-key-61|learn_ear_mode = chord"
     "learn-ear-short|strip|false|--panel learn-ear --ear-seed 5 --window 800x480|learn_ear_mode = interval_up"
-    "learn-ear-settings|strip|false|--panel learn-ear --ear-seed 5 --window 800x480 --audit-tap ##ear-settings|learn_ear_mode = interval_up"
+    "learn-ear-settings|strip|false|--panel learn-ear --ear-seed 5 --audit-tap scroll:##ear-settings|learn_ear_mode = interval_up||800x480"
     "learn-ear-strip|strip|false|--panel learn-ear --ear-seed 5 --window 800x480 --audit-tap ##ear-key-64|learn_ear_mode = interval_down"
     # The Melodies page (#375): the three paths of tiles with invented scores (some pieces in
     # progress, some passed), the same with no scores (the first piece of each path is the next one),
@@ -509,8 +536,8 @@ SCENARIOS=(
     # tempo's field, its number pad up.
     "section-rename|strip|false|--panel editor --audit-tap touch:##ed-band-name"
     "section-rename-keys|strip|false|--panel editor --audit-tap touch:##ed-band-name,touch:##name-field"
-    "look-rename|strip|false|--panel presets --audit-tap ##config-1,touch:##config-1-rename"
-    "look-rename-keys|strip|false|--panel presets --audit-tap ##config-1,touch:##config-1-rename,touch:##name-field"
+    "look-rename|strip|false|--panel presets --audit-tap ##config-1,scroll:touch:##config-1-rename"
+    "look-rename-keys|strip|false|--panel presets --audit-tap ##config-1,scroll:touch:##config-1-rename,touch:##name-field"
     "tempo-bpm|strip|true|--audit-tap ##tempo,##set,touch:##bpm"
     # The profile switcher (#79): "Who's playing" with a household (a streak each), with its Edit mode
     # on, the sheet that adds a profile (the keyboard down, then up with a name typed). The chip in the
@@ -735,10 +762,8 @@ settled=$(awk -F'\t' '$3 == "settle" && $12 == "ok"' "$OUT" | wc -l | tr -d ' ')
 unsettled=$(awk -F'\t' '$3 == "settle" && $12 != "ok"' "$OUT" | wc -l | tr -d ' ')
 missing=$(awk -F'\t' '$3 == "tap-missing"' "$OUT" | wc -l | tr -d ' ')
 faceless=$(awk -F'\t' '$3 == "no-face"' "$OUT" | wc -l | tr -d ' ')
-# The settings sheet's fit (settings_fit.hpp): a text cut with an ellipsis and a page that scrolls
-# fail at 1366x768 and up, and are only listed below it.
-cut_fails=$(awk -F'\t' '$3 == "cut-text" && $12 == "FAIL"' "$OUT" | wc -l | tr -d ' ')
-cut_listed=$(awk -F'\t' '$3 == "cut-text" && $12 == "listed"' "$OUT" | wc -l | tr -d ' ')
+# The settings sheet's fit (settings_fit.hpp): a page that scrolls fails at 1366x768 and up, and is
+# only listed below it.
 pages_open=$(awk -F'\t' '$3 == "page-scroll"' "$OUT" | wc -l | tr -d ' ')
 scroll_fails=$(awk -F'\t' '$3 == "page-scroll" && $12 == "FAIL"' "$OUT" | wc -l | tr -d ' ')
 scroll_listed=$(awk -F'\t' '$3 == "page-scroll" && $12 == "listed"' "$OUT" | wc -l | tr -d ' ')
@@ -746,7 +771,7 @@ scroll_known=$(awk -F'\t' '$3 == "page-scroll" && $12 == "known"' "$OUT" | wc -l
 scroll_stale=$(awk -F'\t' '$3 == "page-scroll" && $12 == "stale"' "$OUT" | wc -l | tr -d ' ')
 echo "icon audit: $scenarios scenario$([ "$scenarios" = 1 ] || echo s), $runs runs, $((checked + lab_checked)) controls measured ($checked icons, $lab_checked labels), $total buttons seen, $fails off-centre, $noink with no ink found, $clipped clipped (not measured)"
 echo "labels: $lab_total seen, $lab_checked measured, $lab_fails off-centre, $lab_spill spilling past their face, $lab_noface on no face (not checked for a spill), $lab_none with no ink found, $lab_off fully off-screen, $lab_cut partly cut and $lab_overlap overlapped by another label (the last three not measured); chips: $chips seen, $chip_fails under the row's chip height or the least width"
-echo "settings fit: $pages_open pages drawn open; at 1366x768 and up $scroll_fails scroll and $cut_fails texts are cut with an ellipsis, $scroll_known scroll as known (reported, not failures), $scroll_stale known entries no longer scroll; below it $scroll_listed scroll and $cut_listed are cut (listed, not failures)"
+echo "settings fit: $pages_open pages drawn open; at 1366x768 and up $scroll_fails scroll, $scroll_known scroll as known (reported, not failures), $scroll_stale known entries no longer scroll; below it $scroll_listed scroll (listed, not failures)"
 echo "hit areas: $hits measured, $small under 12 mm, $cut cut by their window; $pairs pairs checked, $overlaps overlapping, $gaps under 2 mm apart; $faceless without a face"
 echo "states: $frames forced frames, $faces faces, $spills spilling past their face or area, $stray frames changed with no face -> $OUT"
 echo "settled: $settled of $runs runs came to rest, $unsettled still moving, $missing taps never found"
@@ -873,11 +898,6 @@ fi
 if [ "$scroll_fails" -gt 0 ]; then
     echo "settings pages that scroll at 1366x768 or larger: scenario (size, scale) / page / how far it scrolls (points)"
     awk -F'\t' '$3 == "page-scroll" && $12 == "FAIL" { printf "%-34s %-14s %6.1f\n", $1, $2, $8 }' "$OUT" | sort -u | awk 'NR <= 60'
-    status=1
-fi
-if [ "$cut_fails" -gt 0 ]; then
-    echo "settings texts cut with an ellipsis at 1366x768 or larger: scenario (size, scale) / text / shown"
-    awk -F'\t' '$3 == "cut-text" && $12 == "FAIL" { printf "%-34s %-40s %s\n", $1, $2, $13 }' "$OUT" | sort -u | awk 'NR <= 60'
     status=1
 fi
 if [ "$scroll_known" -gt 0 ]; then

@@ -89,6 +89,7 @@ struct TransportOp {
     bool accent = false;     // Click only: beat one
     bool count_in = false;   // Click only: a count-in beat, before the song moves
     int sub = 0;             // Click only: 0 on the beat, 1.. a subdivision inside it
+    bool eased = false;      // Move only: Follow Mode held the rate under the set speed
 };
 
 // The song clock. It has no clock of its own: every call takes `now_ns`, a monotonic time from the

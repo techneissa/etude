@@ -20,67 +20,8 @@ namespace {
 
 constexpr float kPi = 3.14159265f;
 constexpr int kRingSegments = 48;
-constexpr int kMaxBorderPoints = 400;
-
-// The point `s` along a rounded rectangle's outline from the middle of its top, clockwise.
-ImVec2 outline_point(ImVec2 a, ImVec2 b, float r, float s) {
-    const float w = b.x - a.x;
-    const float h = b.y - a.y;
-    const float cx = (a.x + b.x) * 0.5f;
-    const float arc = kPi * 0.5f * r;
-    const float side_h = h - 2.0f * r;
-    const float side_w = w - 2.0f * r;
-    // The nine pieces in order: half the top, a corner, the right side, a corner, the bottom, a corner,
-    // the left side, a corner, the other half of the top.
-    const float len[9] = {side_w * 0.5f, arc, side_h, arc, side_w, arc, side_h, arc, side_w * 0.5f};
-    int piece = 0;
-    while (piece < 8 && s > len[piece]) {
-        s -= len[piece++];
-    }
-    const float t = len[piece] > 0.0f ? std::clamp(s / len[piece], 0.0f, 1.0f) : 0.0f;
-    const auto corner = [&](float centre_x, float centre_y, float from) {
-        const float angle = from + t * kPi * 0.5f;
-        return ImVec2{centre_x + std::cos(angle) * r, centre_y + std::sin(angle) * r};
-    };
-    switch (piece) {
-    case 0: return {cx + t * side_w * 0.5f, a.y};
-    case 1: return corner(b.x - r, a.y + r, -kPi * 0.5f);
-    case 2: return {b.x, a.y + r + t * side_h};
-    case 3: return corner(b.x - r, b.y - r, 0.0f);
-    case 4: return {b.x - r - t * side_w, b.y};
-    case 5: return corner(a.x + r, b.y - r, kPi * 0.5f);
-    case 6: return {a.x, b.y - r - t * side_h};
-    case 7: return corner(a.x + r, a.y + r, kPi);
-    default: return {a.x + r + t * side_w * 0.5f, a.y};
-    }
-}
 
 } // namespace
-
-void melody_draw_border(ImDrawList* dl, ImVec2 a, ImVec2 b, float radius, float thick, float share,
-                        ImU32 fill, ImU32 track) {
-    const float half = thick * 0.5f;
-    const ImVec2 in_a{a.x + half, a.y + half};
-    const ImVec2 in_b{b.x - half, b.y - half};
-    const float r = std::max(0.0f, std::min(radius - half, std::min(in_b.x - in_a.x, in_b.y - in_a.y) * 0.5f));
-    dl->AddRect(in_a, in_b, track, r, 0, thick);
-    if (share <= 0.0f) {
-        return;
-    }
-    if (share >= 0.999f) {
-        dl->AddRect(in_a, in_b, fill, r, 0, thick);
-        return;
-    }
-    const float w = in_b.x - in_a.x;
-    const float h = in_b.y - in_a.y;
-    const float total = 2.0f * (w - 2.0f * r) + 2.0f * (h - 2.0f * r) + 2.0f * kPi * r;
-    const float length = total * share;
-    const int steps = std::clamp(static_cast<int>(length / std::max(thick, 2.0f)), 2, kMaxBorderPoints);
-    for (int i = 0; i <= steps; ++i) {
-        dl->PathLineTo(outline_point(in_a, in_b, r, length * static_cast<float>(i) / static_cast<float>(steps)));
-    }
-    dl->PathStroke(fill, 0, thick);
-}
 
 void melody_draw_ring(ImDrawList* dl, ImVec2 c, float r, float thick, float share, ImU32 fill,
                       ImU32 track) {

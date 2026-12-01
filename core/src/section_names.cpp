@@ -62,6 +62,15 @@ bool is_space_like(std::uint32_t cp) {
            cp == 0x205F || cp == 0x3000;
 }
 
+// Persian's half space, the zero-width non-joiner: kept between two Arabic characters, where it
+// stops their join, and dropped anywhere else.
+constexpr std::uint32_t kHalfSpace = 0x200C;
+
+bool is_arabic(std::uint32_t cp) {
+    return (cp >= 0x0600 && cp <= 0x06FF) || (cp >= 0x0750 && cp <= 0x077F) ||
+           (cp >= 0x08A0 && cp <= 0x08FF);
+}
+
 bool is_invisible(std::uint32_t cp) {
     return (cp >= 0x200B && cp <= 0x200F) || (cp >= 0x202A && cp <= 0x202E) ||
            (cp >= 0x2060 && cp <= 0x206F) || cp == 0xFEFF || cp == 0xFFFE || cp == 0xFFFF;
@@ -72,6 +81,8 @@ bool is_invisible(std::uint32_t cp) {
 std::string sanitize_section_name(std::string_view text) {
     std::string out;
     bool pending_space = false;
+    bool pending_half_space = false;
+    std::uint32_t last = 0; // the last character kept
     for (std::size_t i = 0; i < text.size();) {
         Decoded d = decode_utf8(text, i);
         if (d.len == 0) {
@@ -82,12 +93,19 @@ std::string sanitize_section_name(std::string_view text) {
         i += d.len;
         if (is_space_like(d.cp)) {
             pending_space = !out.empty();
+            pending_half_space = false;
+            continue;
+        }
+        if (d.cp == kHalfSpace) {
+            pending_half_space = !pending_space && is_arabic(last);
             continue;
         }
         if (is_invisible(d.cp)) {
             continue;
         }
-        std::size_t needed = bytes.size() + (pending_space ? 1 : 0);
+        const bool half_space = pending_half_space && is_arabic(d.cp);
+        const std::string_view joiner = half_space ? "\xE2\x80\x8C" : "";
+        std::size_t needed = joiner.size() + bytes.size() + (pending_space ? 1 : 0);
         if (out.size() + needed > kMaxSectionNameBytes) {
             break;
         }
@@ -95,7 +113,10 @@ std::string sanitize_section_name(std::string_view text) {
             out.push_back(' ');
             pending_space = false;
         }
+        out.append(joiner);
         out.append(bytes);
+        pending_half_space = false;
+        last = d.cp;
     }
     return out;
 }

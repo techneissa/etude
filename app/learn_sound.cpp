@@ -86,6 +86,13 @@ void LearnSound::sound_key(int note) {
     pending_.insert(pending_.end(), events.begin(), events.end());
 }
 
+void LearnSound::ear_answered(LearnEarMode mode, bool correct, bool hinted) {
+    const std::int64_t now_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                                    std::chrono::system_clock::now().time_since_epoch())
+                                    .count();
+    ear_answers_.push_back({{now_ms, mode, correct, hinted}, ear_profile_});
+}
+
 LearnSound::MelodyCounts LearnSound::melody_counts() {
     if (!counts_) {
         const std::span<const unsigned char> text = embedded_melody_manifest();

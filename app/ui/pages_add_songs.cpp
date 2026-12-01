@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The "Add songs" page: the Phone row with its switch, and under it, while the server is on, the QR
 // code, the address, the PIN, what it is doing and the time left; then the network folder and the
-// USB stick as two tiles, each opening a view of its own over the page (add_songs_sources.hpp). The
+// USB stick as two tiles. Each tile, and "Find songs on the web" in the sheet's header, opens a
+// view of its own over the page (add_songs_sources.hpp). The
 // page only reads the UploadPort's and SourcesPort's views and sets their switches and actions: the
 // server and the readers run on threads of their own (app/upload_controller.hpp,
 // app/sources_controller.hpp).
@@ -73,7 +74,7 @@ struct PageWords {
 const std::vector<std::string>& receiving_lines(const Kit& k, const std::string& head,
                                                 float slot_w) {
     const float size = k.s(tok::kBody);
-    const float percent_w = text_size(k.regular, size, "100%").x + k.s(tok::kS2);
+    const float percent_w = label_width(k.regular, size, "100%") + k.s(tok::kS2);
     return wrapped_lines(k.regular, size, head, slot_w - percent_w);
 }
 
@@ -228,12 +229,15 @@ void source_tiles(Kit& k, SourcesPort& sources, ImVec2 origin, const AddSongsGeo
 
 void page_add_songs(Kit& k, UiModel& model, int columns) {
     (void)model;
-    (void)columns;
     static NullUploadPort none;
     static NullSourcesPort no_sources;
     UploadPort& port = k.upload != nullptr ? *k.upload : none;
     SourcesPort& sources = k.sources != nullptr ? *k.sources : no_sources;
     on_page_visit(sources);
+    if (sources.open() == SourcesSheet::Web) {
+        page_find_songs(k, sources, columns >= 2);
+        return;
+    }
     if (sources.open() != SourcesSheet::None) {
         const ImVec2 start = ImGui::GetCursorScreenPos();
         const float width = ImGui::GetContentRegionAvail().x;
@@ -267,6 +271,8 @@ void page_add_songs(Kit& k, UiModel& model, int columns) {
     } else {
         detail = "Ready";
     }
+    // A narrow sheet's header button reaches over the Phone row: this keeps their dead gap.
+    ImGui::SetCursorPosY(ImGui::GetCursorPosY() + k.s(tok::kS1));
     const ImVec2 origin = ImGui::GetCursorScreenPos();
     const float w = ImGui::GetContentRegionAvail().x;
     const bool with_card = v.on && v.ready && !v.url.empty();

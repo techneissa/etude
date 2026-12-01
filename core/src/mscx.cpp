@@ -457,8 +457,9 @@ void resolve_signs(const Signs& signs, RawScore& raw) {
 ScoreLoadResult score_from_mscx(const pugi::xml_document& doc) {
     const pugi::xml_node root = doc.document_element();
     if (!is(root, "museScore")) {
-        return make_error(ScoreFileError::NotScore, std::string("the XML root is <") + root.name() +
-                                                        ">, not a MuseScore file (museScore)");
+        return make_error(ScoreFileError::NotScore, "the XML root is" +
+                                                        quote_short(" <", root.name(), ">,") +
+                                                        " not a MuseScore file (museScore)");
     }
     double version = 0.0;
     if (!parse_double(root.attribute("version").as_string(), version)) {
@@ -466,7 +467,7 @@ ScoreLoadResult score_from_mscx(const pugi::xml_document& doc) {
     }
     if (version < 3.0) {
         ScoreLoadResult r =
-            unreadable(std::string("file version ") + root.attribute("version").as_string() +
+            unreadable("file version" + quote_short(" ", root.attribute("version").as_string()) +
                        " is older than MuseScore 3");
         r.error = ScoreFileError::OldVersion;
         return r;

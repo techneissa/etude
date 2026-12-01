@@ -38,10 +38,12 @@ constexpr auto kProfileAppKeys = std::to_array<std::string_view>({
     "learn_chord_root",     "learn_chord",            "learn_inversion",
     "learn_tempo",          "learn_direction",        "learn_octaves",
     "learn_arpeggio",       "learn_ear_mode",         "learn_ear_octave",
-    "learn_ear_any_octave", "learn_ear_max",
+    "learn_ear_any_octave", "learn_ear_max",          "learn_ear_chords",
     "scale_overlay",        "scale_root",             "scale_type",
     "scale_fingers",        "badge_wall_view",        "runs_chart_view",
     "melody_added",
+    "medal_animation",      "medal_corner",
+    "medal_close_s",
 });
 
 constexpr std::string_view kSongSectionsPrefix = "sections.";

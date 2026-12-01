@@ -85,6 +85,7 @@ inline constexpr int kWeakerHandMinNotes = 4;
 struct RunSummary {
     SummaryDetail detail = SummaryDetail::Nothing;
     GhostSetup setup;
+    std::string follow_line{}; // how slow Follow Mode's tempo went (follow_words)
 
     int graded = 0;
     int hit = 0;

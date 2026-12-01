@@ -107,6 +107,7 @@ void WindowState::send_learn_sound() {
     if (std::optional<etude::app::OpenedMelody> melody = learn_sound.take_melody()) {
         start_melody(std::move(*melody));
     }
+    save_ear_answers();
     learn_sound.take(song_events);
     send_song(song_events);
 }
@@ -114,6 +115,7 @@ void WindowState::send_learn_sound() {
 void WindowState::drain_input(bool live) {
     // Drain MIDI last, right before drawing, so a key press is in this frame.
     idle.begin_frame(live, frame_moves(songs, ui, session, model.look, scene) ||
+                               ui.sheet_preview_behind() || ui.sheet_preview_playing() ||
                                (replay.viewing() && replay.playing()));
     bool label_changed = false;
     // --frame-log: what the MIDI ports cost this frame (`ports` in a stall's line); a
@@ -355,6 +357,9 @@ void WindowState::update_song(std::int64_t now) {
     learn_sound.set_frame(now, session.layout.range());
     send_song(song_events);
     poll_history();
+    learn_sound.set_ear_record(
+        {history.runs_serial(), history.ear_tally().streak, history.ear_tally().best},
+        history.active_profile());
     // The Melodies tiles' best scores, once the screen has asked for them: incremental per added
     // run, and budgeted across frames on history load or a profile switch.
     learn_sound.update_melody_progress(history.runs(), history.active_profile(),
@@ -364,10 +369,12 @@ void WindowState::update_song(std::int64_t now) {
     practice_sync.update(midi_clock_ns());
     save_runs();
     update_replay(now);
+    update_medals(now);
 }
 
 // The developer's invented run and check-in, once the song is open.
 void WindowState::show_demo_cards() {
+    show_medal_demo();
     if (opt.drill_demo && !drill_demo_started && songs.has_song() && frame_index >= 3) {
         // The drill the card is about: G major, the right hand, paused, so the card comes up.
         drill_demo_started = true;
@@ -379,9 +386,13 @@ void WindowState::show_demo_cards() {
     }
     if (opt.results_demo && !results_demo_shown && songs.has_song() && frame_index >= 5 &&
         !songs.playing()) {
-        // An invented run: both hands, Flow Mode, six bars with misses.
+        // An invented run: both hands, six bars with misses. With --mode follow it eased.
         etude::RunRecord run;
         run.mode = etude::RunMode::Flow;
+        if (songs.run_mode() == etude::RunMode::Follow) {
+            run.mode = etude::RunMode::Follow;
+            run.follow = {75, 35};
+        }
         run.hands = etude::HandFilter::Both;
         run.counts = {.perfect = 142, .good = 31, .early = 8, .late = 6, .missed = 27};
         run.wrong = 9;

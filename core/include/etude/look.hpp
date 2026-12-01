@@ -36,6 +36,14 @@ enum class NameSpelling : std::uint8_t { ByKey, Sharps, Flats };
 enum class SheetNaming : std::uint8_t { Letters, Solfege };
 // A chord on the sheet: its notes' names, or one chord symbol ("C/E") when it is a chord.
 enum class SheetChords : std::uint8_t { NoteNames, Symbols };
+// Bar numbers above the top staff: none, at the start of each line, or on every bar.
+enum class SheetBarNumbers : std::uint8_t { Off, LineStart, EveryBar };
+// How large the sheet music's staves and notes are engraved (Medium is the default).
+enum class SheetSize : std::uint8_t { Small, Medium, Large };
+// What the sheet's note colours tell apart: each note head ringed in its note's colour, or the
+// notes themselves in the colour of their hand.
+enum class SheetColourBy : std::uint8_t { Note, Hand };
+enum class SheetPaper : std::uint8_t { Light, Dark };
 enum class BackgroundStyle : std::uint8_t { Plain, Gradient, Motion };
 // Octave numbers shown to the player: scientific has middle C (MIDI 60) as C4, Yamaha manuals
 // (the PSR-E383's included) call it C3.
@@ -144,13 +152,28 @@ struct LookSettings {
     bool names_on_keys = false;
     // Sheet music's reading helps (off by default): each note's name above the top staff's notes
     // and below the others', in letters or Do Re Mi by `sheet_naming` (octave numbers and sharps or
-    // flats as above), a recognised chord as one chord symbol by `sheet_chords`; and each note
-    // head outlined in its note's colour (`pitch_colors`, as Colour by: Note shows them) until the
-    // note is played.
+    // flats as above), a recognised chord as one chord symbol by `sheet_chords`; and note colours
+    // by `sheet_colour_by`: each note head outlined in its note's colour (`pitch_colors`, as Colour
+    // by: Note shows them) until the note is played, or the notes in their hand's colour
+    // (`right_color` on the treble staff, `left_color` on the bass).
     bool names_on_sheet = false;
     SheetNaming sheet_naming = SheetNaming::Letters;
     SheetChords sheet_chords = SheetChords::NoteNames;
     bool sheet_note_colours = false;
+    SheetColourBy sheet_colour_by = SheetColourBy::Note;
+    // A played note turns grey instead of green, so the next one stands out.
+    bool sheet_played_fade = false;
+    SheetPaper sheet_paper = SheetPaper::Light;
+    // The song's sections on the sheet: each section's name above its first bar and a light mark
+    // at each cut (on by default).
+    bool sections_on_sheet = true;
+    // Sheet music's engraving choices: bar numbers, the score's own markings and note size.
+    SheetBarNumbers sheet_bar_numbers = SheetBarNumbers::Off;
+    bool sheet_fingering = true;
+    bool sheet_lyrics = true;
+    bool sheet_dynamics = true;
+    bool sheet_pedal = true;
+    SheetSize sheet_size = SheetSize::Medium;
     // Names on the blocks of black keys, which are narrower than the name (see BlackKeyNames).
     BlackKeyNames black_key_names = BlackKeyNames::Auto;
     // How wide the falling blocks are: their key's width, or even lanes that never overlap.
@@ -245,6 +268,11 @@ void set_grade_opacity(LookSettings& look, int percent, int restore = kMaxGradeO
 // again brings it back.
 int sheet_names_choice(const LookSettings& look);
 void set_sheet_names_choice(LookSettings& look, int choice);
+
+// The sheet's note colours the same way: 0 none (`sheet_note_colours` off), 1 by note, 2 by hand.
+// Off keeps the chosen kind.
+int sheet_colour_choice(const LookSettings& look);
+void set_sheet_colour_choice(LookSettings& look, int choice);
 
 // Block color for a note. White keys get the scheme's color; black keys get the same color
 // darkened, in every scheme. `velocity` is 0..127 and only ByVelocity reads it. The alpha is the

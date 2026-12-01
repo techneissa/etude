@@ -78,16 +78,16 @@ bool pill(Kit& k, const char* id, const char* icon, const char* text, ImVec2 pos
     draw_state(k, dl, id, {a.x, a.y, b.x, b.y}, {pos.x, pos.y, pos.x + size.x, pos.y + size.y}, st,
                Idle::Fill);
     const float size_px = k.s(tok::kLabel);
-    const ImVec2 ts = text_size(on ? k.bold : k.regular, size_px, text);
+    const float tw = label_width(on ? k.bold : k.regular, size_px, text);
     const float icon_w = icon != nullptr ? k.s(tok::kIconSm) + k.s(tok::kS1) : 0.0f;
-    float x = pos.x + (size.x - ts.x - icon_w) * 0.5f;
+    float x = pos.x + (size.x - tw - icon_w) * 0.5f;
     const float cy = (a.y + b.y) * 0.5f;
     const ImVec4 ink = state_ink(st, col::kText);
     if (icon != nullptr) {
         glyph(k, dl, icon, {x + k.s(tok::kIconSm) * 0.5f, cy}, k.s(tok::kIconSm), ink);
         x += icon_w;
     }
-    label_at(k, dl, on ? k.bold : k.regular, size_px, {x, a.y, x + ts.x, b.y}, LabelAlign::Centre,
+    label_at(k, dl, on ? k.bold : k.regular, size_px, {x, a.y, x + tw, b.y}, LabelAlign::Centre,
              ink, text);
     return tapped(pressed);
 }
@@ -183,21 +183,24 @@ void TempoControls::chip(Kit& k, SongPort& song, ImVec2 pos, ImVec2 hit, float d
     char number[16];
     std::snprintf(number, sizeof number, "%d", tempo_shown(v));
     const float badge_size = k.s(tok::kCaption);
-    const ImVec2 bs = text_size(k.bold, badge_size, percent);
+    const ImVec2 bs{label_width(k.bold, badge_size, percent),
+                    text_size(k.bold, badge_size, percent).y};
     const float badge_w = badge ? bs.x + k.s(10.0f) : 0.0f;
     const float number_size =
         k.s(kNumberSize) * bar_metrics::chip_number_scale(static_cast<int>(std::strlen(number)));
-    const ImVec2 ns = text_size(k.bold, number_size, number);
+    const float number_w = label_width(k.bold, number_size, number);
     const float slot = note_slot(k, v);
-    const float content_w = slot + k.s(bar_metrics::kChipGap) + ns.x + (badge ? k.s(5.0f) + badge_w : 0.0f);
+    const float content_w =
+        slot + k.s(bar_metrics::kChipGap) + number_w + (badge ? k.s(5.0f) + badge_w : 0.0f);
     float x = a.x + (b.x - a.x - content_w) * 0.5f;
     x = std::max(x, a.x + pad * 0.5f);
     const ImVec4 ink = state_ink(st, col::kText);
     glyph(k, dl, beat_icon(v), {x + k.s(kNoteIcon) * 0.5f, cy}, k.s(kNoteIcon), ink);
     x += slot + k.s(bar_metrics::kChipGap);
     // The number sits in a slot of three digits, so the chip does not shift.
-    label_at(k, dl, k.bold, number_size, {x, a.y, x + ns.x, b.y}, LabelAlign::Centre, ink, number);
-    x += ns.x + k.s(5.0f);
+    label_at(k, dl, k.bold, number_size, {x, a.y, x + number_w, b.y}, LabelAlign::Centre, ink,
+             number);
+    x += number_w + k.s(5.0f);
     if (badge) {
         const float bh = bs.y + k.s(4.0f);
         dl->AddRectFilled({x, cy - bh * 0.5f}, {x + badge_w, cy + bh * 0.5f},
@@ -367,9 +370,9 @@ void TempoControls::popover(Kit& k, UiModel& model, SongPort& song, const Frame&
             // one's place. It takes the room the two numbers leave, never over them.
             {
                 const float left_end = p.x + k.s(tok::kIconLg) + k.s(tok::kS2) +
-                                       text_size(k.bold, big, text).x + k.s(tok::kS2);
+                                       label_width(k.bold, big, text) + k.s(tok::kS2);
                 const float right_start =
-                    p.x + inner - text_size(k.bold, sz, speed.c_str()).x - k.s(tok::kS2);
+                    p.x + inner - label_width(k.bold, sz, speed.c_str()) - k.s(tok::kS2);
                 char shift[text::kShort];
                 text::shift(shift, sizeof shift, v.transpose);
                 ChipOpts opts;
@@ -654,7 +657,7 @@ bool metronome_button(Kit& k, UiModel& model, ImVec2 centre, ImVec2 hit, float d
     return toggled;
 }
 
-void metronome_rows(Kit& k, UiModel& model) {
+void metronome_sound_rows(Kit& k, UiModel& model) {
     AppSettings& app = model.app;
     catalogue_sweep::drawn(Setting::MetronomeVolume);
     slider_row_int(k, icon::kSoundBoth, "Volume", &app.metronome_volume, kMinClickVolume,
@@ -668,6 +671,10 @@ void metronome_rows(Kit& k, UiModel& model) {
     catalogue_sweep::drawn(Setting::MetronomeAccent);
     switch_row(k, icon::kArrowUp, "Accent beat one", &app.metronome_accent,
                "Beat one of each bar clicks louder and higher, so you hear where the bar starts.");
+}
+
+void metronome_beat_rows(Kit& k, UiModel& model) {
+    AppSettings& app = model.app;
     // Divide splits the beat in 2, or in 3 eighths in 6/8, 9/8 and 12/8, where Triplets has no
     // meaning and is not offered (a saved Triplets shows as Divide there, and plays as it).
     const bool compound = k.song != nullptr && k.song->view().beat_dotted;

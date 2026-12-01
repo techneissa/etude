@@ -60,7 +60,8 @@ void Ui::Impl::decide_bar(DrawFrame& d) {
     // of the notes, in its slim form: one touch target tall, so it covers as little as it can.
     d.band_reserved = !lay.bar_under.empty();
     const bool band_reserved = d.band_reserved;
-    d.hanging_band = band_height_pt(true, k.u);
+    // The summary page stands where it would hang: it stays away while the page shows.
+    d.hanging_band = im.results.summary_open() ? 0.0f : band_height_pt(true, k.u);
     const float hanging_band = d.hanging_band;
     d.under_bar = !view.has_song  ? 0.0f
                   : band_reserved ? (lay.bar_under.h + lay.lane.h) * scale

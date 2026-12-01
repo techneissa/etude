@@ -141,6 +141,7 @@ void WindowState::engrave_sheet(FrameCtx& ctx) {
     // show, so a switch has its pictures ready) and shown unless the song has none.
     sheet_view.sync_song(songs, now);
     sheet_view.set_helps(shown_look, info.px_per_mm);
+    sheet_view.set_sections(sections.view().data, sections.view().revision);
     const etude::app::SheetOffer sheet_offer = sheet_view.offer();
     // The replay is drawn over the falling notes: no sheet music while it is up.
     const etude::ViewMode wanted_view =
@@ -152,14 +153,13 @@ void WindowState::engrave_sheet(FrameCtx& ctx) {
                                   etude::ui_scale(info.width_px, info.height_px, info.px_per_mm,
                                                     info.pixel_density, info.ui_grow);
     const etude::SheetPlan engrave_plan = etude::plan_sheet(
-        score_room,
-        wanted_view == etude::ViewMode::Falling ? etude::ViewMode::Sheet : wanted_view,
+        score_room, wanted_view == etude::ViewMode::Falling ? etude::ViewMode::Sheet : wanted_view,
         songs.has_song(), sheet_view.two_staves(), info.px_per_mm, sheet_corner_px,
-        sheet_view.name_room(info.px_per_mm));
-    const etude::SheetPlan sheet_plan =
-        etude::plan_sheet(score_room, sheet_refused ? etude::ViewMode::Falling : wanted_view,
-                            songs.has_song(), sheet_view.two_staves(), info.px_per_mm,
-                            sheet_corner_px, sheet_view.name_room(info.px_per_mm));
+        sheet_view.name_room(info.px_per_mm), false, shown_look.sheet_size);
+    const etude::SheetPlan sheet_plan = etude::plan_sheet(
+        score_room, sheet_refused ? etude::ViewMode::Falling : wanted_view, songs.has_song(),
+        sheet_view.two_staves(), info.px_per_mm, sheet_corner_px,
+        sheet_view.name_room(info.px_per_mm), false, shown_look.sheet_size);
     sheet_view.update(songs, engrave_plan, sheet_plan, now, model.look.reduced_effects);
     {
         // The score's gestures: a double tap starts there (Wait Mode: waits on that chord;
@@ -239,9 +239,12 @@ void WindowState::fit_to_sheet(FrameCtx& ctx) {
         show_message("No sheet music for this song: " + std::string(sheet_offer.reason));
     }
     info.sheet = {sheet_offer.song, sheet_offer.known, sheet_offer.offered, sheet_offer.reason};
+    info.open_song = sheet_view.song() != nullptr ? &sheet_view.song() : nullptr;
+    info.open_song_serial = sheet_view.song_serial();
     info.sheet_corner = sheet_plan.shown ? sheet_plan.corner : etude::RectF{};
     info.sheet_names = sheet_plan.shown ? sheet_plan.side.names : etude::RectF{};
     info.sheet_colours = sheet_plan.shown ? sheet_plan.side.colours : etude::RectF{};
+    info.sheet_sections = sheet_plan.shown ? sheet_plan.side.sections : etude::RectF{};
     // The sheet-music button stands at the top right of the score's room in every view, the
     // falling notes included; the combo number, the key label and the chord names keep clear of it.
     const etude::RectF score_room = etude::score_area(info.layout);
@@ -505,7 +508,7 @@ void WindowState::draw_ui(FrameCtx& ctx) {
     replay_action(ui.take_replay_choice());
     if (const auto chosen = library_view.take_open(); chosen && *chosen < library.size()) {
         // A song chosen in the library is read off the frame thread like any other; the
-        // library stays up (the top row says "Opening ..." if it takes a while) and
+        // library stays up (the top row says "Opening… NAME" if it takes a while) and
         // closes when the song is in. It opens paused: loading clears the resume the
         // library's opening asked for.
         request_song(library.path_at(*chosen), library.tune_at(*chosen),
@@ -542,7 +545,11 @@ void WindowState::after_draw(bool live) {
     // A live redraw from inside the OS's resize loop is not one of the loop's frames: the
     // scripted steps, shots and audits keyed to frame numbers wait for the next real one.
     if (!live) {
-        if (opt.script.after_draw(renderer, frame_index, ui.library_behind()) ||
+        const bool sheet_busy = !replay.viewing() &&
+                                model.app.view_mode != etude::ViewMode::Falling &&
+                                songs.has_song() && sheet_view.preview_pending();
+        if (opt.script.after_draw(renderer, frame_index,
+                                  ui.library_behind() || ui.sheet_preview_behind() || sheet_busy) ||
             opt.audit.after_draw(renderer, frame_index)) {
             running = false;
         }

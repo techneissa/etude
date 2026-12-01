@@ -10,6 +10,7 @@
 #include "kit_colour.hpp"
 #include "kit_core.hpp"
 #include "kit_icon_toggle.hpp"
+#include "kit_internal.hpp"
 #include "kit_press.hpp"
 #include "kit_state.hpp"
 #include "kit_text.hpp"
@@ -62,21 +63,29 @@ void LearnScreen::draw_scales(Kit& k, UiModel& model, LearnPort& port, const Box
     });
     LearnCells cells = kScaleCells;
     cells.cell_min = type_need_;
-    const LearnCardLayout c = learn_card_layout(area, k.u, cells, learn_measure_tabs(k, 0));
+    const LearnCardLayout c = card_layout(k, area, cells, 0);
     ImDrawList* dl = ImGui::GetWindowDrawList();
+    // The settings' card, open, covers part of what is under it (a stacked card's, the header): that
+    // is not the audit's.
+    const bool covered = settings_open_ && c.column == LearnColumn::Popover;
+    audit::set_quiet(covered && c.stacked);
     if (draw_back(k, c.back, "##learn-back")) {
         back();
     }
-    label_at(k, dl, k.bold, k.s(tok::kTitle), c.title, LabelAlign::Left,
-             c.name_in_header ? col::kText2 : col::kText, "Scales");
+    if (c.title.w() > 0.0f) {
+        label_at(k, dl, k.bold, k.s(tok::kTitle), c.title, LabelAlign::Left,
+                 c.name_in_header ? col::kText2 : col::kText, "Scales");
+    }
     dl->AddLine({area.x0, c.header.y1}, {area.x1, c.header.y1}, u32(col::kHairline),
                 k.s(tok::kHairline));
     draw_tabs(k, model.look, c.tabs, c.tab_label, 0);
     // The body is drawn in its own unit: the card grows with a larger window.
     const float window_unit = k.u;
     k.u = learn_card_unit(area, window_unit);
-    // The settings' card, open, covers part of what is under it: that is not the audit's.
-    const bool covered = settings_open_ && c.column == LearnColumn::Popover;
+    draw_scale_name(k, app, c);
+    if (c.stacked) {
+        ImGui::PushClipRect({c.view.x0, c.view.y0}, {c.view.x1, c.view.y1}, true);
+    }
     audit::set_quiet(covered);
     draw_picker(k, app, c, &app.learn_root, app.learn_scale);
     draw_types(k, app, c);
@@ -88,11 +97,23 @@ void LearnScreen::draw_scales(Kit& k, UiModel& model, LearnPort& port, const Box
                   app.learn_hands == LearnHands::Left ? tok::kDisabledAlpha : 1.0f,
                   app.learn_hands == LearnHands::Right ? tok::kDisabledAlpha : 1.0f,
                   "No standard fingering for this scale", {&model.look, learn_section_colour(model.look, LearnSection::Scales)}, &lit);
-    draw_scale_name(k, app, c);
-    audit::set_quiet(false);
     draw_foot(k, app, port, c, false);
+    audit::set_quiet(false);
+    if (c.stacked) {
+        ImGui::PopClipRect();
+    }
     draw_drill(k, app, c, true);
     k.u = window_unit;
+}
+
+LearnCardLayout LearnScreen::card_layout(Kit& k, const Box& area, const LearnCells& cells, int tab) {
+    const LearnTabs tabs = learn_measure_tabs(k, tab);
+    const LearnCardLayout c = learn_card_layout(area, k.u, cells, tabs, card_scroll_.at * k.u);
+    if (!c.stacked || settings_open_) {
+        return c;
+    }
+    card_scroll_.pointer(k, c.view, c.max_scroll);
+    return learn_card_layout(area, k.u, cells, tabs, card_scroll_.at * k.u);
 }
 
 void LearnScreen::draw_tabs(Kit& k, const LookSettings& look, const std::array<Box, kLearnTabs>& tabs,
@@ -226,7 +247,7 @@ void LearnScreen::draw_hands(Kit& k, AppSettings& app, const LearnCardLayout& c)
         // A square as tall as Play, its face grown with it.
         const float face = hit.h() * (tok::kFace / tok::kHit);
         return hand_toggle_face(k, id, left, hit.x0, hit.cy(), hit.w(), hit.h(), face, on, true,
-                                true, false);
+                                true, false, tok::kCaption);
     };
     if (toggle("##learn-hand-left", true, c.hand_left, left_on)) {
         if (!left_on) {
@@ -302,15 +323,18 @@ void LearnScreen::strip_fades(Kit& k, const Box& view) {
 }
 
 int LearnScreen::draw_strip(Kit& k, const Box& view, const char* const* ids,
-                            const char* const* words, int count, int current) {
+                            const char* const* words, int count, int current, bool squared,
+                            const char* const* info, const InfoArt* art) {
     const float gap = k.s(tok::kHitGap);
+    // With `info`, each chip has an (i) at its right end, a dead gap past its own hit area.
+    const float reserve = info != nullptr ? k.s(tok::kHit) + gap : 0.0f;
     // The chips in their own widths, side by side: their places along the strip, in points.
     std::array<float, learn_tok::kMaxStrip> x0{};
     std::array<float, learn_tok::kMaxStrip> x1{};
     float at = 0.0f;
     for (int i = 0; i < count; ++i) {
         x0[static_cast<std::size_t>(i)] = at;
-        at += chip_width(k, nullptr, words[i]);
+        at += chip_width(k, nullptr, words[i]) + reserve;
         x1[static_cast<std::size_t>(i)] = at;
         at += gap;
     }
@@ -346,10 +370,19 @@ int LearnScreen::draw_strip(Kit& k, const Box& view, const char* const* ids,
         audit::set_quiet(was_quiet || !whole);
         ChipOpts o;
         o.on = i == current;
+        o.squared = squared;
+        o.reserve = reserve;
         o.hit_h = view.h();
         o.face_h = view.h() * (tok::kFace / tok::kHit);
         if (chip(k, ids[i], words[i], {left, view.y0}, o)) {
             tapped_place = i;
+        }
+        // An (i) whose face is scrolled out of the strip is not made at all.
+        const float info_x = right - k.s(tok::kHit) * 0.5f;
+        const float half_face = k.s(tok::kChip) * 0.5f;
+        if (info != nullptr && info_x - half_face < view.x1 && info_x + half_face > view.x0) {
+            info_button(k, info[i], {info_x, view.cy()}, nullptr, nullptr, 0.0f, 0.0f,
+                        art != nullptr ? &art[i] : nullptr);
         }
         audit::set_quiet(was_quiet);
     }

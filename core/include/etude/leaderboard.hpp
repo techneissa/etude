@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "etude/ear_record.hpp"
 #include "etude/progress.hpp"
 #include "etude/run_record.hpp"
 
@@ -54,6 +55,7 @@ struct ProfileRuns {
     // 0 when not known) and the daily goal they set (0: none).
     std::int64_t created_utc_s = 0;
     int goal_minutes = 0;
+    EarTally ear{}; // their Ear card answers added up
 };
 
 // A line of a leaderboard.

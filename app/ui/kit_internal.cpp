@@ -45,8 +45,9 @@ WrappedLabel wrap_label(ImFont* font, float size, std::string_view label, float 
     return out;
 }
 
-bool info_button(Kit& k, const char* text, ImVec2 centre, const char* icon_glyph,
-                 const ImVec4* ink, float glyph_size, float hit_up) {
+bool info_button(Kit& k, const char* text, ImVec2 centre, const char* icon_glyph, const ImVec4* ink,
+                 float glyph_size, float hit_up, const InfoArt* art) {
+    const char* name = art != nullptr && art->id != nullptr ? art->id : "##info";
     // The label's width and the row's height are fractional, so the button's centre is too; the
     // face and the glyph (whose pen is a whole pixel) are placed from a whole-pixel centre, so
     // the face is not half a pixel off the ink.
@@ -55,7 +56,7 @@ bool info_button(Kit& k, const char* text, ImVec2 centre, const char* icon_glyph
     const float hit_cy = centre.y - hit_up;
     ImGui::SetCursorScreenPos({centre.x - hit * 0.5f, hit_cy - hit * 0.5f});
     ImGui::PushID(text);
-    const bool pressed = ImGui::InvisibleButton("##info", {hit, hit});
+    const bool pressed = ImGui::InvisibleButton(name, {hit, hit});
     const ImGuiID id = ImGui::GetItemID();
     // A press that lands on an (i) is that (i)'s tap in the making: the frame's close-on-press
     // (`finish_frame`) leaves the bubble to the release, which opens, closes or switches it.
@@ -70,11 +71,11 @@ bool info_button(Kit& k, const char* text, ImVec2 centre, const char* icon_glyph
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const float half = k.s(tok::kChip) * 0.5f;
     const Box face{centre.x - half, centre.y - half, centre.x + half, centre.y + half};
-    audit::note("##info", {face.x0, face.y0}, {face.x1, face.y1});
-    draw_state(k, dl, "##info", face,
-               {centre.x - hit * 0.5f, hit_cy - hit * 0.5f, centre.x + hit * 0.5f,
-                hit_cy + hit * 0.5f},
-               st);
+    audit::note(name, {face.x0, face.y0}, {face.x1, face.y1});
+    draw_state(
+        k, dl, name, face,
+        {centre.x - hit * 0.5f, hit_cy - hit * 0.5f, centre.x + hit * 0.5f, hit_cy + hit * 0.5f},
+        st);
     glyph(k, dl, icon_glyph != nullptr ? icon_glyph : icon::kInfo, centre,
           glyph_size > 0.0f ? glyph_size : k.s(tok::kIconSm), state_ink(st, ink != nullptr ? *ink : col::kText3));
     if (pressed) {
@@ -82,6 +83,7 @@ bool info_button(Kit& k, const char* text, ImVec2 centre, const char* icon_glyph
         if (k.info_id == id) {
             k.info_text = text;
             k.info_in_settings = k.in_settings;
+            k.info_art = art != nullptr ? *art : InfoArt{};
         }
     }
     if (k.info_id == id) {

@@ -3,16 +3,17 @@
 // button beside the library's. While it is open the song is paused and silent, as with the library
 // and the settings. Its parts are laid out by learn_layout.hpp.
 //
-//   gallery   a 2x2 grid of tiles with a picture each (Scales and Chords over Ear and Melodies) and a
-//             Continue row that opens the scale the player looked at last.
+//   gallery   a 2x2 grid of tiles with a picture each (Scales and Chords over Ear and Melodies) and
+//             a Continue row that opens the scale the player looked at last.
 //   scales    the scale card (#370): pick a key (the ring of fifths, or the twelve keys as buttons;
 //             a small switch changes the look and the choice is kept per profile) and a scale type;
-//             the keys of the keyboard are lit in the card's colour for the scale and the fingers of both hands are
-//             numbered above and below; Listen sounds the scale up and down in the hands chosen with
-//             the two hand toggles. The key, type, hands and look are kept in the profile's settings
+//             the keys of the keyboard are lit in the card's colour for the scale and the fingers
+//             of both hands are numbered above and below; Listen sounds the scale up and down in
+//             the hands chosen with the two hand toggles. The key, type, hands and look are kept in
+//             the profile's settings
 //             (`learn_*`), so the card opens on the scale it was left on.
-//   ear       the ear card (#374, learn_ear_card.cpp): the piano plays a note or an interval and the
-//             player finds it on the keys.
+//   ear       the ear card (#374, learn_ear_card.cpp): the piano plays a note, an interval or a
+//             chord and the player finds it on the keys.
 //   melodies  the bundled pieces in tutorial paths (#375, learn_melodies.cpp): a tile for each, its
 //             progress the tile's border; a tap opens the piece in the normal player.
 #pragma once
@@ -27,6 +28,7 @@
 #include "learn_layout.hpp"
 #include "learn_melodies.hpp"
 #include "learn_port.hpp"
+#include "page_scroll.hpp"
 #include "library_port.hpp"
 
 #include "../library_row.hpp"
@@ -50,10 +52,12 @@ class LearnScreen {
     void open_melodies();
     void close();
     bool is_open() const { return open_; }
+    bool ear_open() const { return open_ && page_ == Page::Ear; }
     // Listen is sounding a scale (the keys light) or a finger is moving the Melodies page or coasting
     // on after it: the frame loop keeps drawing.
     bool listening() const {
-        return open_ && (playing_ || ear_sounding_ || (page_ == Page::Melodies && melodies_.moving()));
+        return open_ && (playing_ || ear_sounding_ || card_scroll_.drag.busy() ||
+                         (page_ == Page::Melodies && melodies_.moving()));
     }
     // A key pressed on a keyboard of the player's own: the ear card's answer, at the next draw.
     void note_on(int note);
@@ -97,13 +101,14 @@ class LearnScreen {
     void draw_ear(Kit& k, UiModel& model, LearnPort& port, const Box& area);
     void ear_left(Kit& k, const LookSettings& look, LearnPort& port, const EarLayout& e);
     void ear_streak(Kit& k, const LookSettings& look, const EarLayout& e);
-    void ear_pill(Kit& k, const EarLayout& e);
+    void ear_pill(Kit& k, const LookSettings& look, const EarLayout& e);
     void ear_disc(Kit& k, LearnPort& port, const EarLayout& e);
-    void ear_settings_row(Kit& k, AppSettings& app, const EarLayout& e);
-    void ear_settings_card(Kit& k, AppSettings& app, const EarLayout& e);
+    void ear_settings_row(Kit& k, AppSettings& app, const LookSettings& look, const EarLayout& e);
+    void ear_settings_card(Kit& k, AppSettings& app, const LookSettings& look, const EarLayout& e);
     void ear_modes(Kit& k, AppSettings& app, const EarLayout& e);
-    int ear_keys(Kit& k, const EarLayout& e);
+    int ear_keys(Kit& k, const LookSettings& look, const EarLayout& e);
     void ear_foot(Kit& k, LearnPort& port, const EarLayout& e);
+    void ear_session_panel(Kit& k, const EarLayout& e);
     void ear_press(Kit& k, LearnPort& port, int note, bool sound);
     void ear_hear(Kit& k, LearnPort& port, const EarQuestion& question);
     void ear_next(Kit& k, LearnPort& port);
@@ -111,6 +116,9 @@ class LearnScreen {
     // changes the page.
     void draw_tabs(Kit& k, const LookSettings& look, const std::array<Box, kLearnTabs>& tabs,
                    const std::array<bool, kLearnTabs>& labels, int shown);
+    // The scale or chord card's layout for this frame (`tab` its header tab), a stacked card's page
+    // scrolled by the pointer first.
+    LearnCardLayout card_layout(Kit& k, const Box& area, const LearnCells& cells, int tab);
     // The key picker for `root`, the keys spelled as a `spelling` scale's.
     void draw_picker(Kit& k, AppSettings& app, const LearnCardLayout& c, int* root,
                      ScaleType spelling, const KeyRingOpts& ring = {});
@@ -135,10 +143,14 @@ class LearnScreen {
                      float label_pt);
     void listen(Kit& k, AppSettings& app, LearnPort& port, bool chords);
     void practise(Kit& k, AppSettings& app, LearnPort& port, bool chords);
+    // A settings card at `box`, on a layer of its own over the page, so a tap on it reaches nothing
+    // under it. The card's controls follow where it returns true, then ImGui::EndChild() either way.
+    bool begin_card_layer(Kit& k, const char* id, const Box& box);
     // The `count` chips (`ids`, `words`) in the strip `view`, scrolling sideways, the chip `current`
     // lit and kept in view; the place of the one tapped this frame, else -1.
     int draw_strip(Kit& k, const Box& view, const char* const* ids, const char* const* words,
-                   int count, int current);
+                   int count, int current, bool squared = false, const char* const* info = nullptr,
+                   const InfoArt* art = nullptr);
     void strip_pointer(Kit& k, const Box& view);
     void strip_fades(Kit& k, const Box& view);
     const ChordDiagram& chord_view(const AppSettings& app);
@@ -165,6 +177,8 @@ class LearnScreen {
     // draw, and the question's sound (its disc pulses while it plays).
     EarSession ear_{1};
     bool ear_seeded_ = false;
+    std::uint64_t ear_record_serial_ =
+        ~std::uint64_t{0};    // the history record `ear_` was started from
     bool ear_failed_ = false; // the settings cannot make a question: not asked again until they change
     std::array<int, 8> ear_in_{};
     int ear_in_n_ = 0;
@@ -189,6 +203,8 @@ class LearnScreen {
     double play_until_ = 0.0; // the clock (Kit::now) when the scale ends
     double play_t0_ = 0.0;    // and when Listen was tapped, which the lit keys are timed from
     bool settings_open_ = false; // the Popover column's settings card is up
+    PageScroll card_scroll_;     // a stacked card's page (scales, chords, ear),
+    Page scrolled_ = Page::Gallery; // and the card it was scrolled on
     float type_need_ = 0.0f; // the widest type name in the chips' font, design points (cell need)
 };
 

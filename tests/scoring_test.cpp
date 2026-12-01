@@ -3,9 +3,12 @@
 // is counted apart, a chord waits for every key, only the practised hand is graded, release, pedal
 // and velocity 0 are not presses, a queued press at a seek, loop or song switch is not wrong, a run
 // with no play is not saved, damaged run records are refused.
+#include "ear_session.hpp"
 #include "etude/ear_training.hpp"
 #include "etude/evaluator.hpp"
 #include "etude/keyboard.hpp"
+#include "etude/look.hpp"
+#include "etude/medal_eval.hpp"
 #include "etude/run_columns.hpp"
 #include "etude/run_record.hpp"
 #include "etude/run_score.hpp"
@@ -18,6 +21,7 @@
 #include "song_practice_sync.hpp"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <doctest/doctest.h>
@@ -26,6 +30,7 @@
 #include <random>
 #include <thread>
 #include <tuple>
+#include <vector>
 
 namespace {
 
@@ -501,6 +506,82 @@ TEST_CASE("ear answers: a right answer is graded right and a wrong one wrong") {
     const EarQuestion up{.kind = EarQuestionKind::Interval, .first = 60, .second = 67};
     CHECK(check_pitch_answer(up, 67));
     CHECK_FALSE(check_pitch_answer(up, 60));
+}
+
+TEST_CASE("ear chord: all notes are right, one outside is wrong, a repeat or a part keeps asking") {
+    // A row's presses: 0, 1, 2 the asked chord's notes from the root; kOutside a semitone over the
+    // root (in no triad); kTopUp the top note an octave up.
+    constexpr int kOutside = 3;
+    constexpr int kTopUp = 4;
+    struct Row {
+        std::vector<int> presses;
+        bool any_octave;
+        EarPhase after;
+    };
+    for (const Row& row :
+         {Row{{0, 1, 2}, false, EarPhase::Right}, Row{{2, 0, 1}, false, EarPhase::Right},
+          Row{{0, kOutside}, false, EarPhase::Wrong}, Row{{0, 0, 1}, false, EarPhase::Asked},
+          Row{{0, 0, 1, 2}, false, EarPhase::Right}, Row{{0, 1}, false, EarPhase::Asked},
+          Row{{0, 1, kTopUp}, true, EarPhase::Right},
+          Row{{0, 1, kTopUp}, false, EarPhase::Wrong}}) {
+        EarConfig config;
+        config.mode = LearnEarMode::Chord;
+        config.any_octave = row.any_octave;
+        EarSession session(2); // seeded: every row is asked the same chord, D#4 minor
+        session.configure(config);
+        REQUIRE(session.next());
+        const EarChordTones tones = ear_chord_tones(session.question());
+        REQUIRE(tones.size() == 3);
+        REQUIRE(tones[2] + 12 <= session.view_top()); // the octave up is on the keys
+        const std::array<int, 5> keys{tones[0], tones[1], tones[2], tones[0] + 1, tones[2] + 12};
+        for (const int press : row.presses) {
+            session.press(keys[static_cast<std::size_t>(press)]);
+        }
+        CHECK(session.phase() == row.after);
+    }
+}
+
+TEST_CASE("ear spelling: follows Black keys setting (by key, sharps, flats)") {
+    const EarQuestion eb_min{.kind = EarQuestionKind::Chord, .first = 63, .chord = ChordQuality::Minor};
+    const EarQuestion fs_maj{.kind = EarQuestionKind::Chord, .first = 66, .chord = ChordQuality::Major};
+    const EarQuestion bb_maj{.kind = EarQuestionKind::Chord, .first = 70, .chord = ChordQuality::Major};
+    const EarQuestion cs_min{.kind = EarQuestionKind::Chord, .first = 61, .chord = ChordQuality::Minor};
+    const EarQuestion db_maj{.kind = EarQuestionKind::Chord, .first = 61, .chord = ChordQuality::Major};
+    const EarQuestion c_dom7{.kind = EarQuestionKind::Chord, .first = 60, .chord = ChordQuality::Dominant7};
+    const EarQuestion fs_maj7{.kind = EarQuestionKind::Chord, .first = 66, .chord = ChordQuality::Major7};
+    const EarQuestion note_cs{.kind = EarQuestionKind::Note, .first = 61, .second = 61};
+    struct Row {
+        EarQuestion q;
+        int note;
+        NameSpelling spelling;
+        const char* want;
+    };
+    for (const Row& row : {
+             Row{eb_min, 63, NameSpelling::ByKey, "Eb"},
+             Row{eb_min, 66, NameSpelling::ByKey, "Gb"},
+             Row{eb_min, 70, NameSpelling::ByKey, "Bb"},
+             Row{eb_min, 61, NameSpelling::ByKey, "Db"},
+             Row{eb_min, 63, NameSpelling::Sharps, "D#"},
+             Row{eb_min, 66, NameSpelling::Sharps, "F#"},
+             Row{eb_min, 63, NameSpelling::Flats, "Eb"},
+             Row{fs_maj, 66, NameSpelling::ByKey, "F#"},
+             Row{fs_maj, 70, NameSpelling::ByKey, "A#"},
+             Row{fs_maj, 73, NameSpelling::ByKey, "C#"},
+             Row{fs_maj, 66, NameSpelling::Sharps, "F#"},
+             Row{fs_maj, 66, NameSpelling::Flats, "Gb"},
+             Row{fs_maj, 70, NameSpelling::Flats, "Bb"},
+             Row{bb_maj, 70, NameSpelling::ByKey, "Bb"},
+             Row{bb_maj, 70, NameSpelling::Sharps, "A#"},
+             Row{cs_min, 61, NameSpelling::ByKey, "C#"},
+             Row{db_maj, 61, NameSpelling::ByKey, "Db"},
+             Row{c_dom7, 70, NameSpelling::ByKey, "Bb"},
+             Row{fs_maj7, 77, NameSpelling::ByKey, "F"},
+             Row{note_cs, 61, NameSpelling::ByKey, "C#"},
+             Row{note_cs, 61, NameSpelling::Sharps, "C#"},
+             Row{note_cs, 61, NameSpelling::Flats, "Db"},
+         }) {
+        CHECK(ear_note_spelling(row.q, row.note, row.spelling) == row.want);
+    }
 }
 
 TEST_CASE("wait: the song holds at a chord and goes on when all its keys are down at once") {
@@ -1819,6 +1900,58 @@ TEST_CASE("a run keeps the profile it was played under") {
     CHECK(runs[0].profile_id == 3);
     c.set_profile(0, now); // not a profile: ignored
     CHECK(c.profile_id() == 3);
+}
+
+TEST_CASE("each Ear medal counts its own answers") {
+    constexpr auto kNote = LearnEarMode::Note;
+    constexpr auto kUp = LearnEarMode::IntervalUp;
+    constexpr auto kDown = LearnEarMode::IntervalDown;
+    constexpr auto kChord = LearnEarMode::Chord;
+    struct Answer {
+        LearnEarMode mode;
+        bool correct;
+        bool hinted = false;
+    };
+    struct Row {
+        const char* what;
+        std::vector<Answer> answers;
+        std::array<std::int64_t, 4> counted; // Good Ear, Listener, All Rounder, Chord Ear
+    };
+    const std::vector<Row> rows{
+        {"nothing answered", {}, {0, 0, 0, 0}},
+        {"a wrong answer ends the run in a row",
+         {{kNote, true}, {kNote, true}, {kNote, false}, {kNote, true}},
+         {2, 3, 0, 0}},
+        {"a hinted right answer neither adds to the run nor ends it, and still counts as right",
+         {{kNote, true}, {kNote, true, true}, {kNote, true}},
+         {2, 3, 0, 0}},
+        {"a wrong answer after a hint ends the run",
+         {{kNote, true}, {kNote, false, true}, {kNote, true}},
+         {1, 2, 0, 0}},
+        {"All Rounder is the mode with the fewest right",
+         {{kNote, true}, {kUp, true}, {kDown, true}, {kChord, true}, {kNote, true}, {kUp, true}},
+         {6, 6, 1, 1}},
+        {"three modes of four",
+         {{kNote, true}, {kUp, true}, {kDown, true}, {kChord, false}},
+         {3, 3, 0, 0}},
+        {"Chord Ear takes chords found without a hint",
+         {{kChord, true}, {kChord, true, true}, {kChord, false}, {kChord, true}},
+         {1, 3, 0, 2}},
+    };
+    constexpr std::array<Achievement, 4> kMedals{Achievement::GoodEar, Achievement::Listener,
+                                                 Achievement::AllRounder, Achievement::ChordEar};
+    for (const Row& row : rows) {
+        CAPTURE(row.what);
+        MedalContext context;
+        for (const Answer& a : row.answers) {
+            context.ear.add({0, a.mode, a.correct, a.hinted});
+        }
+        const MedalSet set = evaluate_medals({}, context);
+        for (std::size_t i = 0; i < kMedals.size(); ++i) {
+            CAPTURE(i);
+            CHECK(set.value_of(kMedals[i]) == row.counted[i]);
+        }
+    }
 }
 
 } // namespace

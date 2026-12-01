@@ -107,11 +107,11 @@ void points_badge(Kit& k, ImDrawList* dl, ImVec2 centre, float d, std::uint32_t 
     dl->AddCircleFilled(centre, d * 0.5f, u32(with_alpha(own, 0.22f)));
     dl->AddCircle(centre, d * 0.5f - k.s(tok::kFocusRing) * 0.5f, u32(own), 0, k.s(tok::kFocusRing));
     const std::string words = etude::thousands(points);
-    float size = std::min(k.s(tok::kTitle), d * pg::kBadgeTextShare);
+    float size = label_size(std::min(k.s(tok::kTitle), d * pg::kBadgeTextShare));
     const float limit = d * pg::kBadgeInkShare;
-    const float wide = text_size(k.bold, size, words.c_str()).x;
+    const float wide = label_width(k.bold, size, words.c_str());
     if (wide > limit) {
-        size *= limit / wide;
+        size = std::floor(size * limit / wide);
     }
     label_at(k, dl, k.bold, size, {centre.x - d * 0.5f, centre.y - d * 0.5f, centre.x + d * 0.5f, centre.y + d * 0.5f},
              LabelAlign::Centre, col::kText, words.c_str());
@@ -529,23 +529,27 @@ void ProgressPage::draw_house_row(Kit& k, ImDrawList* dl, const Box& row, const 
     const float text_x = c.x + d * 0.5f + gap;
     const float lead = k.s(tok::kIconSm) + k.s(tok::kS1);
     const float need = lead + widest_word(k.regular, label_size(k.s(tok::kCaption)), streak);
-    char who_name[128];
-    std::snprintf(who_name, sizeof who_name, "%s%s", who.name.c_str(), mine ? " (you)" : "");
+    FitText who_name;
+    who_name.assign(who.name);
+    if (mine) {
+        who_name.append(" (you)");
+    }
     // A long name takes width from the bar, up to half the row.
     const float floor = label_size(k.s(tok::kCaption));
-    const float name_w = std::min(label_width(k.bold, floor, who_name), row.w() * 0.5f);
+    const float name_w = std::min(label_width(k.bold, floor, who_name.c_str()), row.w() * 0.5f);
     const float text_w = std::max(std::min(k.s(pg::kHouseTextW), (row.w() - 2.0f * pad) * 0.38f),
                                   std::min(std::max(need, name_w), row.x1 - pad - text_x));
     const Box text{text_x, row.y0, text_x + text_w, row.y1};
     const int title = p.medals.title();
     const float one_name = k.s(pg::kHouseName) * pg::kHouseNameLine;
-    const std::size_t name_lines = wrapped_count(k.bold, floor, who_name, text_w);
+    const std::size_t name_lines = wrapped_count(k.bold, floor, who_name.view(), text_w);
     const float name_line =
         name_lines <= 1 ? one_name : std::max(one_name, lines_height(floor, name_lines));
     const float one_line = k.s(pg::kHouseStreak) * pg::kHouseStreakLine;
     // A name that leaves no room for the streak stands alone.
     if (lay.house_slim || need > text_w || name_line + one_line > row.h()) {
-        name_title_medal(k, dl, text, k.s(pg::kHouseName), who_name, title, state_ink(st, col::kText));
+        name_title_medal(k, dl, text, k.s(pg::kHouseName), who_name.c_str(), title,
+                         state_ink(st, col::kText));
     } else {
         const float freeze_room =
             draw_freezes(k, dl, {0.0f, 0.0f}, k.s(pg::kHouseStreak), 0, true) + k.s(tok::kS2);
@@ -561,7 +565,7 @@ void ProgressPage::draw_house_row(Kit& k, ImDrawList* dl, const Box& row, const 
         const SteppedLines tail = face_lines(k.regular, k.s(pg::kHouseStreak), k.s(tok::kCaption),
                                              streak, words_w, streak_line);
         name_title_medal(k, dl, {text.x0, top - name_line, text.x1, top}, k.s(pg::kHouseName),
-                         who_name, title, state_ink(st, col::kText));
+                         who_name.c_str(), title, state_ink(st, col::kText));
         const float flame = k.s(tok::kIconSm);
         glyph(k, dl, icon::kFlame, {text.x0 + flame * 0.5f, top + streak_line * 0.5f}, flame,
               p.streak.current > 0 ? progress_col::kFlame : col::kText3);

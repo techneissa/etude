@@ -52,7 +52,8 @@ struct EditorLayout {
 };
 
 // Lays the editor out inside `area`. The note area takes what the other rows leave; the loupe
-// shrinks to kEditorLoupeMin before the note area drops under kEditorMinRoll.
+// shrinks to kEditorLoupeMin before the note area drops under kEditorMinRoll. Where the other rows
+// do not fit `area` even so, the loupe is left out (its rect is empty).
 EditorLayout editor_layout(const RectF& area, float u);
 
 // ---- The lane: the editor's roll docked under the section band

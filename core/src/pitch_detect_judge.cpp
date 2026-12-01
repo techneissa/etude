@@ -112,7 +112,7 @@ PitchDetector::Impl::Candidate PitchDetector::Impl::judge(const dsp::LagCandidat
         confidence = 0.0f;
     } else if (fundamental < kWeakFundamentalShare && before_length > 0) {
         const auto e = dsp::fresh_evidence(before_analyzer, growth_after(), hz, b, max_hz);
-        if (e.grown_fundamental < kOwnFundamentalShare * e.grown_strongest) {
+        if (e.grown_fundamental < kOwnGrowthShare * e.grown_strongest) {
             confidence = 0.0f;
         }
     }

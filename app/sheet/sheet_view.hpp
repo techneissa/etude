@@ -13,7 +13,9 @@
 #include "text.hpp"
 
 #include "etude/look.hpp"
-#include "etude/session_state.hpp"
+#include "etude/note_window.hpp"
+#include "etude/sections.hpp"
+#include "etude/session_modes.hpp"
 #include "etude/sheet_map.hpp"
 #include "etude/sheet_names.hpp"
 #include "etude/sheet_target.hpp"
@@ -26,6 +28,7 @@
 
 #include <array>
 #include <cstdint>
+#include <deque>
 #include <functional>
 #include <memory>
 #include <string>
@@ -35,6 +38,7 @@
 namespace etude::app {
 
 class SongController;
+struct SheetInks; // the paper's colours (sheet_view_internal.hpp)
 
 // Whether sheet music can be shown for the open song, for the view switch.
 struct SheetOffer {
@@ -78,11 +82,20 @@ class SheetView {
 
     // Follows the open song (a new one starts afresh). Call first each frame.
     void sync_song(const SongController& songs, std::int64_t now_ns);
-    // The reading helps and how they read (LookSettings: names_on_sheet, sheet_note_colours and
-    // the naming and note colours they follow) and the screen's density, for the names' smallest
-    // size. Only notes the change (the names and colours are made when a score needs them); call
-    // each frame before update().
+    // Uses a caller-provided song directly (the Settings > Sheet music live preview).
+    void set_song(std::shared_ptr<const LoadedSong> song, std::uint32_t serial);
+    // The song currently held and its serial (for sharing with the settings preview).
+    const std::shared_ptr<const LoadedSong>& song() const { return song_; }
+    std::uint32_t song_serial() const { return song_serial_; }
+    // The reading helps and how they read (LookSettings: names_on_sheet, sheet_note_colours,
+    // sections_on_sheet and the naming and colours they follow, the paper and the played notes'
+    // fade) and the screen's density, for
+    // the names' smallest size. Only notes the change (the names and colours are made when a score
+    // needs them); call each frame before update().
     void set_helps(const LookSettings& look, float px_per_mm);
+    // The open song's sections, from SectionsController: only copies when `revision` changes. Call
+    // each frame before name_room() and update().
+    void set_sections(const SongSections& sections, std::uint32_t revision);
     // The open song has notes for both hands: it is engraved on a grand staff.
     bool two_staves() const { return two_staves_; }
     // The room its note names take in the plan (none while names are off): lanes for the song's
@@ -96,6 +109,13 @@ class SheetView {
     // cursor and colours the marks.
     void update(const SongController& songs, const SheetPlan& engrave, const SheetPlan& shown,
                 std::int64_t now_ns, bool reduced_effects);
+    // Updates the view as a preview at `position_s`: the cursor there, every note before it
+    // played, no gestures.
+    void update_preview(const SheetPlan& plan, double position_s, std::int64_t now_ns,
+                        bool reduced_effects);
+    // True while the preview's engraving or visible system picture is still in flight.
+    bool preview_pending() const;
+    SDL_FColor paper() const;
     // Draws the paper, the systems and the cursor into `shown.sheet`.
     void draw(const SheetPlan& shown);
 
@@ -128,6 +148,24 @@ class SheetView {
         Picture picture;  // system -1: none on its way
         int textures = 0; // made and filled
     };
+    static constexpr std::uint32_t kNoSectionSlot = ~std::uint32_t{0};
+    struct SectionCut {
+        std::size_t section = 0;
+        float x = 0.0f;
+    };
+    struct SectionBadge {
+        std::size_t section = 0;
+        RectF box;
+        float accent_w = 0.0f;
+        float pad_x = 0.0f;
+        float line_gap = 0.0f;
+        std::uint32_t slot_index = kNoSectionSlot;
+        std::uint32_t slot2_index = kNoSectionSlot;
+    };
+    struct SystemSections {
+        std::vector<SectionCut> cuts;
+        std::vector<SectionBadge> badges;
+    };
     struct Engraving {
         std::uint64_t generation = 0;
         bool ready = false;
@@ -136,8 +174,13 @@ class SheetView {
         SheetMap map;
         std::vector<std::vector<std::uint32_t>> marks_of_system; // note and stem marks
         std::vector<Picture> pictures;
+        std::vector<std::uint8_t> mark_hand; // per mark: 0 no hand, 1 right, 2 left
         std::vector<SheetNames> names; // per system, placed for `names_serial`
         std::uint32_t names_serial = 0;
+        std::vector<SystemSections> sections; // per system, placed for `sections_serial`
+        std::uint32_t sections_serial = 0;
+        int sections_run = -1;
+        bool sections_repeat_conflict = false;
         std::vector<int> box_of_written; // written bar -> its SheetBar (index), -1 for none
     };
 
@@ -147,14 +190,24 @@ class SheetView {
     const Picture* picture_of(const Engraving& e, int system) const;
     Engraving* engraving_of(std::uint64_t generation); // front_ or back_, null for neither
     void take_results(std::int64_t now_ns);
+    void find_mark_hands(Engraving& e) const;
     void upload_texture(std::int64_t now_ns);
     void ask_pictures(Engraving& e, int cursor_system);
     void picture_failed();
-    void colour_marks(const SongController& songs, const Engraving& e, int system, double tick);
+    void reset_song_state(std::uint32_t serial, bool has_song);
+    void request_engrave(const SheetPlan& engrave, std::int64_t now_ns);
+    void promote_back(int top, std::int64_t now_ns);
+    void update_helps_layout(const SheetPlan& shown);
+    // `songs` null: the preview, where every note up to the cursor counts as played.
+    void colour_marks(const SongController* songs, const Engraving& e, int system, double tick);
+    void colour_shown(const SongController* songs, const SheetPlan& shown);
+    void turn_to_cursor(std::int64_t now_ns, bool reduced_effects);
+    void step_clock(std::int64_t now_ns, bool reduced_effects);
     void draw_system(const Engraving& e, const Picture* pic, int system, float x, float y,
                      float scale, const SheetPlan& plan);
     void ready_helps();
     void place_names(Engraving& e);
+    void place_sections(Engraving& e, int active_run);
     void run_gestures(const SongController& songs, std::int64_t now_ns);
     void drop_gesture(); // whatever touch is in progress, and its events
     // The system and the x in its picture under a window pixel, from the last draw; false off it.
@@ -162,6 +215,8 @@ class SheetView {
     void draw_loop_band(const Engraving& e, int first_bar, int last_bar, bool dragging);
     void draw_rings(const Engraving& e, const Picture& pic, int system, float x, float y, float scale);
     void draw_names(const Engraving& e, int system, float x, float y, float scale);
+    void draw_section_cuts(const Engraving& e, int system, float x, float y, float scale);
+    void draw_sections(const Engraving& e, int system, float x, float y, float scale);
     // The text of name `n` at `px`, made the first time (null for a "…" or no such name).
     TextSlot* name_slot(const Engraving& e, const SheetName& n, float px);
 
@@ -174,6 +229,7 @@ class SheetView {
     std::uint64_t next_generation_ = 1;
     std::uint64_t asked_ = 0; // the generation of the last job sent
     EngraveOptions asked_options_;
+    SheetSize asked_sheet_size_ = SheetSize::Medium;
     std::int64_t want_since_ns_ = 0; // when the size wanted last changed
     EngraveOptions want_options_;
     std::int64_t song_job_ns_ = 0;
@@ -209,6 +265,10 @@ class SheetView {
     // The reading helps: what they follow, and what was made of it (per MIDI key).
     bool names_on_ = false;
     bool colours_on_ = false;
+    bool sections_on_ = true;
+    bool fade_played_ = false;
+    const SheetInks* inks_; // the paper chosen
+    std::array<SDL_FColor, 3> hand_ink_{}; // a note still to play, by Engraving::mark_hand
     LookSettings helps_look_;   // the look the helps read, as last seen
     bool helps_primed_ = false;
     bool naming_dirty_ = true;  // the names must be made again before they are drawn
@@ -218,6 +278,13 @@ class SheetView {
     float name_width_px_ = 0.0f; // placed for
     float name_margin_px_ = 0.0f; // ... and the paper's margin (a tall system draws smaller)
     std::uint32_t names_serial_ = 1; // bumped when the names or their size rule change
+    bool sections_primed_ = false;
+    std::uint32_t sections_revision_ = 0;
+    std::uint32_t sections_serial_ = 1;
+    std::vector<Section> sections_;
+    std::vector<std::string> section_texts_;
+    std::deque<TextSlot> section_slots_;
+    std::vector<SheetSectionAnchor> section_anchors_; // scratch for placing
     SheetNameTexts names_;       // the names' words and widths, made by ready_helps()
     float line_em_ = 1.2f;       // the font's line height per pixel of size
     SheetNameStacks stacks_;        // the song's tallest stacks of names, above and below

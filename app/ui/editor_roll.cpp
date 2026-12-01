@@ -9,7 +9,6 @@
 #include "icons.hpp"
 #include "kit_colour.hpp"
 #include "kit_core.hpp"
-#include "kit_fit.hpp"
 #include "kit_motion.hpp"
 #include "kit_state.hpp"
 #include "kit_text.hpp"
@@ -53,7 +52,9 @@ void dashed_v(ImDrawList* dl, float x, float y0, float y1, ImU32 colour, float t
 // A small pill with text, centred on `centre.x` and kept inside [min_x, max_x]: where it goes
 // (readout_pill_rect) and the drawing of it.
 RectF pill_rect(const Kit& k, ImVec2 centre, float min_x, float max_x, const std::string& text) {
-    const ImVec2 ts = text_size(k.bold, k.s(tok::kCaption), text.c_str());
+    const float size = k.s(tok::kCaption);
+    const ImVec2 ts{label_width(k.bold, size, text.c_str()),
+                    text_size(k.bold, size, text.c_str()).y};
     return readout_pill_rect(centre.x, centre.y, min_x, max_x, ts.x, ts.y, k.s(6.0f), k.s(3.0f));
 }
 void label_pill(const Kit& k, ImDrawList* dl, ImVec2 centre, float min_x, float max_x,
@@ -130,11 +131,11 @@ void SectionEditor::roll(Kit& k, const SectionsView& v, const EditorLayout& l) {
                     u32({1, 1, 1, g.bar ? 0.10f : 0.045f}), 1.0f);
         if (g.bar && x - last_label_x >= k.s(34.0f)) {
             const std::string n = std::to_string(g.bar_number);
-            const ImVec2 ts = text_size(k.regular, cap * 0.9f, n.c_str());
-            const RectF box{x + k.s(3.0f), l.ruler.y, ts.x, l.ruler.h};
-            if (x + k.s(3.0f) + ts.x < axis1 && !ruler_label_hidden(box, readout, k.s(2.0f))) {
+            const float tw = label_width(k.regular, cap * 0.9f, n.c_str());
+            const RectF box{x + k.s(3.0f), l.ruler.y, tw, l.ruler.h};
+            if (x + k.s(3.0f) + tw < axis1 && !ruler_label_hidden(box, readout, k.s(2.0f))) {
                 label_at(k, dl, k.regular, cap * 0.9f,
-                         {x + k.s(3.0f), l.ruler.y, x + k.s(3.0f) + ts.x, l.ruler.bottom()},
+                         {x + k.s(3.0f), l.ruler.y, x + k.s(3.0f) + tw, l.ruler.bottom()},
                          LabelAlign::Left, col::kText3, n.c_str());
                 last_label_x = x;
             }
@@ -181,19 +182,60 @@ void SectionEditor::roll(Kit& k, const SectionsView& v, const EditorLayout& l) {
         draw_state(k, dl, "##band", face, cell, st, Idle::None, tok::kRadiusInner);
         const float left = band_name_left(l, view_, r.start_s, reach);
         const float room = b - left - k.s(4.0f);
-        if (room >= k.s(28.0f)) {
-            const float size = k.s(tok::kLabel);
-            const FitText shown = fit(sel ? k.bold : k.regular, size, r.label, room - k.s(12.0f));
-            const ImVec2 ts = text_size(sel ? k.bold : k.regular, size, shown.c_str());
-            const float w = ts.x + k.s(14.0f);
-            name_w_[i] = w;
-            const float pill_h = k.s(30.0f);
+        const float text_room = room - k.s(14.0f);
+        const float max_pill_h = std::max(k.s(30.0f), face.h() - k.s(tok::kS1));
+        const float max_text_h = std::max(1.0f, max_pill_h - k.s(tok::kS1));
+        if (text_room >= k.s(14.0f)) {
+            ImFont* font = sel ? k.bold : k.regular;
+            const float one_size = label_size(k.s(tok::kLabel));
+            const float one_w = label_width(font, one_size, r.label.c_str());
             const float cy = (l.bands.y + l.bands.bottom()) * 0.5f;
-            dl->AddRectFilled({left, cy - pill_h * 0.5f}, {left + w, cy + pill_h * 0.5f},
-                              u32({0.0f, 0.0f, 0.0f, 0.28f}), pill_h * 0.5f);
-            label_at(k, dl, sel ? k.bold : k.regular, size,
-                     {left + k.s(7.0f), cy - pill_h * 0.5f, left + w, cy + pill_h * 0.5f},
-                     LabelAlign::Left, col::kText, shown.c_str());
+            if (one_w <= text_room + 0.5f) {
+                const float w = std::min(room, one_w + k.s(14.0f));
+                const float pill_h = k.s(30.0f);
+                name_w_[i] = w;
+                dl->AddRectFilled({left, cy - pill_h * 0.5f}, {left + w, cy + pill_h * 0.5f},
+                                  u32({0.0f, 0.0f, 0.0f, 0.28f}), pill_h * 0.5f);
+                label_at(k, dl, font, one_size,
+                         {left + k.s(7.0f), cy - pill_h * 0.5f, left + w - k.s(7.0f),
+                          cy + pill_h * 0.5f},
+                         LabelAlign::Left, col::kText, r.label.c_str());
+            } else {
+                // Quantise the wrap width while panning so bands at the screen edge reuse cached
+                // wrapped lines instead of allocating on every frame.
+                const float step = std::max(1.0f, k.s(tok::kS3));
+                const float wrap_w = std::floor(text_room / step) * step;
+                const float floor = label_size(k.s(tok::kCaption));
+                const bool fits_floor =
+                    wrap_w >= k.s(14.0f) && widest_word(font, floor, r.label) <= wrap_w + 0.5f &&
+                    lines_ink_height(floor, wrapped_count(font, floor, r.label, wrap_w)) <=
+                        max_text_h;
+                if (fits_floor) {
+                    const SteppedLines shown =
+                        face_lines(font, one_size, floor, r.label, wrap_w, max_text_h);
+                    if (shown.lines != nullptr && !shown.lines->empty() &&
+                        widest_line(font, shown.size, *shown.lines) <= wrap_w + 0.5f) {
+                        const float w = std::min(
+                            room, widest_line(font, shown.size, *shown.lines) + k.s(14.0f));
+                        name_w_[i] = w;
+                        const float pill_h =
+                            shown.lines->size() <= 1
+                                ? k.s(30.0f)
+                                : std::clamp(lines_ink_height(shown.size, shown.lines->size()) +
+                                                 k.s(tok::kS2),
+                                             k.s(30.0f), max_pill_h);
+                        const float radius =
+                            shown.lines->size() <= 1 ? pill_h * 0.5f : k.s(tok::kRadiusMd);
+                        dl->AddRectFilled({left, cy - pill_h * 0.5f},
+                                          {left + w, cy + pill_h * 0.5f},
+                                          u32({0.0f, 0.0f, 0.0f, 0.28f}), radius);
+                        label_lines(k, dl, font, shown.size,
+                                    {left + k.s(7.0f), cy - pill_h * 0.5f, left + w - k.s(7.0f),
+                                     cy + pill_h * 0.5f},
+                                    LabelAlign::Left, col::kText, *shown.lines);
+                    }
+                }
+            }
         }
     }
 

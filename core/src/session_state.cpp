@@ -37,7 +37,14 @@ constexpr std::array<std::string_view, 2> kLearnPickerNames{"ring", "keys"};
 constexpr std::array<std::string_view, 3> kLearnHandsNames{"both", "right", "left"};
 constexpr std::array<std::string_view, 3> kLearnDirectionNames{"up", "down", "up_down"};
 constexpr std::array<std::string_view, 4> kLearnEarModeNames{"note", "interval_up", "interval_down",
-                                                             "together"};
+                                                             "chord"};
+// A choice an older version wrote under another name, read as the one that replaced it.
+struct RenamedChoice {
+    std::string_view key;
+    std::string_view old;
+    std::string_view now;
+};
+constexpr std::array<RenamedChoice, 1> kRenamedChoices{{{"learn_ear_mode", "together", "chord"}}};
 constexpr std::array<std::string_view, 24> kLearnChordNames{
     "none",          "major",       "minor",          "diminished",   "augmented",
     "sus2",          "sus4",        "dominant7",      "major7",       "minor7",
@@ -439,8 +446,14 @@ class Reader {
         if (e == nullptr) {
             return;
         }
+        std::string_view value = e->value;
+        for (const RenamedChoice& renamed : kRenamedChoices) {
+            if (renamed.key == key && renamed.old == value) {
+                value = renamed.now;
+            }
+        }
         for (std::size_t i = 0; i < names.size(); ++i) {
-            if (names[i] == e->value) {
+            if (names[i] == value) {
                 v = static_cast<E>(i);
                 return;
             }
@@ -587,6 +600,9 @@ template <class V, class S> void visit_app(V& v, S& s) {
     v.boolean("metronome_accent", s.metronome_accent);
     v.choice("metronome_subdivision", s.metronome_subdivision, Names(kSubdivisionNames));
     v.boolean("metronome_pulse", s.metronome_pulse);
+    v.boolean("medal_animation", s.medal_animation);
+    v.boolean("medal_corner", s.medal_corner);
+    v.integer("medal_close_s", s.medal_close_s, 0, kMaxMedalCloseS);
     v.boolean("accompaniment", s.accompaniment);
     v.integer("accompaniment_volume", s.accompaniment_volume, 0, kMaxAccompanimentVolume);
     v.boolean("bar_pinned", s.bar_pinned);
@@ -638,6 +654,7 @@ template <class V, class S> void visit_app(V& v, S& s) {
     v.integer("learn_ear_octave", s.learn_ear_octave, 1, 6);
     v.boolean("learn_ear_any_octave", s.learn_ear_any_octave);
     v.integer("learn_ear_max", s.learn_ear_max, 2, 12);
+    v.integer("learn_ear_chords", s.learn_ear_chords, 1, 3);
     v.integer("learn_chord_root", s.learn_chord_root, 0, 11);
     v.choice("learn_chord", s.learn_chord, Names(kLearnChordNames));
     v.integer("learn_inversion", s.learn_inversion, 0, 4);

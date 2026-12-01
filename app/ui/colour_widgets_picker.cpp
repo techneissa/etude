@@ -220,7 +220,7 @@ bool picker_heading(Kit& k, LookSettings& look, ImDrawList* dl, ImVec2 pos, floa
     const float isize = k.s(tok::kIconSm);
     const auto button_w = [&](const char* label) {
         return std::max(hit, k.s(tok::kS3) * 2.0f + isize + k.s(tok::kS2) +
-                                 text_size(k.regular, lsize, label).x);
+                                 label_width(k.regular, lsize, label));
     };
     // A heading button: its hit area `bw` wide ending at `right`, the icon and the word inside.
     const auto header_button = [&](const char* id, const char* label, const char* icon_glyph,
@@ -375,9 +375,11 @@ void picker_block(Kit& k, LookSettings& look, float width) {
 // in colour-wheel order, light, bright and deep down each column, the greys last. The recent colours
 // are `kRecentRows` rows of the same cells, newest first; the cells not yet used are drawn faint.
 // One tap puts a colour on the swatch being changed. Every cell is a hit area.
-void quick_picks_block(Kit& k, LookSettings& look, float width) {
+void quick_picks_block(Kit& k, LookSettings& look, float width, bool titled) {
     catalogue_sweep::drawn(Setting::SchemeColours);
-    heading(k, width, "Quick picks");
+    if (titled) {
+        heading(k, width, "Quick picks");
+    }
     ImDrawList* dl = ImGui::GetWindowDrawList();
     ImVec2 pos = ImGui::GetCursorScreenPos();
     const float hit = k.s(tok::kHit);

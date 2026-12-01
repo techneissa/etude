@@ -75,10 +75,10 @@ float disclosure_label_right(const Kit& k, ImVec2 pos, ImVec2 size) {
 bool armed(const Kit& k, ImGuiID id) { return k.confirm_id == id && k.now < k.confirm_until; }
 
 bool icon_action(Kit& k, const char* id, const char* icon, const char* label, float size,
-                 bool enabled, bool danger, bool is_armed) {
+                 bool enabled, bool danger, bool is_armed, float least_hit) {
     // The hit area is never under `kHit`, centred where the caller put a `size` square.
     const ImVec2 at = ImGui::GetCursorScreenPos();
-    const float hit = std::max(size, k.s(tok::kHit));
+    const float hit = std::max(size, least_hit > 0.0f ? least_hit : k.s(tok::kHit));
     const ImVec2 pos{at.x - (hit - size) * 0.5f, at.y - (hit - size) * 0.5f};
     ImGui::SetCursorScreenPos(pos);
     ImGui::BeginDisabled(!enabled);
@@ -135,16 +135,15 @@ bool text_button(Kit& k, const char* id, const char* icon, const char* label, bo
     ink = state_ink(st, ink);
     const char* text = is_armed && confirm_label ? confirm_label : label;
     const float size = k.s(tok::kLabel);
-    const ImVec2 ts = text_size(k.regular, size, text);
-    const float total = ts.x + (icon ? k.s(tok::kIconSm) + k.s(tok::kS2) : 0.0f);
+    const float tw = label_width(k.regular, size, text);
+    const float total = tw + (icon ? k.s(tok::kIconSm) + k.s(tok::kS2) : 0.0f);
     float x = pos.x + (w - total) * 0.5f;
     if (icon != nullptr) {
         glyph(k, dl, icon, {x + k.s(tok::kIconSm) * 0.5f, pos.y + h * 0.5f}, k.s(tok::kIconSm),
               ink);
         x += k.s(tok::kIconSm) + k.s(tok::kS2);
     }
-    label_at(k, dl, k.regular, size, {x, face.y0, x + ts.x, face.y1}, LabelAlign::Centre, ink,
-             text);
+    label_at(k, dl, k.regular, size, {x, face.y0, x + tw, face.y1}, LabelAlign::Centre, ink, text);
     if (!tapped(pressed)) {
         return false;
     }
@@ -210,9 +209,7 @@ bool action_button(Kit& k, const char* id, const char* icon, const char* label, 
     const SteppedLines shown =
         face_lines(font, tsize, k.s(tok::kCaption), text, avail - (has_icon ? isize + gap : 0.0f),
                    face.y1 - face.y0);
-    const float words_w = shown.lines->size() == 1
-                              ? text_size(font, shown.size, shown.lines->front().c_str()).x
-                              : widest_line(font, shown.size, *shown.lines);
+    const float words_w = widest_line(font, shown.size, *shown.lines);
     const float total = words_w + (has_icon ? isize + gap : 0.0f);
     float x = pos.x + (size.x - total) * 0.5f;
     const float cy = (a.y + b.y) * 0.5f;

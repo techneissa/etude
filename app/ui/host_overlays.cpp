@@ -40,7 +40,9 @@ void Ui::Impl::draw_overlays(DrawFrame& d) {
         beat_pulse_overlay(k, view, {0.0f, ring_top}, {f.display.x, f.keyboard_top});
     }
     // The bar hidden: a faint handle at the top edge says it is there, and where to swipe from.
-    if (!d.modal && !d.pinned) {
+    // It leaves with the top row where a card or the editor stands over that.
+    if (!d.modal && !d.pinned && !profile.covers_top_row() && !editor->covers_top_row() &&
+        !k.cover_top_row) {
         reveal_handle(k, {f.display.x * 0.5f, f.row_min.y}, 1.0f - f.reveal);
     }
 }

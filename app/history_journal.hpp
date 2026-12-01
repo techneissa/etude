@@ -21,7 +21,8 @@
 //         1 byte complete; per event: zigzag song_ms, zigzag error_ms, zigzag note_index, then one
 //         byte each for kind, key, velocity, hand and grade; then (#79, left off by an older
 //         writer: the default profile, no score) zigzag profile id, zigzag score, zigzag
-//         covered_percent
+//         covered_percent; then (#773, left off by an older writer: not known) zigzag
+//         follow_slowest_percent, zigzag follow_slowed_percent
 //     'P' a song's practice choices:  8 bytes content hash; zigzag speed_percent; zigzag
 //         count_in_bars; 1 byte hands; zigzag transpose_semitones; 1 byte parts_set; varint count,
 //         then that many varint part keys; zigzag loop start and end in milliseconds; 1 byte
@@ -29,7 +30,8 @@
 //         split_point (kAutoSplit when the record ends before it); zigzag at_utc_s; zigzag profile
 //         id (#79; left off by an older writer: the default profile); 1 byte duet player (0 primo
 //         when the record ends before it)
-//     'S' song settings (a name, composer, genre, star): varint count, then per song 8 bytes content
+//     'S' song settings (a name, composer, genre, star): varint count, then per song 8 bytes
+//     content
 //         hash; three texts (varint n, n bytes: title, composer, genre); 1 byte favourite; zigzag
 //         added_utc_s; zigzag chosen_utc_s
 //     'G' group edits: varint count, then per edit 1 byte kind (GroupEdit::Kind), 8 bytes group id,
@@ -47,6 +49,8 @@
 //         zigzag created_utc_s
 //     'T' a profile's settings (#79): zigzag profile id, text (the settings text, cut to
 //         kMaxJournalSettingsBytes), zigzag updated_utc_s
+//     'E' an Ear card answer: zigzag profile id, zigzag at_utc_ms, 1 byte mode (LearnEarMode),
+//         1 byte correct, 1 byte hinted
 //   Kinds 'S' to 'N' came after 'R' and 'P' (#269) with no new version: a journal of only 'R' and
 //   'P' is read as before, and a build that does not know a kind skips that record as damaged
 //   (its neighbours are kept), then deletes the file once the others are in, so it loses the
@@ -60,9 +64,11 @@
 // ours means it is not a journal; a header of a newer version leaves the file for that build.
 // Every record is applied in order, and applying one twice is harmless (the run is skipped when
 // the database has it, a song's choices, settings and sources are replaced whole, an edit of the
-// groups or the overrides is an insert that keeps what is there or a delete or update of a row).
+// groups or the overrides is an insert that keeps what is there or a delete or update of a row, an
+// Ear answer is skipped when the database has it).
 #pragma once
 
+#include "etude/ear_record.hpp"
 #include "etude/library_groups.hpp"
 #include "etude/profile.hpp"
 #include "etude/run_events.hpp"
@@ -142,17 +148,22 @@ struct JournalPin {
     bool pinned = false;
     std::int64_t profile_id = kDefaultProfileId; // whose run it is
 };
+struct JournalEarAnswer {
+    EarAnswer answer;
+    std::int64_t profile_id = kDefaultProfileId; // whose answer it is
+};
 
 // The kinds only ever grow at the end: the order here is the order of the letters in the file.
 using JournalEntry = std::variant<JournalRun, JournalPractice, JournalPrefs, JournalGroups,
                                   JournalOrigins, JournalVersions, JournalPin, JournalProfiles,
-                                  JournalProfileSettings, JournalProfileDelete>;
+                                  JournalProfileSettings, JournalProfileDelete, JournalEarAnswer>;
 
 // What a record of the journal holds, to count what was not kept.
 struct JournalHeld {
     std::size_t runs = 0;
     std::size_t practice = 0;
     std::size_t library = 0;
+    std::size_t ear = 0; // Ear card answers
 };
 
 // The most items one library record holds; a longer job is written as several records, so a record

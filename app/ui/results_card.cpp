@@ -90,7 +90,7 @@ Box headline_box(const Kit& k, const ResultsCard& c, const CardLayout& l) {
         figure.assign(c.accuracy_pct >= 0 ? format_unit(c.accuracy_pct, Unit::Percent).c_str()
                                           : kDash);
         x = std::min(l.text.x, l.figure.x +
-                                   text_size(k.bold, k.s(card_tok::kFigureSize), figure.c_str()).x +
+                                   label_width(k.bold, k.s(card_tok::kFigureSize), figure.c_str()) +
                                    k.s(tok::kS3));
     }
     return {x, l.text.y, l.text.right(), l.text.bottom()};
@@ -116,7 +116,7 @@ void headline(Kit& k, ImDrawList* dl, const ResultsCard& c, const CardLayout& l)
     FitText second;
     headline_words(c, first, second);
     const float s1 = k.s(tok::kBody);
-    const float s2 = k.s(tok::kLabel);
+    const float s2 = label_size(k.s(tok::kLabel)); // the hands' gradient figures too
     const StackLine top{k.bold, s1, col::kText, first.c_str()};
     const StackLine bottom{k.regular, s2, col::kText2, second.c_str()};
     face_stack(k, dl, headline_box(k, c, l), top, second.empty() ? nullptr : &bottom);
@@ -132,17 +132,17 @@ void headline(Kit& k, ImDrawList* dl, const ResultsCard& c, const CardLayout& l)
         float width = between;
         for (int i = 0; i < 2; ++i) {
             text[i].assign(format_unit(pct[i], Unit::Percent).c_str());
-            width += isize + gap + text_size(k.bold, s2, text[i].c_str()).x;
+            width += isize + gap + label_width(k.bold, s2, text[i].c_str());
         }
         float x = l.hands.right() - width;
         for (int i = 0; i < 2; ++i) {
             glyph(k, dl, i == 0 ? icon::kLeftHand : icon::kRightHand, to_vec(x + isize * 0.5f, cy),
                   isize, i == 0 ? k.hand_left : k.hand_right);
             x += isize + gap;
-            const ImVec2 ts = text_size(k.bold, s2, text[i].c_str());
+            const float figure_w = label_width(k.bold, s2, text[i].c_str());
             // The figure is in the colour of the grade its accuracy earns; the number is the cue.
             Grade tier = Grade::Perfect;
-            const Box slot{x, l.hands.y, x + ts.x, l.hands.bottom()};
+            const Box slot{x, l.hands.y, x + figure_w, l.hands.bottom()};
             if (accuracy_grade(pct[i], &tier)) {
                 text_gradient(k, dl, k.bold, s2,
                               label_pen(k.bold, s2, slot, LabelAlign::Left, text[i].c_str()),
@@ -150,7 +150,7 @@ void headline(Kit& k, ImDrawList* dl, const ResultsCard& c, const CardLayout& l)
             } else {
                 label_at(k, dl, k.bold, s2, slot, LabelAlign::Left, col::kText, text[i].c_str());
             }
-            x += ts.x + between;
+            x += figure_w + between;
         }
     }
 }
@@ -208,6 +208,10 @@ CardWords card_words(const Kit& k, const ResultsCard& c, const CardLayout& l) {
     headline_words(c, first, second);
     out.head =
         floor_height(k, k.bold, first.view(), k.regular, second.view(), headline_box(k, c, l).w());
+    if (!l.follow.empty()) {
+        const float size = label_size(k.s(tok::kLabel));
+        out.follow = lines_height(size, wrapped_count(k.regular, size, c.follow_line, l.follow.w));
+    }
     if (l.bars.empty()) {
         return out;
     }
@@ -314,13 +318,13 @@ bool hand_cell(Kit& k, HandFilter hands, const RectF& cell, bool marked, bool of
         const bool left = hands == HandFilter::Left;
         const char* mark = left ? "L" : "R";
         const float msize = k.s(tok::kMark);
-        const ImVec2 ms = text_size(k.bold, msize, mark);
+        const float mark_w = label_width(k.bold, msize, mark);
         const float gap = k.s(tok::kS1);
-        const float x = cx - (size + gap + ms.x) * 0.5f;
+        const float x = cx - (size + gap + mark_w) * 0.5f;
         const ImVec4 ink = state_ink(st, left ? k.hand_left : k.hand_right);
         glyph(k, dl, left ? icon::kLeftHand : icon::kRightHand, to_vec(x + size * 0.5f, cy), size,
               ink);
-        label_at(k, dl, k.bold, msize, {x + size + gap, face.y0, x + size + gap + ms.x, face.y1},
+        label_at(k, dl, k.bold, msize, {x + size + gap, face.y0, x + size + gap + mark_w, face.y1},
                  LabelAlign::Left, ink, mark);
     }
     if (pressed && !offered) {
@@ -535,6 +539,11 @@ CardChoice ResultsCardView::draw(Kit& k, const ResultsCard* result, const RectF&
 
         headline(k, dl, *result, l);
         review_chip(k, review, l);
+        if (!l.follow.empty()) {
+            face_label(k, dl, k.regular, k.s(tok::kLabel),
+                       {l.follow.x, l.follow.y, l.follow.right(), l.follow.bottom()},
+                       LabelAlign::Left, col::kText2, result->follow_line);
+        }
         if (!l.counts.empty()) {
             counts_row(k, dl, *result, l);
         }
@@ -639,9 +648,9 @@ CardChoice ResultsCardView::draw_order(Kit& k, const ResultsCard& result, const 
             FitText number;
             number.format("%d", place + 1);
             const float ns = k.s(tok::kLabel);
-            const ImVec2 nz = text_size(k.bold, ns, number.c_str());
+            const float number_w = label_width(k.bold, ns, number.c_str());
             const float nx = face.x0 + pad + k.s(card_tok::kNumberInset);
-            label_at(k, dl, k.bold, ns, {nx, face.y0, nx + nz.x, face.y1}, LabelAlign::Left,
+            label_at(k, dl, k.bold, ns, {nx, face.y0, nx + number_w, face.y1}, LabelAlign::Left,
                      state_ink(st, col::kAccent), number.c_str());
             const float tx = nx + k.s(card_tok::kNumberWidth) + k.s(tok::kS3);
             const float avail = face.x1 - k.s(tok::kS2) - tx;

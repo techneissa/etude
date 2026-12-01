@@ -22,7 +22,8 @@ void Ui::Impl::place_band(DrawFrame& d) {
     const bool band_reserved = d.band_reserved;
     const float hanging_band = d.hanging_band;
     BandPlace& band_place = d.band_place;
-    d.band_shown = d.view.has_song && !d.modal && (band_reserved || f.reveal > 0.001f);
+    d.band_shown = d.view.has_song && !d.modal &&
+                   (band_reserved || (f.reveal > 0.001f && hanging_band > 0.0f));
     const bool band_shown = d.band_shown;
     if (band_shown) {
         const float slide = band_reserved ? 0.0f : (1.0f - f.reveal) * -k.s(tok::kS2);

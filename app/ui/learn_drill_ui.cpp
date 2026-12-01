@@ -13,7 +13,6 @@
 #include "kit_chip.hpp"
 #include "kit_colour.hpp"
 #include "kit_core.hpp"
-#include "kit_fit.hpp"
 #include "kit_icon.hpp"
 #include "kit_press.hpp"
 #include "kit_state.hpp"
@@ -86,19 +85,21 @@ int LearnScreen::draw_stepper(Kit& k, const Box& b, const char* minus_id, const 
     const float label = k.s(label_pt) * grown;
     const float room = b.w() - 2.0f * cell_w;
     const float icon_w = icon != nullptr ? k.s(tok::kIconSm) * grown + k.s(tok::kS1) : 0.0f;
-    const char* shown_words = text_size(k.bold, label, words).x + icon_w <= room || short_words == nullptr
-                                  ? words
-                                  : short_words;
-    const FitText shown = fit(k.bold, label, shown_words, room - icon_w);
-    const float tw = text_size(k.bold, label, shown.c_str()).x;
+    const char* shown_words =
+        label_width(k.bold, label, words) + icon_w <= room || short_words == nullptr ? words
+                                                                                     : short_words;
+    // Wider still, they take two lines or smaller type, never under a caption.
+    const SteppedLines shown =
+        face_lines(k.bold, label, k.s(tok::kCaption), shown_words, room - icon_w, face);
+    const float tw = widest_line(k.bold, shown.size, *shown.lines);
     float x = b.cx() - (tw + icon_w) * 0.5f;
     if (icon != nullptr) {
         glyph(k, dl, icon, {x + k.s(tok::kIconSm) * grown * 0.5f, b.cy()},
               k.s(tok::kIconSm) * grown, col::kText2);
         x += icon_w;
     }
-    label_at(k, dl, k.bold, label, {x, track_y, x + tw, track_y + face}, LabelAlign::Centre,
-             col::kText, shown.c_str());
+    label_lines(k, dl, k.bold, shown.size, {x, track_y, x + tw, track_y + face}, LabelAlign::Centre,
+                col::kText, *shown.lines);
     return step;
 }
 
@@ -158,7 +159,6 @@ void LearnScreen::draw_drill(Kit& k, AppSettings& app, const LearnCardLayout& c,
         settings_open_ = false;
         return;
     }
-    ImDrawList* dl = ImGui::GetWindowDrawList();
     ChipOpts o;
     o.icon = icon::kOptions;
     o.on = settings_open_;
@@ -166,8 +166,16 @@ void LearnScreen::draw_drill(Kit& k, AppSettings& app, const LearnCardLayout& c,
     o.fixed = true;
     o.hit_h = c.settings.h();
     o.face_h = c.settings.h() * (tok::kFace / tok::kHit);
+    if (c.stacked) { // the button scrolls with the page; its card does not
+        ImGui::PushClipRect({c.view.x0, c.view.y0}, {c.view.x1, c.view.y1}, true);
+        audit::set_quiet(settings_open_);
+    }
     if (chip(k, "##learn-settings", "Options", {c.settings.x0, c.settings.y0}, o)) {
         settings_open_ = !settings_open_;
+    }
+    if (c.stacked) {
+        audit::set_quiet(false);
+        ImGui::PopClipRect();
     }
     if (!settings_open_) {
         return;
@@ -184,16 +192,27 @@ void LearnScreen::draw_drill(Kit& k, AppSettings& app, const LearnCardLayout& c,
         settings_open_ = false;
         return;
     }
-    // Opaque: the picker, the types and the keys are under it.
-    ImVec4 solid = col::kSurface;
-    solid.w = 1.0f;
-    ui::overlay_card(k, dl, {p.x0, p.y0}, {p.x1, p.y1}, k.s(tok::kRadiusLg), solid);
-    // The card takes the taps that fall between its controls, so nothing under it answers them.
-    press_area(k, "##learn-settings-card", p);
-    draw_drill_rows(k, app, c.pop, kinds);
-    if (!kinds && !empty(c.pop.stepper)) {
-        draw_inversion(k, app, c.pop.stepper);
+    if (begin_card_layer(k, "##learn-settings-layer", p)) {
+        draw_drill_rows(k, app, c.pop, kinds);
+        if (!kinds && !empty(c.pop.stepper)) {
+            draw_inversion(k, app, c.pop.stepper);
+        }
     }
+    ImGui::EndChild();
+}
+
+bool LearnScreen::begin_card_layer(Kit& k, const char* id, const Box& box) {
+    ImGui::SetCursorScreenPos({box.x0, box.y0});
+    if (!ImGui::BeginChild(id, {box.w(), box.h()}, ImGuiChildFlags_None,
+                           ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar |
+                               ImGuiWindowFlags_NoScrollWithMouse)) {
+        return false;
+    }
+    ImVec4 solid = col::kSurface; // opaque: the page is under it
+    solid.w = 1.0f;
+    ui::overlay_card(k, ImGui::GetWindowDrawList(), {box.x0, box.y0}, {box.x1, box.y1},
+                     k.s(tok::kRadiusLg), solid);
+    return true;
 }
 
 // Listen: plays the drill with the sound and lights the keys; the same button stops it.

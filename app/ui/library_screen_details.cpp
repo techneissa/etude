@@ -11,7 +11,6 @@
 #include "kit_chip.hpp"
 #include "kit_colour.hpp"
 #include "kit_core.hpp"
-#include "kit_fit.hpp"
 #include "kit_segmented.hpp"
 #include "kit_state.hpp"
 #include "kit_text.hpp"
@@ -186,10 +185,16 @@ void draw_best_runs(const Kit& k, ImDrawList* dl, const std::vector<BestEntry>& 
 }
 
 // "From Mutopia · CC BY 4.0 · the credit" for a downloaded song, "A paper hat · CC0-1.0" for a
-// bundled one; empty for any other. Put into `from`, which no length cuts.
+// bundled one, a heading over the whole address for one from a pasted link; empty for any other.
+// Put into `from`, which no length cuts.
 void origin_line(const SongOrigin* origin, std::string& from) {
     from.clear();
     if (origin == nullptr) {
+        return;
+    }
+    if (origin->catalogue == kLinkOrigin) {
+        from.assign("From a link you pasted:\n");
+        from.append(origin->url);
         return;
     }
     CatalogueId id{};
@@ -237,7 +242,7 @@ void draw_duet_choice(Kit& k, ImDrawList* dl, LibraryPort& port, std::size_t son
                       const Box& row, float track) {
     constexpr const char* kName = "Part You Play";
     const float size = k.s(tok::kLabel);
-    const float name_w = std::ceil(k.regular->CalcTextSizeA(size, FLT_MAX, 0.0f, kName).x);
+    const float name_w = std::ceil(label_width(k.regular, size, kName));
     label_at(k, dl, k.regular, size, {row.x0, row.y0, row.x0 + name_w, row.y1}, LabelAlign::Left,
              col::kText2, kName);
     const float x0 = row.x0 + name_w + k.s(tok::kS4);

@@ -20,6 +20,8 @@ Page page_for(PanelTab tab) {
     switch (tab) {
     case PanelTab::Notes:
         return Page::Notes;
+    case PanelTab::SheetMusic:
+        return Page::SheetMusic;
     case PanelTab::Colours:
         return Page::Colours;
     case PanelTab::View:

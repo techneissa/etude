@@ -5,13 +5,24 @@
 
 namespace etude::app {
 
-void LibraryBinding::request_progress(int goal_minutes) {
+ProgressRequest LibraryBinding::progress_request(int goal_minutes) const {
     ProgressRequest request;
     request.profile_id = history_.active_profile();
     request.today = today_;
     request.goal_minutes = goal_minutes;
     request.utc_offset_s = utc_offset_s_;
     request.pieces = pieces_;
+    return request;
+}
+
+void LibraryBinding::request_new_medals(int goal_minutes, std::int64_t since_utc_ms) {
+    ProgressRequest request = progress_request(goal_minutes);
+    request.new_since_ms = since_utc_ms;
+    history_.request_progress(std::move(request));
+}
+
+void LibraryBinding::request_progress(int goal_minutes) {
+    const ProgressRequest request = progress_request(goal_minutes);
     progress_serial_ = history_.request_progress(request);
     progress_failed_ = progress_serial_ == 0; // the store takes no more work
 }

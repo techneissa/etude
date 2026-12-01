@@ -55,13 +55,16 @@ void count(RunRecord& r, const Note& n, NoteGrade grade, std::map<int, RunBar>& 
 
 } // namespace
 
-DemoRun make_demo_run(const Song& song, const Transposition& transposition,
-                      std::uint64_t song_hash, std::size_t max_notes) {
+DemoRun make_demo_run(const Song& song, const Transposition& transposition, std::uint64_t song_hash,
+                      std::size_t max_notes, bool follow) {
     DemoRun out;
     RunRecord& r = out.record;
     r.song_hash = song_hash;
     r.song_title = "Demo run";
-    r.mode = RunMode::Flow;
+    r.mode = follow ? RunMode::Follow : RunMode::Flow;
+    if (follow) {
+        r.follow = {75, 35};
+    }
     r.hands = HandFilter::Both;
     std::map<int, RunBar> bars;
     RunEvents events;

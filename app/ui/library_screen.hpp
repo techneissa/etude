@@ -353,6 +353,7 @@ class LibraryScreen {
     bool open_ = false;
     ProgressPage progress_;
     float open_p_ = 0.0f;
+    float slide_y_ = 0.0f; // how far the open slide shifts the screen down this frame
     bool opened_once_ = false;
     bool reveal_current_ = false; // scroll the open song into view on the next draw
     // Where the results were scrolled to, kept in `AppSettings::library_scroll` too so a restart

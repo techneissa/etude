@@ -223,6 +223,7 @@ void ProfileUi::draw_panel(Kit& k, const ProfileInfo& info, const Box& display, 
                                return tiles_more(k, measure, info, tile_w, avatar_d, flat);
                            });
     const Box pb = plan.panel;
+    panel_box_ = {pb.x0, pb.y0, pb.w(), pb.h()};
     ImGui::PushStyleVar(ImGuiStyleVar_Alpha, t);
     if (begin_layer("##profile-panel", {pb.x0, pb.y0 - (1.0f - t) * k.s(tok::kS2)},
                     {pb.w(), pb.h()})) {
@@ -231,7 +232,7 @@ void ProfileUi::draw_panel(Kit& k, const ProfileInfo& info, const Box& display, 
         overlay_card(k, dl, {pb.x0, pb.y0}, {pb.x1, pb.y1}, k.s(tok::kRadiusCard), col::kSurface);
         k.toast_avoid({pb.x0, pb.y0, pb.w(), pb.h()});
         label_at(k, dl, k.bold, k.s(tok::kCaption), plan.title, LabelAlign::Left, col::kText3,
-                 "WHO'S PLAYING");
+                 "Who's Playing");
         ChipOpts edit;
         edit.icon = icon::kRename;
         edit.on = editing_;
@@ -343,7 +344,7 @@ void draw_big_profile(Kit& k, ImDrawList* dl, const ProfileInfo& info, std::size
 
     char days[16];
     std::snprintf(days, sizeof days, "%d", streak_of(info, i));
-    const float tw = text_size(k.regular, k.s(tok::kCaption), days).x;
+    const float tw = label_width(k.regular, k.s(tok::kCaption), days);
     const bool banked = streak_of(info, i) > 0;
     const float freeze_w = banked ? k.s(tok::kS2) + draw_freezes(k, dl, {0.0f, 0.0f}, k.s(tok::kCaption), 0, true) : 0.0f;
     const float gw = k.s(tok::kIconSm) + k.s(tok::kS1) + tw + freeze_w; // flame, days, snowflake and its count
@@ -502,7 +503,8 @@ void ProfileUi::end_sheet(bool end_popup) {
 void ProfileUi::draw_sheet_head(Kit& k, ImDrawList* dl, const ProfileSheetPlan& plan, bool* cancel) {
     if (plan.form == SheetForm::Full) {
         ImGui::SetCursorScreenPos({plan.back.x0, plan.back.y0});
-        if (icon_action(k, "##profile-back", icon::kBack, "Back", plan.back.w(), true)) {
+        if (icon_action(k, "##profile-back", icon::kBack, "Back", plan.back.w(), true, false, false,
+                        plan.back.w())) {
             *cancel = true;
         }
         label_at(k, dl, k.bold, k.s(tok::kTitle), plan.title, LabelAlign::Left, col::kText,
@@ -527,7 +529,7 @@ void ProfileUi::draw_name_field(Kit& k, ImDrawList* dl, const ProfileInfo& info,
                        info.set->check_name(name_, edit_id_) == ProfileResult::NameTaken;
     const float inner = k.s(tok::kS3);
     const float note_w =
-        taken ? text_size(k.regular, k.s(tok::kCaption), "Name in use").x + inner : 0.0f;
+        taken ? label_width(k.regular, k.s(tok::kCaption), "Name in use") + inner : 0.0f;
     osk::field_text(k, dl, {plan.field.x0 + inner, plan.field.y0, plan.field.x1 - inner - note_w, plan.field.y1},
                     name_, "Name", focused_, pt::kNameText);
     if (taken) {
@@ -557,7 +559,8 @@ void ProfileUi::draw_swatches(Kit& k, ImDrawList* dl, const ProfileSheetPlan& pl
         const State st = item_state(k, false);
         const std::uint32_t value = kProfileColours[i];
         const ImVec2 centre{cell.cx(), cell.cy()};
-        const float r = k.s(pt::kSwatch) * 0.5f;
+        // A short cell takes a smaller disc, its ring still inside the cell.
+        const float r = std::min(k.s(pt::kSwatch), cell.h() - 2.0f * k.s(tok::kS1)) * 0.5f;
         const bool chosen = colour_ == value;
         if (chosen) {
             dl->AddCircle(centre, r + k.s(tok::kS1), u32(col::kAccent), 0, k.s(tok::kFocusRing));
@@ -589,7 +592,7 @@ void ProfileUi::draw_goal(Kit& k, ImDrawList* dl, const ProfileSheetPlan& plan) 
     ImGui::SetCursorScreenPos({plan.goal_minus.x0, plan.goal_minus.y0});
     // No long-press tip on these two: a hold repeats the step.
     if (icon_action(k, "##profile-goal-minus", icon::kMinus, nullptr, plan.goal_minus.w(),
-                    goal_ > pt::kGoalMin) ||
+                    goal_ > pt::kGoalMin, false, false, plan.goal_minus.w()) ||
         (goal_ > pt::kGoalMin && held_step())) {
         goal_ = std::max(pt::kGoalMin, goal_ - pt::kGoalStepMin);
         blur();
@@ -603,7 +606,7 @@ void ProfileUi::draw_goal(Kit& k, ImDrawList* dl, const ProfileSheetPlan& plan) 
     label_at(k, dl, k.bold, k.s(tok::kLabel), plan.goal_value, LabelAlign::Centre, col::kText, value);
     ImGui::SetCursorScreenPos({plan.goal_plus.x0, plan.goal_plus.y0});
     if (icon_action(k, "##profile-goal-plus", icon::kPlus, nullptr, plan.goal_plus.w(),
-                    goal_ < pt::kGoalMax) ||
+                    goal_ < pt::kGoalMax, false, false, plan.goal_plus.w()) ||
         (goal_ < pt::kGoalMax && held_step())) {
         goal_ = std::min(pt::kGoalMax, goal_ + pt::kGoalStepMin);
         blur();
@@ -637,11 +640,12 @@ void ProfileUi::draw_sheet(Kit& k, const ProfileInfo& info, const Box& display, 
     if (typed.any) {
         keys_ = false; // a computer keyboard is in use: the on-screen one steps aside
     }
-    const float full = profile_keyboard_height(display.x1, display.y1, k.u);
+    const float full = profile_keyboard_height(display.x1, display.y1, k.u, k.u_min);
     const float shown = full * keyboard_.step(k, keys_);
     const float keys_top = keys_ ? display.y1 - full : display.y1 - shown;
     const ProfileSheetPlan plan =
-        plan_profile_sheet(anchor_x, top_y, display, k.u, keys_top, goal_shown_, !adding_);
+        plan_profile_sheet(anchor_x, top_y, display, k.u, keys_top, goal_shown_, !adding_, k.u_min);
+    covers_top_ = plan.squeezed && plan.card.y0 < top_y;
     const Box c = plan.card;
     sheet_card(k, dl, {c.x0, c.y0}, {c.x1, c.y1}, k.s(tok::kRadiusSheet), col::kSurface);
     k.toast_avoid({c.x0, c.y0, c.w(), c.h()});

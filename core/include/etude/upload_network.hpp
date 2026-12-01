@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Who may reach the upload server: only machines on the local network, asked by the Host and Origin
-// headers a browser sends. Pure functions over bytes and text; the app turns a socket's address
-// into bytes and passes the headers in.
+// headers a browser sends. And which addresses a link the player pastes may reach: only public
+// ones. Pure functions over bytes and text; the app turns a socket's address into bytes and passes
+// the headers in.
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -18,6 +20,24 @@ namespace etude {
 // an IPv6 one (::ffff:a.b.c.d) judged as the IPv4. `bytes` is 4 bytes (IPv4) or 16 (IPv6) in
 // network order; any other length is not local.
 bool is_local_address(std::span<const std::uint8_t> bytes);
+
+// True for an address on the internet at large: not this machine, its network or another network
+// kept off the internet. IPv4 outside the special ranges (this host, private, shared 100.64/10,
+// loopback, link-local, test, benchmarking, multicast, reserved), and IPv6 in 2000::/3 outside the
+// tunnelling and documentation blocks. An IPv4 address inside an IPv6 one (::ffff:a.b.c.d,
+// 64:ff9b::a.b.c.d) is judged as the IPv4.
+bool is_public_address(std::span<const std::uint8_t> bytes);
+
+// A network: an address in it and how many leading bits of it are the network's.
+struct IpNetwork {
+    std::array<std::uint8_t, 16> address{};
+    std::size_t length = 4; // 4 (IPv4) or 16 (IPv6)
+    int bits = 32;
+};
+
+// True when `bytes` lies in `network` (the same family, the same leading bits). A network of fewer
+// than 8 bits holds nothing: a tunnel that claims the whole internet is not a home network.
+bool in_network(std::span<const std::uint8_t> bytes, const IpNetwork& network);
 
 // The address in text ("192.168.1.20", "::1", "fe80::1%en0") as bytes; false when it is not one.
 bool parse_address(std::string_view text, std::uint8_t out[16], std::size_t& length);

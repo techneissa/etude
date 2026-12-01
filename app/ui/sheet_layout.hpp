@@ -26,7 +26,7 @@ namespace etude::app::ui {
 inline constexpr float kSheetMaxW = 1000.0f; // design points
 inline constexpr float kSheetMaxH = 620.0f;
 inline constexpr float kRailWideFrom = 640.0f; // a sheet this wide gets names beside the icons
-inline constexpr float kRailWideW = 140.0f; // the icon, then the longest name ("Add songs") whole
+inline constexpr float kRailWideW = 140.0f; // the icon, then the longest name ("Sheet Music") whole
 inline constexpr float kRailNarrowW = 76.0f;
 inline constexpr float kRailCaptionExtra = 8.0f; // a narrow row's caption under its icon
 inline constexpr float kRailCaptionShare = 0.9f; // of `tok::kCaption`

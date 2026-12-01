@@ -11,9 +11,10 @@ namespace etude {
 
 namespace {
 
-constexpr const char* kScreens[] = {"play",         "library",   "learn",     "learn-scales", "learn-chords",
-                                    "learn-ear",    "learn-melodies", "notes", "effects",  "view",
-                                    "practice",     "input",     "presets",   "add-songs", "about"};
+constexpr const char* kScreens[] = {"play",         "library",      "learn",        "learn-scales",
+                                    "learn-chords", "learn-ear",    "learn-melodies", "notes",
+                                    "sheet-music",  "effects",      "view",         "practice",
+                                    "input",        "presets",      "add-songs",    "about"};
 
 const char* hands_name(HandFilter h) {
     return h == HandFilter::Left ? "left" : h == HandFilter::Right ? "right" : "both";

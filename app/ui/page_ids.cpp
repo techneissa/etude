@@ -7,6 +7,8 @@ const char* page_title(Page p) {
     switch (p) {
     case Page::Notes:
         return "Notes";
+    case Page::SheetMusic:
+        return "Sheet Music";
     case Page::Colours:
         return "Effects";
     case Page::View:
@@ -18,14 +20,22 @@ const char* page_title(Page p) {
     case Page::Configs:
         return "Configs";
     case Page::AddSongs:
-        return "Add songs";
+        return "Add Songs";
     case Page::About:
         return "About";
     }
     return "";
 }
 
-const char* page_caption(Page p) { return p == Page::AddSongs ? "Songs" : page_title(p); }
+const char* page_caption(Page p) {
+    if (p == Page::AddSongs) {
+        return "Songs";
+    }
+    if (p == Page::SheetMusic) {
+        return "Sheet";
+    }
+    return page_title(p);
+}
 
 Page parent_of(Page p) { return p; }
 
@@ -36,6 +46,8 @@ std::optional<Page> parse_page_name(std::string_view name) {
     };
     static constexpr Entry kNames[] = {
         {"notes", Page::Notes},
+        {"sheet-music", Page::SheetMusic},
+        {"sheet", Page::SheetMusic},
         {"effects", Page::Colours},
         {"colours", Page::Colours}, // the page's old name
         {"view", Page::View},

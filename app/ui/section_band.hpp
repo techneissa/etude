@@ -95,6 +95,8 @@ class SectionBand {
     FitText clock_;
     int clock_position_ = -1;
     int clock_duration_ = -1;
+    std::string row_title_buf_; // reused across frames for practice list row titles
+    std::string hand_path_buf_; // reused across frames for the hand path header
 };
 
 } // namespace etude::app::ui

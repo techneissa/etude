@@ -76,6 +76,8 @@ void MicPipeline::start_thread() {
         return;
     }
     stop_.store(false, std::memory_order_release);
+    // Stays at normal priority: capture runs at real-time and stamps blocks into a 250 ms ring, so
+    // analysis never shifts timestamps and cannot starve the frame thread if a block runs slow.
     thread_ = spawn_thread([this] { run(); });
 }
 

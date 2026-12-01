@@ -25,6 +25,7 @@ inline constexpr char kKindPin = 'N';
 inline constexpr char kKindProfiles = 'F';
 inline constexpr char kKindProfileSettings = 'T';
 inline constexpr char kKindProfileDelete = 'D';
+inline constexpr char kKindEarAnswer = 'E';
 
 inline void put_u32(std::string& out, std::uint32_t v) {
     for (int i = 0; i < 4; ++i) {

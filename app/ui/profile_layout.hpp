@@ -5,6 +5,10 @@
 //
 // Rules: every pressable is at least `tok::kHit` each way and inside the window; no two pressables
 // overlap; the sheet and its controls stay above the keyboard (osk_layout.hpp), never under it.
+//
+// `u` sizes the boxes. Where a window at `u` has no room (a large UI scale on a small panel), the
+// plans lay the boxes out at `least_u` instead, the unit at which a hit is still 12 mm; the words
+// keep `u` (`text_u`).
 #pragma once
 
 #include "face_layout.hpp"
@@ -89,7 +93,7 @@ inline constexpr std::size_t kMaxTiles = kMaxProfiles + 1; // every profile, the
 
 struct ProfilePanelPlan {
     Box panel;
-    Box title;      // "WHO'S PLAYING"
+    Box title;      // "Who's Playing"
     Box edit;       // the Edit button (its hit area)
     // The tiles in content coordinates, which are the window's when the grid does not scroll.
     std::array<Box, kMaxTiles> tile{}; // the profiles in order, then the Add tile
@@ -249,6 +253,7 @@ struct ProfileSheetPlan {
     Box card;
     SheetForm form = SheetForm::Full;
     bool compact() const { return form != SheetForm::Full; }
+    bool squeezed = false; // its boxes are at the least unit: it may need the top row's room
     bool goal_row = false; // the goal's own row (an edit has Delete in the buttons' row; a narrow card)
     bool goal = false;     // the goal stepper is shown at all
     bool swatches = true;  // the colours are shown (Tight leaves them out when they need two rows)
@@ -316,21 +321,28 @@ inline float profile_confirm_title_down(float pt) {
 // The tight confirm (over the keyboard): the heading with the warning at the right of the same row,
 // the line of what is lost under them when `description`, then one row of Cancel, the field and
 // Delete, each a hit tall. By default the least one: no description, the heading a step down.
+// The words' rows are measured at `text_u` (`u` when 0), the boxes and gaps at `u`.
 inline float tight_confirm_height(float u, int step, bool description = false,
-                                  float title_pt = 0.0f, int title_lines = 1, int said_lines = 1) {
-    const float title = title_pt > 0.0f ? title_pt : profile_confirm_title_down(profile_confirm_title(step));
+                                  float title_pt = 0.0f, int title_lines = 1, int said_lines = 1,
+                                  float text_u = 0.0f) {
+    const float words = text_u > 0.0f ? text_u : u;
+    const float title =
+        title_pt > 0.0f ? title_pt : profile_confirm_title_down(profile_confirm_title(step));
     const float gap = tok::kS2 * u;
-    const float heading = static_cast<float>(title_lines) * title * profile_tok::kConfirmLineRatio * u;
-    return gap + std::max(heading, profile_confirm_line_h(step) * u) +
-           (description ? static_cast<float>(said_lines) * profile_confirm_line_h(step) * u
+    const float heading =
+        static_cast<float>(title_lines) * title * profile_tok::kConfirmLineRatio * words;
+    return gap + std::max(heading, profile_confirm_line_h(step) * words) +
+           (description ? static_cast<float>(said_lines) * profile_confirm_line_h(step) * words
                         : 0.0f) +
            gap + tok::kHit * tok::popup_grow(step) * u;
 }
 
 // The keyboard under the sheet: the window's whole width, its keys leaving the tight sheet (or the
 // confirm) its room (the sheet may reach over the top row when the keyboard is up) and shrinking
-// toward a hit tall before they take more.
-inline float profile_keyboard_height(float display_w, float display_h, float u) {
+// toward a hit tall before they take more. Where even the least keys at `u` leave no room, both
+// are measured at `least_u`.
+inline float profile_keyboard_height(float display_w, float display_h, float u,
+                                     float least_u = 0.0f) {
     const float tight_confirm = tight_confirm_height(u, tok::wide_step(display_w));
     // The least sheet leaves the colours out (the Tight form's colours go first); the keys never go
     // under a hit area and a gap, so the least keyboard is kept whatever the room.
@@ -340,6 +352,9 @@ inline float profile_keyboard_height(float display_w, float display_h, float u) 
         std::max(profile_sheet_height(u, SheetForm::Tight, false, none), tight_confirm) +
         2.0f * tok::kS2 * u;
     const float room = display_h - least_sheet;
+    if (least_u > 0.0f && least_u < u && keyboard_height(display_w, u, 0.0f) > room) {
+        return profile_keyboard_height(display_w, display_h, least_u);
+    }
     return std::min(keyboard_height(display_w, u, room),
                     std::max(room, keyboard_height(display_w, u, 0.0f)));
 }
@@ -347,6 +362,7 @@ inline float profile_keyboard_height(float display_w, float display_h, float u) 
 // Which form the sheet takes and where its card starts, for a window `display` with the top row
 // ending at `top_y` and a keyboard beginning at `keys_top` (`display.y1` with none up): the richest
 // form that fits under the top row, else the richest that fits at all, reaching over the top row.
+// With no keyboard up the one-row form is the last resort: it leaves out what the sheet is for.
 struct SheetFit {
     SheetForm form = SheetForm::Tight;
     float y = 0.0f;
@@ -364,7 +380,7 @@ inline SheetFit fit_profile_sheet(const Box& display, float top_y, float u, floa
         return profile_sheet_height(u, f, with_goal && f != SheetForm::Tight && narrow, grid);
     };
     for (const SheetForm f : {SheetForm::Full, SheetForm::Compact, SheetForm::Tight}) {
-        if (top_y + gap + height(f) <= bottom) {
+        if ((keys_up || f != SheetForm::Tight) && top_y + gap + height(f) <= bottom) {
             return {f, top_y + gap};
         }
     }
@@ -381,13 +397,15 @@ inline SheetFit fit_profile_sheet(const Box& display, float top_y, float u, floa
     return fit;
 }
 
-// The goal stepper's four cells on the row at `row_y`, the label first.
-inline void place_profile_goal(ProfileSheetPlan& p, float x, float row_y, float u) {
+// The goal stepper's four cells on the row at `row_y`, the label first; the label and the value
+// are as wide as words at `text_u`.
+inline void place_profile_goal(ProfileSheetPlan& p, float x, float row_y, float u, float text_u) {
     namespace pt = profile_tok;
     const float hit = tok::kHit * u;
-    p.goal_label = {x, row_y, x + pt::kGoalLabelW * u, row_y + hit};
+    p.goal_label = {x, row_y, x + pt::kGoalLabelW * text_u, row_y + hit};
     p.goal_minus = {p.goal_label.x1, row_y, p.goal_label.x1 + hit, row_y + hit};
-    p.goal_value = {p.goal_minus.x1, row_y, p.goal_minus.x1 + pt::kGoalValueW * u, row_y + hit};
+    p.goal_value = {p.goal_minus.x1, row_y, p.goal_minus.x1 + pt::kGoalValueW * text_u,
+                    row_y + hit};
     p.goal_plus = {p.goal_value.x1, row_y, p.goal_value.x1 + hit, row_y + hit};
 }
 
@@ -408,8 +426,9 @@ inline void place_profile_swatches(ProfileSheetPlan& p, float x0, float y0, floa
 // `keys_top` (`display.y1` with none up). `with_goal`: the goal stepper shows (Tight leaves it out).
 // `with_delete`: an edit, which has Delete at the left end of the buttons' row, a gap of the Delete
 // rule (a few touches) from Cancel; the goal then has a row of its own.
-inline ProfileSheetPlan plan_profile_sheet(float anchor_x, float top_y, const Box& display, float u,
-                                           float keys_top, bool with_goal, bool with_delete = false) {
+inline ProfileSheetPlan profile_sheet_at(float anchor_x, float top_y, const Box& display, float u,
+                                         float keys_top, bool with_goal, bool with_delete,
+                                         float text_u) {
     namespace pt = profile_tok;
     ProfileSheetPlan p;
     const float margin = tok::kS3 * u;
@@ -417,7 +436,7 @@ inline ProfileSheetPlan plan_profile_sheet(float anchor_x, float top_y, const Bo
     const float hit = tok::kHit * u;
     const float w = profile_sheet_width(display.w(), u);
     const float x = std::clamp(anchor_x, margin, std::max(margin, display.x1 - margin - w));
-    const bool narrow = w < pt::kSheetNeedW * u || with_delete;
+    const bool narrow = w < pt::kSheetNeedW * text_u || with_delete;
     const SheetFit fit = fit_profile_sheet(display, top_y, u, keys_top, with_goal, narrow);
     p.form = fit.form;
     const bool tight = p.form == SheetForm::Tight;
@@ -461,12 +480,32 @@ inline ProfileSheetPlan plan_profile_sheet(float anchor_x, float top_y, const Bo
         return p;
     }
     if (p.goal) {
-        place_profile_goal(p, x + pad, cy, u);
+        place_profile_goal(p, x + pad, cy, u, text_u);
     }
     if (p.goal_row) {
         cy += hit + gap;
     }
     set_buttons_row(cy);
+    return p;
+}
+
+// The sheet at `u`; where that hides the colours or the goal for want of height, leaves a name
+// field under two hits wide or reaches under the keys or past the window, its boxes are laid out
+// at `least_u` (0: never).
+inline ProfileSheetPlan plan_profile_sheet(float anchor_x, float top_y, const Box& display, float u,
+                                           float keys_top, bool with_goal, bool with_delete = false,
+                                           float least_u = 0.0f) {
+    ProfileSheetPlan p =
+        profile_sheet_at(anchor_x, top_y, display, u, keys_top, with_goal, with_delete, u);
+    const bool keys_up = keys_top < display.y1 - 0.5f;
+    const bool works = p.card.y1 <= keys_top + 0.5f && p.card.y0 >= display.y0 &&
+                       p.field.w() >= 2.0f * tok::kHit * u &&
+                       (keys_up || (p.form != SheetForm::Tight && p.swatches));
+    if (works || !(least_u > 0.0f && least_u < u)) {
+        return p;
+    }
+    p = profile_sheet_at(anchor_x, top_y, display, least_u, keys_top, with_goal, with_delete, u);
+    p.squeezed = true;
     return p;
 }
 
@@ -503,14 +542,15 @@ struct ProfileConfirmPlan {
     Box cancel;
     Box remove;
     int step = 0;          // `tok::wide_step` of the window: the popup rule's larger words and buttons
+    bool squeezed = false; // its boxes are at the least unit
     float title_pt = 0.0f; // the heading's size, design points
 };
 
 // The heading's row: a hit tall, or `title_lines` lines of the heading when it wraps.
-inline float profile_confirm_title_row(float u, int step, int title_lines) {
+inline float profile_confirm_title_row(float u, int step, int title_lines, float text_u = 0.0f) {
     return std::max(tok::kHit * tok::popup_grow(step) * u,
                     static_cast<float>(title_lines) * profile_confirm_title(step) *
-                        profile_tok::kConfirmLineRatio * u);
+                        profile_tok::kConfirmLineRatio * (text_u > 0.0f ? text_u : u));
 }
 
 // One way to lay the card out; the plan takes the first that fits.
@@ -521,15 +561,17 @@ struct ConfirmVariant {
 };
 
 inline float profile_confirm_height(float u, const ConfirmVariant& v, int step, int title_lines = 1,
-                                    int said_lines = 1) {
+                                    int said_lines = 1, float text_u = 0.0f) {
     namespace pt = profile_tok;
+    const float words = text_u > 0.0f ? text_u : u;
     if (v.form == ConfirmForm::Tight) {
-        return tight_confirm_height(u, step, v.description, v.title_pt, title_lines, said_lines);
+        return tight_confirm_height(u, step, v.description, v.title_pt, title_lines, said_lines,
+                                    words);
     }
     const float gap = tok::kS2 * u;
     const float hit = tok::kHit * u * tok::popup_grow(step);
-    return 2.0f * tok::kS3 * u + profile_confirm_title_row(u, step, title_lines) + gap +
-           static_cast<float>(pt::kConfirmLines) * profile_confirm_line_h(step) * u + gap +
+    return 2.0f * tok::kS3 * u + profile_confirm_title_row(u, step, title_lines, words) + gap +
+           static_cast<float>(pt::kConfirmLines) * profile_confirm_line_h(step) * words + gap +
            pt::kConfirmFieldH * u + gap + hit;
 }
 
@@ -547,15 +589,16 @@ inline std::array<ConfirmVariant, 4> confirm_variants(int step) {
 // wide, 0: the whole row) at its right, the description when it stays, then Cancel, the field and
 // Delete in one row a hit tall.
 inline void lay_out_tight_confirm(ProfileConfirmPlan& p, const ConfirmVariant& v, float u,
-                                  int title_lines, float warning_w, int said_lines = 1) {
+                                  int title_lines, float warning_w, int said_lines, float text_u) {
     namespace pt = profile_tok;
     const float gap = tok::kS2 * u;
-    const float line_h = profile_confirm_line_h(p.step) * u;
+    const float line_h = profile_confirm_line_h(p.step) * text_u;
     const float hit = tok::kHit * u * tok::popup_grow(p.step);
     const float x0 = p.card.x0 + gap;
     const float x1 = p.card.x1 - gap;
     float cy = p.card.y0 + gap;
-    const float title_h = static_cast<float>(title_lines) * v.title_pt * pt::kConfirmLineRatio * u;
+    const float title_h =
+        static_cast<float>(title_lines) * v.title_pt * pt::kConfirmLineRatio * text_u;
     const float row_h = std::max(title_h, line_h);
     const float warn_x = warning_w > 0.0f ? x1 - warning_w : x0;
     p.title = {x0, cy, warning_w > 0.0f ? warn_x - gap : x1, cy + row_h};
@@ -582,9 +625,9 @@ inline void lay_out_tight_confirm(ProfileConfirmPlan& p, const ConfirmVariant& v
 // lowest: the keys' own pad keeps it 2 mm from their hit areas. `title_lines` lines of heading; the
 // tight card's warning is `warning_w` wide and its line of what is lost takes `said_lines`
 // (measured by the caller).
-inline ProfileConfirmPlan plan_profile_confirm(float anchor_x, float top_y, const Box& display,
-                                               float u, float keys_top, int title_lines = 1,
-                                               float warning_w = 0.0f, int said_lines = 1) {
+inline ProfileConfirmPlan profile_confirm_at(float anchor_x, float top_y, const Box& display,
+                                             float u, float keys_top, int title_lines,
+                                             float warning_w, int said_lines, float text_u) {
     namespace pt = profile_tok;
     ProfileConfirmPlan p;
     p.step = tok::wide_step(display.w());
@@ -593,32 +636,33 @@ inline ProfileConfirmPlan plan_profile_confirm(float anchor_x, float top_y, cons
     const float pad = tok::kS3 * u;
     const float grow = tok::popup_grow(p.step);
     const float hit = tok::kHit * u * grow;
-    const float line_h = profile_confirm_line_h(p.step) * u;
+    const float line_h = profile_confirm_line_h(p.step) * text_u;
     const float w = std::min(pt::kSheetW * u, display.w() - 2.0f * margin);
     const float x = std::clamp(anchor_x, margin, std::max(margin, display.x1 - margin - w));
     const std::array<ConfirmVariant, 4> variants = confirm_variants(p.step);
     ConfirmVariant v = variants.back();
-    float y = keys_top - profile_confirm_height(u, v, p.step, title_lines, said_lines);
+    float y = keys_top - profile_confirm_height(u, v, p.step, title_lines, said_lines, text_u);
     bool found = false;
     // Under the top row, then at the top of the window with air above, then with half of it.
     for (const float top : {top_y + gap, display.y0 + gap, display.y0 + gap * 0.5f}) {
         for (const ConfirmVariant& c : variants) {
             if (!found &&
-                top + profile_confirm_height(u, c, p.step, title_lines, said_lines) <= keys_top) {
+                top + profile_confirm_height(u, c, p.step, title_lines, said_lines, text_u) <=
+                    keys_top) {
                 v = c;
                 y = top;
                 found = true;
             }
         }
     }
-    const float h = profile_confirm_height(u, v, p.step, title_lines, said_lines);
+    const float h = profile_confirm_height(u, v, p.step, title_lines, said_lines, text_u);
     // A card the window's height can hardly hold reaches the top edge, never the keys.
     y = std::max(display.y0, y);
     p.form = v.form;
     p.title_pt = profile_confirm_title(p.step);
     p.card = {x, y, x + w, y + h};
     if (v.form == ConfirmForm::Tight) {
-        lay_out_tight_confirm(p, v, u, title_lines, warning_w, said_lines);
+        lay_out_tight_confirm(p, v, u, title_lines, warning_w, said_lines, text_u);
         return p;
     }
     const float inner0 = x + pad;
@@ -626,7 +670,7 @@ inline ProfileConfirmPlan plan_profile_confirm(float anchor_x, float top_y, cons
     float cy = y + pad;
     const float av = std::min(pt::kAvatarSheet * u, hit);
     p.avatar = {inner0, cy, inner0 + av, cy + av};
-    const float title_row = profile_confirm_title_row(u, p.step, title_lines);
+    const float title_row = profile_confirm_title_row(u, p.step, title_lines, text_u);
     p.title = {p.avatar.x1 + gap, cy, inner1, cy + title_row};
     cy += title_row + gap;
     p.lines = pt::kConfirmLines;
@@ -639,6 +683,22 @@ inline ProfileConfirmPlan plan_profile_confirm(float anchor_x, float top_y, cons
     cy += pt::kConfirmFieldH * u + gap;
     p.cancel = {inner0, cy, inner0 + pt::kButtonW * u * grow, cy + hit};
     p.remove = {inner1 - pt::kRemoveW * u * grow, cy, inner1, cy + hit};
+    return p;
+}
+
+// The card at `u`; where it reaches under the keys, its boxes are laid out at `least_u` (0: never).
+inline ProfileConfirmPlan plan_profile_confirm(float anchor_x, float top_y, const Box& display,
+                                               float u, float keys_top, int title_lines = 1,
+                                               float warning_w = 0.0f, int said_lines = 1,
+                                               float least_u = 0.0f) {
+    ProfileConfirmPlan p = profile_confirm_at(anchor_x, top_y, display, u, keys_top, title_lines,
+                                              warning_w, said_lines, u);
+    if (p.card.y1 <= keys_top + 0.5f || !(least_u > 0.0f && least_u < u)) {
+        return p;
+    }
+    p = profile_confirm_at(anchor_x, top_y, display, least_u, keys_top, title_lines, warning_w,
+                           said_lines, u);
+    p.squeezed = true;
     return p;
 }
 

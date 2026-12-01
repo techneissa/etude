@@ -80,7 +80,7 @@ void segment_content(Kit& k, ImDrawList* dl, const Seg& s, const Box& c, float c
         const float line_h = lines_height(shown.size, 1);
         float y = c.cy() - lines_height(shown.size, shown.lines->size()) * 0.5f;
         for (const std::string& line : *shown.lines) {
-            const float shown_w = text_size(bold ? k.bold : k.regular, shown.size, line.c_str()).x;
+            const float shown_w = label_width(bold ? k.bold : k.regular, shown.size, line.c_str());
             const float lx = s.icon == nullptr ? c.x0 + (cell - shown_w) * 0.5f : x;
             fade_label(k, dl, shown.size, {lx, y, lx + shown_w, y + line_h}, LabelAlign::Centre,
                        line.c_str(), bold, weight, ink_off, ink_on);

@@ -543,13 +543,19 @@ constexpr int kFreshPartials = 8;
 // of f0 so its neighbours stay out.
 constexpr float kPartialTolerance = 0.015f;
 constexpr float kPartialMaxSearch = 0.3f;
-// The spectrum beside a fundamental is searched within this fraction of f0 around half a
-// fundamental below and above it.
+// Half-width of a Hann window's main lobe, in resolution bins (sample_rate / length).
+constexpr float kHannLobeBins = 2.0f;
+// Minimum half-width of a partial peak search, in FFT bins.
+constexpr float kMinSearchBins = 2.0f;
+// Sideband centres half a fundamental below and above f0, and their half-width, for fundamental
+// prominence against broadband sound.
+constexpr float kBesideBelow = 0.5f;
+constexpr float kBesideAbove = 1.5f;
 constexpr float kBesideWidth = 0.05f;
 
 bool own_partials_present(const FrameAnalyzer& a, float f0, float b, float max_hz,
                           float ringing_hz) {
-    if (2.0f * a.resolution_hz() > kOwnLobe * f0) {
+    if (kHannLobeBins * a.resolution_hz() > kOwnLobe * f0) {
         return false;
     }
     std::array<float, kOwnPartials> mag{};
@@ -562,8 +568,8 @@ bool own_partials_present(const FrameAnalyzer& a, float f0, float b, float max_h
         if (in_notch(f, ringing_hz)) {
             continue;
         }
-        const float tol =
-            std::min(std::max(2.0f * a.bin_hz(), kPartialTolerance * f), kPartialMaxSearch * f0);
+        const float tol = std::min(std::max(kMinSearchBins * a.bin_hz(), kPartialTolerance * f),
+                                   kPartialMaxSearch * f0);
         mag[static_cast<size_t>(count++)] = a.peak_magnitude(f, tol);
     }
     if (count == 0) {
@@ -591,12 +597,12 @@ float fundamental_share(const FrameAnalyzer& a, float f0, float b, float max_hz)
         if (f > max_hz) {
             break;
         }
-        float tol =
-            std::min(std::max(2.0f * a.bin_hz(), kPartialTolerance * f), kPartialMaxSearch * f0);
+        float tol = std::min(std::max(kMinSearchBins * a.bin_hz(), kPartialTolerance * f),
+                             kPartialMaxSearch * f0);
         if (n == 1) {
             // The second partial's main lobe reaches this far below it.
-            tol = std::max(a.bin_hz(),
-                           std::min(tol, partial_hz(f0, 2, b) - f - 2.0f * a.resolution_hz()));
+            tol = std::max(a.bin_hz(), std::min(tol, partial_hz(f0, 2, b) - f -
+                                                         kHannLobeBins * a.resolution_hz()));
         }
         const float m = a.peak_magnitude(f, tol);
         fundamental = n == 1 ? m * m : fundamental;
@@ -607,20 +613,20 @@ float fundamental_share(const FrameAnalyzer& a, float f0, float b, float max_hz)
 
 bool fundamental_stands_out(const FrameAnalyzer& a, float f0, float b, float ratio) {
     // The fundamental's main lobe must end before the windows beside it begin.
-    if (2.0f * a.resolution_hz() > kBesideLobe * f0) {
+    if (kHannLobeBins * a.resolution_hz() > kBesideLobe * f0) {
         return true;
     }
-    const float tol = std::max(2.0f * a.bin_hz(), kPartialTolerance * f0);
+    const float tol = std::max(kMinSearchBins * a.bin_hz(), kPartialTolerance * f0);
     const float own = a.peak_magnitude(partial_hz(f0, 1, b), tol);
-    const float below = a.peak_magnitude(0.5f * f0, kBesideWidth * f0);
-    const float above = a.peak_magnitude(1.5f * f0, kBesideWidth * f0);
+    const float below = a.peak_magnitude(kBesideBelow * f0, kBesideWidth * f0);
+    const float above = a.peak_magnitude(kBesideAbove * f0, kBesideWidth * f0);
     return own * own >= ratio * std::min(below, above) * std::min(below, above);
 }
 
 FreshEvidence fresh_evidence(const FrameAnalyzer& before, const FrameAnalyzer& after, float f0,
                              float b, float max_hz) {
     FreshEvidence e;
-    e.resolved = 2.0f * after.resolution_hz() <= kOwnLobe * f0;
+    e.resolved = kHannLobeBins * after.resolution_hz() <= kOwnLobe * f0;
     std::array<float, kFreshPartials + 1> growth{};
     int partials = 0;
     for (int n = 1; n <= kFreshPartials; ++n) {
@@ -628,10 +634,12 @@ FreshEvidence fresh_evidence(const FrameAnalyzer& before, const FrameAnalyzer& a
         if (f > max_hz) {
             break;
         }
-        const float tol_after = std::min(std::max(2.0f * after.bin_hz(), kPartialTolerance * f),
-                                         kPartialMaxSearch * f0);
-        const float tol_before = std::min(std::max(2.0f * before.bin_hz(), kPartialTolerance * f),
-                                          kPartialMaxSearch * f0);
+        const float tol_after =
+            std::min(std::max(kMinSearchBins * after.bin_hz(), kPartialTolerance * f),
+                     kPartialMaxSearch * f0);
+        const float tol_before =
+            std::min(std::max(kMinSearchBins * before.bin_hz(), kPartialTolerance * f),
+                     kPartialMaxSearch * f0);
         const float post = after.peak_magnitude(f, tol_after);
         const float pre = before.peak_magnitude(f, tol_before);
         const float grown = std::max(0.0f, post - pre);

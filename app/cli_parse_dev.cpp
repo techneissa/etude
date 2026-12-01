@@ -181,6 +181,14 @@ int take_dev_option(int& i, int argc, char* argv[], CommandLine& cl) {
             opt.results_demo_off |= 1u << bar;
             p = *end == ',' ? end + 1 : end;
         }
+    } else if (std::strcmp(argv[i], "--medal-demo") == 0 && i + 1 < argc) {
+        opt.medal_demo = argv[++i];
+    } else if (std::strcmp(argv[i], "--medal-at") == 0 && i + 1 < argc) {
+        opt.medal_at_ms = std::atoi(argv[++i]);
+    } else if (std::strcmp(argv[i], "--medal-corner") == 0) {
+        opt.medal_corner = true;
+    } else if (std::strcmp(argv[i], "--medal-still") == 0) {
+        opt.medal_still = true;
     } else if (std::strcmp(argv[i], "--drill-demo") == 0) {
         opt.results_demo = opt.drill_demo = true; // the invented run, over a drill, not the song
     } else if (std::strcmp(argv[i], "--results-demo-trouble") == 0 && i + 1 < argc) {

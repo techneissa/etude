@@ -6,6 +6,7 @@
 
 #include "etude/evaluator.hpp"
 #include "etude/midi_event.hpp"
+#include "etude/run_record.hpp"
 #include "etude/transport.hpp"
 
 #include <array>
@@ -49,6 +50,20 @@ struct FollowDirective {
     // song again, never wrong notes (FlowEvaluator::excuse_presses).
     std::int64_t excuse_from_ns = 0;
     std::int64_t excuse_to_ns = 0;
+};
+
+// Adds up how slow a run's clock went, from the Transport's Moves.
+class FollowPace {
+  public:
+    void apply(const TransportOp& op);
+    // What the run keeps; all zero when the clock never moved. `set_percent` is the run's speed,
+    // the slowest one when the tempo never eased.
+    RunFollow result(int set_percent) const;
+
+  private:
+    double played_s_ = 0.0; // song seconds
+    double eased_s_ = 0.0;  // of them under the set speed
+    int slowest_percent_ = 0;
 };
 
 // Watches the notes reach the hit line and the keys that play them, and works out the tempo. Feed

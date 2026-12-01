@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <span>
 #include <string>
+#include <string_view>
 
 #include "etude/abc.hpp"
 #include "etude/part_roles.hpp"
@@ -52,5 +53,21 @@ struct MidiGrid {
     int on_grid = 0;  // of those, the ones on the grid
 };
 MidiGrid midi_grid(const Song& song);
+
+// Which score markings to keep when engraving a MusicXML score.
+struct SheetMarkingFilter {
+    bool fingering = true;
+    bool lyrics = true;
+    bool dynamics = true;
+    bool pedal = true;
+
+    bool all_shown() const { return fingering && lyrics && dynamics && pedal; }
+    friend bool operator==(const SheetMarkingFilter&, const SheetMarkingFilter&) = default;
+};
+
+// Returns `musicxml` with the hidden markings removed before layout; notes, durations, ties, bars
+// and timing stay untouched. Returns `musicxml` unchanged when `keep.all_shown()` is true or the
+// XML cannot be parsed.
+std::string filter_sheet_musicxml(std::string_view musicxml, const SheetMarkingFilter& keep);
 
 } // namespace etude

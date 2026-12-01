@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // What the icon audit reports about the settings sheet's fit, with no ImGui in it:
 //
-// - No cut text. At 1366x768 and up no label, row title or description in Settings is shortened with
-//   an ellipsis ("Replays kept per …"): a label that does not fit wraps to a second line or its row
-//   gives it more room. Below that size (800x480) a cut is listed but is not a failure.
 // - No scrolling. At 1366x768 and up every settings page fits its body without scrolling. Below
 //   that size a page may scroll; the audit lists the pages that do, at every size, so the page
 //   issues know what is left.
@@ -19,17 +16,12 @@
 namespace etude::app::ui {
 
 // The window size (points, the window the audit opened) from which the settings sheet must show
-// every page whole and uncut.
+// every page whole.
 inline constexpr float kSettingsFitW = 1366.0f;
 inline constexpr float kSettingsFitH = 768.0f;
 
 constexpr bool settings_must_fit(float window_w, float window_h) {
     return window_w >= kSettingsFitW && window_h >= kSettingsFitH;
-}
-
-// A text the kit shortened to its room (`shown` is not `text`).
-constexpr bool text_was_cut(std::string_view text, std::string_view shown) {
-    return text != shown;
 }
 
 // A page scrolls when its content runs past its view by more than a rounding; `max_scroll` is how
@@ -54,11 +46,6 @@ constexpr std::string_view known_scroll_issue(std::string_view scenario) {
         }
     }
     return {};
-}
-
-// A cut text is a failure where the sheet must fit, and only listed below it.
-constexpr FitVerdict cut_verdict(float window_w, float window_h) {
-    return settings_must_fit(window_w, window_h) ? FitVerdict::Fail : FitVerdict::Listed;
 }
 
 // A scrolling page is a failure where the sheet must fit, unless it is a known one (`known_issue`

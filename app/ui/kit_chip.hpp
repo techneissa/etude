@@ -44,6 +44,11 @@ struct ChipOpts {
     // A second line under the text (a long name wrapped at its space): both lines are centred
     // in the face, one over the other, each in its own half of it. Words only, no icon.
     std::string_view second = {};
+    bool squared = false; // corners of `tok::kRadiusControl`, not a pill's
+    float icon_pt = 0.0f; // the icon's size in design points (0: the small icon)
+    // Room in points past the chip's right end for a control of the caller's own (an (i)): part of
+    // the face and its states, not of the chip's hit area.
+    float reserve = 0.0f;
 };
 float chip_width(const Kit& k, const char* icon, std::string_view text,
                  const char* trail = nullptr);

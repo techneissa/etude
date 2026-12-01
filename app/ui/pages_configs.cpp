@@ -24,6 +24,7 @@
 #include "pages_configs_confirm.hpp"
 #include "preview.hpp"
 #include "profile_ui.hpp"
+#include "settings_fit.hpp"
 #include "tap.hpp"
 #include "tokens.hpp"
 
@@ -71,7 +72,7 @@ void rename_dialog(Kit& k, UiModel& model) {
 // constant).
 std::vector<std::string> words_in(Kit& k, const char* words, float size, float room) {
     return wrap_report(words, room, [&](const std::string& line) {
-        return text_size(k.regular, size, line.c_str()).x;
+        return label_width(k.regular, size, line.c_str());
     });
 }
 
@@ -104,7 +105,7 @@ void reset_all_row(Kit& k, UiModel& model) {
     const float icon_w = k.s(tok::kIconSm) + k.s(tok::kS2);
     float block_w = 0.0f;
     for (const std::string& line : lines) {
-        block_w = std::max(block_w, text_size(k.regular, size, line.c_str()).x);
+        block_w = std::max(block_w, label_width(k.regular, size, line.c_str()));
     }
     const float x0 = row.x0 + (w - block_w - icon_w) * 0.5f;
     if (!audit::icons_hidden()) {
@@ -195,7 +196,7 @@ void config_buttons(Kit& k, UiModel& model, int slot, const ConfigsCards& c, ImV
 std::vector<std::string> name_lines(Kit& k, ImFont* font, const std::string& name,
                                     const ConfigsCards& c) {
     return wrap_report(name, configs_name_room(c), [&](const std::string& line) {
-        return text_size(font, k.s(tok::kBody), line.c_str()).x;
+        return label_width(font, k.s(tok::kBody), line.c_str());
     });
 }
 
@@ -251,7 +252,8 @@ void config_card(Kit& k, UiModel& model, int slot, const ConfigsCards& c, ImVec2
     config_buttons(k, model, slot, c, pos);
 }
 
-void cards_row(Kit& k, UiModel& model) {
+// The cards, no taller than `max_h` where that is over 0 (see configs_cards); returns their height.
+float cards_row(Kit& k, UiModel& model, float max_h) {
     const ImVec2 origin = ImGui::GetCursorScreenPos();
     const float avail = ImGui::GetContentRegionAvail().x;
     // The names decide how tall the name line is: the most lines any of the three needs.
@@ -263,12 +265,13 @@ void cards_row(Kit& k, UiModel& model) {
             static_cast<int>(name_lines(k, font, card_name(model, slot), one).size());
         most = std::max(most, lines);
     }
-    const ConfigsCards c = configs_cards(avail, k.u, most);
+    const ConfigsCards c = configs_cards(avail, k.u, most, max_h);
     for (int slot = 0; slot < kUserPresetSlots; ++slot) {
         config_card(k, model, slot, c, {origin.x + c.x(slot), origin.y + c.y(slot)});
     }
     ImGui::SetCursorScreenPos(origin);
     ImGui::Dummy({avail, c.total_h()});
+    return c.total_h();
 }
 
 // One pill of the copy row: the other profile's avatar and name; a tap copies their config.
@@ -292,6 +295,9 @@ bool copy_pill(Kit& k, int index, const Profile& p, float w, ImVec2 pos) {
                 LabelAlign::Left, state_ink(st, col::kText), *shown.lines);
     return tapped(pressed);
 }
+
+// The page's height under the cards, as last drawn.
+float g_under_cards_h = 0.0f;
 
 // The question the pills raise (configs_logic.hpp): a tap on a pill only asks.
 CopyAsk g_copy_ask;
@@ -360,11 +366,18 @@ void page_configs(Kit& k, UiModel& model, int columns) {
     }
     configs_page_cover_audit();
     catalogue_sweep::drawn(Setting::Configs);
-    cards_row(k, model);
+    // Where the sheet must show the page whole, the previews leave the rows under them their room.
+    const ImVec2 display = ImGui::GetIO().DisplaySize;
+    const float top = ImGui::GetCursorPosY();
+    const float room = settings_must_fit(display.x, display.y) && g_under_cards_h > 0.0f
+                           ? ImGui::GetContentRegionAvail().y - g_under_cards_h
+                           : 0.0f;
+    const float cards_h = cards_row(k, model, room);
     copy_row(k);
     ImGui::Dummy({1.0f, k.s(tok::kS2)});
     catalogue_sweep::drawn(Setting::ResetAll);
     reset_all_row(k, model);
+    g_under_cards_h = ImGui::GetCursorPosY() - ImGui::GetStyle().ItemSpacing.y - top - cards_h;
     rename_dialog(k, model);
     audit::clear_overlay(); // the question is audited itself
     if (const std::optional<std::int64_t> chosen = draw_copy_confirm(k, g_copy_ask)) {

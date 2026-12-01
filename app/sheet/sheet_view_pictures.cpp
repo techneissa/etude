@@ -60,6 +60,9 @@ void SheetView::drop_renderer() {
 void SheetView::adopt_renderer(SDL_Renderer* renderer) {
     renderer_ = renderer;
     text_.set_renderer(renderer);
+    section_slots_.clear();
+    ++names_serial_;
+    ++sections_serial_;
 }
 
 const SheetView::Picture* SheetView::picture_of(const Engraving& e, int system) const {
@@ -89,19 +92,28 @@ SheetOffer SheetView::offer() const {
     return o;
 }
 
-void SheetView::sync_song(const SongController& songs, std::int64_t now_ns) {
-    (void)now_ns;
-    if (songs.notes_serial() == song_serial_ && songs.has_song() == has_song_) {
-        return;
+namespace {
+
+int count_practised_notes(const Song& music) {
+    int count = 0;
+    for (const Note& n : music.notes) {
+        count += n.drum || n.accompaniment ? 0 : 1;
     }
-    song_serial_ = songs.notes_serial();
-    has_song_ = songs.has_song();
+    return count;
+}
+
+} // namespace
+
+void SheetView::reset_song_state(std::uint32_t serial, bool has_song) {
+    song_serial_ = serial;
+    has_song_ = has_song;
     drop_pictures(front_);
     drop_pictures(back_);
     front_ = Engraving{};
     back_ = Engraving{};
     asked_ = 0;
     asked_options_ = {};
+    asked_sheet_size_ = SheetSize::Medium;
     want_options_ = {};
     answered_ = false;
     offered_ = false;
@@ -115,23 +127,81 @@ void SheetView::sync_song(const SongController& songs, std::int64_t now_ns) {
     drop_gesture();
     request_count_ = 0;
     loop_first_ = loop_last_ = -1;
+    sections_primed_ = false;
+    sections_.clear();
+    section_texts_.clear();
+    section_slots_.clear();
+    ++sections_serial_;
+}
+
+void SheetView::set_song(std::shared_ptr<const LoadedSong> song, std::uint32_t serial) {
+    const bool has_song = song != nullptr;
+    if (serial == song_serial_ && has_song == has_song_) {
+        return;
+    }
+    reset_song_state(serial, has_song);
     if (!has_song_) {
         return;
     }
-    const Song& song = songs.song().song;
-    int count = 0;
-    for (const Note& n : song.notes) {
-        count += n.drum || n.accompaniment ? 0 : 1;
-    }
-    if (count > kMaxSheetNotes) {
+    const Song& music = song->song;
+    if (count_practised_notes(music) > kMaxSheetNotes) {
         answered_ = true;
         reason_ = "the song is too long for sheet music";
         return;
     }
-    two_staves_ = hands_present(song).both();
-    stacks_ = sheet_name_stacks(song, two_staves_);
-    chord_stacks_ = sheet_name_stacks(song, two_staves_, true);
-    song_ = std::make_shared<const LoadedSong>(songs.song());
+    two_staves_ = hands_present(music).both();
+    stacks_ = sheet_name_stacks(music, two_staves_);
+    chord_stacks_ = sheet_name_stacks(music, two_staves_, true);
+    song_ = std::move(song);
+}
+
+void SheetView::sync_song(const SongController& songs, std::int64_t now_ns) {
+    (void)now_ns;
+    if (songs.notes_serial() == song_serial_ && songs.has_song() == has_song_) {
+        return;
+    }
+    if (!songs.has_song()) {
+        set_song(nullptr, songs.notes_serial());
+        return;
+    }
+    // Check note count before copying the song so an oversized file is not copied on the frame thread.
+    if (count_practised_notes(songs.song().song) > kMaxSheetNotes) {
+        reset_song_state(songs.notes_serial(), true);
+        answered_ = true;
+        reason_ = "the song is too long for sheet music";
+        return;
+    }
+    set_song(std::make_shared<const LoadedSong>(songs.song()), songs.notes_serial());
+}
+
+// A note mark's hand is its song note's (plan_staves, as the falling notes); a chord's stem takes
+// its notes'.
+void SheetView::find_mark_hands(Engraving& e) const {
+    e.mark_hand.assign(e.layout.marks.size(), 0);
+    if (song_ == nullptr) {
+        return;
+    }
+    const SheetMap& map = e.map;
+    const std::vector<Note>& notes = song_->song.notes;
+    for (std::size_t m = 0; m < e.layout.marks.size(); ++m) {
+        if (e.layout.marks[m].kind != SheetMarkKind::Note ||
+            map.mark_first[m] == map.mark_first[m + 1]) {
+            continue;
+        }
+        const Hand hand = notes[map.mark_notes[map.mark_first[m]]].hand;
+        e.mark_hand[m] = hand == Hand::Right ? 1 : hand == Hand::Left ? 2 : 0;
+    }
+    for (std::size_t m = 0; m < e.layout.marks.size(); ++m) {
+        const SheetMark& mk = e.layout.marks[m];
+        if (mk.kind != SheetMarkKind::Stem || mk.chord < 0 ||
+            static_cast<std::size_t>(mk.chord) + 1 >= map.chord_first.size()) {
+            continue;
+        }
+        const auto chord = static_cast<std::size_t>(mk.chord);
+        if (map.chord_first[chord] < map.chord_first[chord + 1]) {
+            e.mark_hand[m] = e.mark_hand[map.chord_marks[map.chord_first[chord]]];
+        }
+    }
 }
 
 void SheetView::take_results(std::int64_t now_ns) {
@@ -169,6 +239,7 @@ void SheetView::take_results(std::int64_t now_ns) {
             }
         }
         back_.pictures.reserve(kMaxPictures + 2);
+        find_mark_hands(back_);
         for (std::uint32_t m = 0; m < back_.layout.marks.size(); ++m) {
             const SheetMark& mk = back_.layout.marks[m];
             if (mk.kind != SheetMarkKind::Rest && mk.system >= 0 &&

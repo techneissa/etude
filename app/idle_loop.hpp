@@ -23,13 +23,14 @@ inline double capped_s(std::int64_t ns) {
 }
 
 // Whether the frame must be drawn whatever the picture: a song counting in or playing or counting
-// down to resume, Learn's Listen lighting its keys, a finger, mouse button or key held, or the motion background.
+// down to resume, Learn's Listen lighting its keys, a new medal's moment, a finger, mouse button or
+// key held, or the motion background.
 template <class Songs, class UiT, class Session, class Look, class SceneT>
 bool frame_moves(const Songs& songs, const UiT& ui, const Session& session, const Look& look,
                  const SceneT& scene) {
     return etude::song_keeps_drawing(songs.state(), songs.counting_down()) ||
-           ui.learn_listening() || ui.fingers_down() > 0 || session.keys.held_count() > 0 ||
-           SDL_GetMouseState(nullptr, nullptr) != 0 ||
+           ui.learn_listening() || ui.celebration_moving() || ui.fingers_down() > 0 ||
+           session.keys.held_count() > 0 || SDL_GetMouseState(nullptr, nullptr) != 0 ||
            (look.effective_background() == etude::BackgroundStyle::Motion &&
             scene.effects_level() < etude::EffectsLevel::NoMotion);
 }

@@ -24,7 +24,7 @@ std::int64_t steady_ns() {
 } // namespace
 
 TimedSender::TimedSender(Deliver deliver) : deliver_(std::move(deliver)) {
-    thread_ = spawn_thread([this] { run(); });
+    thread_ = spawn_thread({ThreadPriority::RealtimeMidi}, [this] { run(); });
 }
 
 TimedSender::~TimedSender() { stop(); }

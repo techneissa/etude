@@ -21,6 +21,9 @@ OnFailure=etude-labwc-crash-screen.service
 Type=simple
 User=etude
 SupplementaryGroups=video render input audio
+# Allows the MIDI and audio threads to request SCHED_FIFO without CAP_SYS_NICE (inherited by etude
+# through the labwc session).
+LimitRTPRIO=60
 Environment=LIBSEAT_BACKEND=logind
 Environment=SDL_VIDEO_DRIVER=wayland
 # Counts this start for an app update on trial (etude-update-helper count): a new version that

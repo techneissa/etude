@@ -4,6 +4,7 @@
 #include "icon_audit.hpp"
 #include "icons.hpp"
 #include "kit_buttons.hpp"
+#include "kit_card.hpp"
 #include "kit_colour.hpp"
 #include "kit_core.hpp"
 #include "kit_icon.hpp"
@@ -87,8 +88,12 @@ void MedalWall::refresh(const etude::MedalSet& set) {
     near_ = etude::closest_to_next(set, 3);
     for (std::size_t i = 0; i < near_.size() && i < near_have_.size(); ++i) {
         const etude::AchievementInfo& info = etude::achievement_info(near_[i].achievement);
-        near_have_[i] = etude::threshold_words(info, near_[i].value) + " of " +
-                        etude::threshold_words(info, near_[i].next);
+        // "12 of 15 in a row": a unit that is a phrase is said once.
+        const bool phrase =
+            info.unit == etude::MedalUnit::InARow || info.unit == etude::MedalUnit::PerMode;
+        near_have_[i] = (phrase ? std::to_string(near_[i].value)
+                                : etude::threshold_words(info, near_[i].value)) +
+                        " of " + etude::threshold_words(info, near_[i].next);
     }
     ladder_words_ = {};
 }
@@ -120,9 +125,9 @@ bool MedalWall::press_slot(Kit& k, const WallSlot& slot, int achievement) {
 }
 
 void MedalWall::draw_tabs(Kit& k, ImDrawList* dl, const WallLayout& lay) {
-    // The five categories share one track with one raised pill on the chosen one (the kit's tabs).
+    // The categories share one track with one raised pill on the chosen one (the kit's tabs).
     const int bold = tab_track(k, dl, "##wall-tabs", lay.tab, category_);
-    for (int i = 0; i < 5; ++i) {
+    for (int i = 0; i < static_cast<int>(kWallCategories); ++i) {
         const auto category = static_cast<etude::MedalCategory>(i);
         char id[32];
         std::snprintf(id, sizeof id, "##wall-tab-%d", i);
@@ -137,7 +142,7 @@ void MedalWall::draw_tabs(Kit& k, ImDrawList* dl, const WallLayout& lay) {
         if (named) {
             // One face of the words, bold once the pill's centre has passed the middle to this cell.
             ImFont* const font = i == bold ? k.bold : k.regular;
-            const float text_w = text_size(font, k.s(tok::kLabel), name).x;
+            const float text_w = label_width(font, k.s(tok::kLabel), name);
             const float group = icon + k.s(tok::kS1) + text_w;
             const float x = face.cx() - group * 0.5f;
             glyph(k, dl, category_glyph(category), {x + icon * 0.5f, face.cy()}, icon, category_colour(category));
@@ -240,27 +245,27 @@ void MedalWall::draw_strip(Kit& k, ImDrawList* dl, const WallLayout& lay) {
     }
     label_at(k, dl, k.bold, k.s(tok::kCaption), lay.strip_title, LabelAlign::Left, col::kText2,
              "Closest to the next tier");
+    const float radius = k.s(tok::kRadiusControl);
+    const float border = k.s(w::kNearBorder);
+    const float pad_x = border + k.s(tok::kS2);
+    const float pad_y = border + k.s(tok::kS1);
     for (int i = 0; i < lay.nears && i < static_cast<int>(near_.size()); ++i) {
         const etude::MedalProgress& m = near_[static_cast<std::size_t>(i)];
         const Box card = lay.near[static_cast<std::size_t>(i)];
         const etude::AchievementInfo& info = etude::achievement_info(m.achievement);
-        dl->AddRectFilled({card.x0, card.y0}, {card.x1, card.y1}, u32(col::kFill), k.s(tok::kRadiusControl));
-        const float d = std::min(k.s(w::kNearMedal), card.h() - k.s(tok::kS2));
-        const ImVec2 c{card.x0 + k.s(tok::kS2) + d * 0.5f, card.cy()};
+        dl->AddRectFilled({card.x0, card.y0}, {card.x1, card.y1}, u32(col::kFill), radius);
+        progress_border(dl, {card.x0, card.y0}, {card.x1, card.y1}, radius, border,
+                        static_cast<float>(std::clamp(m.share, 0.0, 1.0)),
+                        u32(category_colour(info.category)), u32(col::kHairline));
+        const float d = std::min(k.s(w::kNearMedal),
+                                 (card.h() - 2.0f * (border + k.s(tok::kS1) * 0.5f)) / w::kSmallFrame);
+        const ImVec2 c{card.x0 + pad_x + d * 0.5f, card.cy()};
         draw_medal_of(k, dl, etude::tier_material(m.tier + 1), lucide_glyph(info.icon), c, d, false, false, 0.85f);
-        const Box text{c.x + d * 0.5f + k.s(tok::kS2), card.y0, card.x1 - k.s(tok::kS2), card.y1};
+        const Box text{c.x + d * 0.5f + k.s(tok::kS2), card.y0 + pad_y, card.x1 - pad_x, card.y1 - pad_y};
         const StackLine top{k.bold, k.s(tok::kLabel), col::kText, info.name.data()};
         const StackLine bottom{k.regular, k.s(tok::kCaption), col::kText2,
                                near_have_[static_cast<std::size_t>(i)].c_str()};
-        face_stack(k, dl, {text.x0, text.y0, text.x1, text.y1 - k.s(tok::kS2)}, top, &bottom);
-        // How far it is on its way, a thin bar along the card's foot.
-        const float bar_h = std::max(2.0f, k.s(tok::kS1) * 0.75f);
-        const Box track{card.x0 + k.s(tok::kS2), card.y1 - k.s(tok::kS2) - bar_h * 0.5f, card.x1 - k.s(tok::kS2),
-                        card.y1 - k.s(tok::kS2) + bar_h * 0.5f};
-        dl->AddRectFilled({track.x0, track.y0}, {track.x1, track.y1}, u32(with_alpha(col::kText, 0.10f)), bar_h * 0.5f);
-        dl->AddRectFilled({track.x0, track.y0},
-                          {track.x0 + track.w() * static_cast<float>(std::clamp(m.share, 0.0, 1.0)), track.y1},
-                          u32(category_colour(info.category)), bar_h * 0.5f);
+        face_stack(k, dl, text, top, &bottom);
     }
 }
 
@@ -334,7 +339,8 @@ void MedalWall::draw_ladder(Kit& k, ImDrawList* dl, const Box& body, const etude
 }
 
 // The lines the chosen category's names and captions need, so its medals stand level.
-WallLines MedalWall::lines_under(const Kit& k, const Box& body, const std::array<int, 5>& counts) const {
+WallLines MedalWall::lines_under(const Kit& k, const Box& body,
+                                 const std::array<int, kWallCategories>& counts) const {
     WallLines out;
     const float room = wall_text_room(wall_cell_w(body, k.u, counts[static_cast<std::size_t>(category_)]), k.u);
     for (const int a : members_[static_cast<std::size_t>(category_)]) {
@@ -357,7 +363,8 @@ WallLines MedalWall::lines_under(const Kit& k, const Box& body, const std::array
         out.row_name_h = lines_height(size, rows_name);
     }
     // The cards' words beside their medal (draw_strip's box).
-    const float near_text = wall_near_w(body.w(), k.u) - k.s(w::kNearMedal) - 3.0f * k.s(tok::kS2);
+    const float near_text = wall_near_w(body.w(), k.u) - k.s(w::kNearMedal) -
+                            3.0f * k.s(tok::kS2) - 2.0f * k.s(w::kNearBorder);
     for (std::size_t i = 0; i < near_.size() && i < near_have_.size(); ++i) {
         out.near_words_h =
             std::max(out.near_words_h,
@@ -370,11 +377,12 @@ WallLines MedalWall::lines_under(const Kit& k, const Box& body, const std::array
 void MedalWall::draw(Kit& k, ImDrawList* dl, const Box& body, etude::AppSettings& app,
                      const etude::MedalSet& set) {
     refresh(set);
-    std::array<int, 5> counts{};
+    std::array<int, kWallCategories> counts{};
     for (std::size_t i = 0; i < counts.size(); ++i) {
         counts[i] = static_cast<int>(members_[i].size());
     }
-    // The rows view needs five rows a hit tall: a short body shows the category view whatever was chosen.
+    // The rows view needs every row a hit tall: a short body shows the category view whatever was
+    // chosen.
     const BadgeWallView view = wall_rows_fit(body, k.u) ? app.badge_wall_view : BadgeWallView::Category;
     const WallLines under = lines_under(k, body, counts);
     const auto plan = [&](const Box& in) {

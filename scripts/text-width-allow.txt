@@ -1,0 +1,9 @@
+# Widths measured at the asked size, by file: text drawn at that size. The list only shrinks (scripts/text-width-check.py).
+app/ui/colour_widgets_internal.hpp 1
+app/ui/host_status.cpp 5
+app/ui/kit_text.cpp 6
+app/ui/kit_toast.cpp 1
+app/ui/library_screen_cards.cpp 1
+app/ui/section_band.cpp 1
+app/ui/section_band_popovers.cpp 1
+app/ui/transport.cpp 1

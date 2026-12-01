@@ -362,7 +362,8 @@ void LibraryScreen::draw(Kit& k, UiModel& model, LibraryPort& port, const Frame&
     }
 
     const float shown = ease_out(open_p_);
-    const Box area{0.0f, f.row_max.y + (1.0f - shown) * k.s(tok::kS3), f.display.x, f.display.y};
+    slide_y_ = (1.0f - shown) * k.s(tok::kS3);
+    const Box area{0.0f, f.row_max.y + slide_y_, f.display.x, f.display.y};
     const float keyboard_up = keyboard_.step(k, open_ && edit_ != Edit::None && keys_);
     const LibraryFrame lay = library_frame(area, k.u, keyboard_up, joining_.has_value());
 

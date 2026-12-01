@@ -427,8 +427,14 @@ void finish_frame(Kit& k) {
             const char* info = screen_text(k.info_text.c_str());
             const ImVec2 ts = k.regular->CalcTextSizeA(size, FLT_MAX, wrap, info);
             const float pad = k.s(tok::kS3);
-            const float bw = ts.x + 2.0f * pad;
-            const float bh = ts.y + 2.0f * pad;
+            // A drawing goes over the words, grown as they are.
+            const bool art = k.info_art.draw != nullptr;
+            const float grow = text_pt / tok::kLabel;
+            const float art_w = art ? k.s(k.info_art.w) * grow : 0.0f;
+            const float art_h = art ? k.s(k.info_art.h) * grow : 0.0f;
+            const float art_gap = art ? pad : 0.0f;
+            const float bw = std::max(ts.x, art_w) + 2.0f * pad;
+            const float bh = art_h + art_gap + ts.y + 2.0f * pad;
             const float x = std::clamp(k.info_anchor.x - bw * 0.5f, k.s(tok::kS2),
                                        display.x - bw - k.s(tok::kS2));
             float y = k.info_anchor.y + k.s(tok::kS1);
@@ -437,7 +443,13 @@ void finish_frame(Kit& k) {
             }
             overlay_card(k, dl, {x, y}, {x + bw, y + bh}, k.s(tok::kRadiusCard), col::kRaised);
             audit::cover({x, y}, {x + bw, y + bh});
-            dl->AddText(k.regular, size, {x + pad, y + pad}, u32(col::kText), info, nullptr, wrap);
+            if (art) {
+                const float left = std::round(x + (bw - art_w) * 0.5f);
+                k.info_art.draw(k, dl, {left, y + pad, left + art_w, y + pad + art_h},
+                                k.info_art.which);
+            }
+            put_text(dl, k.regular, size, {x + pad, y + pad + art_h + art_gap}, u32(col::kText),
+                     info, wrap);
         }
     }
     k.info_seen = false;

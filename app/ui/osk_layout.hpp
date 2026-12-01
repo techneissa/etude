@@ -89,17 +89,18 @@ inline std::span<const KeyRow> keyboard_rows(Layer layer) {
 }
 
 // The keyboard's height for an area `width` points wide, at most `max_h` (its rows shrink toward
-// `tok::kCell`, never below it), for a layer of `rows` rows. The keys fill the whole width, so
-// their height follows it: the wider the window, the taller the keys, between the least pitch and
-// the tallest.
-inline float keyboard_height(float width, float u, float max_h = 1e9f,
-                             int rows = osk_tok::kKeyRows) {
-    const float pad = 2.0f * osk_tok::kKeyPad * u;
+// `tok::kCell` at `least_u`, never below it; `u` when 0), for a layer of `rows` rows. The keys fill
+// the whole width, so their height follows it: the wider the window, the taller the keys, between
+// the least pitch and the tallest.
+inline float keyboard_height(float width, float u, float max_h = 1e9f, int rows = osk_tok::kKeyRows,
+                             float least_u = 0.0f) {
+    const float least = least_u > 0.0f ? std::min(least_u, u) : u;
+    const float pad = 2.0f * osk_tok::kKeyPad * least;
     const auto n = static_cast<float>(rows);
     float pitch = std::clamp(width * osk_tok::kKeyPitchShare, osk_tok::kKeyPitchMin * u,
                              osk_tok::kKeyPitchMax * u);
     if (pitch * n + pad > max_h) {
-        pitch = std::max(tok::kCell * u, (max_h - pad) / n);
+        pitch = std::max(tok::kCell * least, (max_h - pad) / n);
     }
     return pitch * n + pad;
 }
@@ -155,10 +156,15 @@ inline KeyInk key_ink(float pitch, float u) {
 
 // The keyboard of a name dialog over a `display_w` by `display_h` window: it leaves the card's
 // one-row form room above it (the card may reach over the top row), its keys shrinking to their
-// least size (a hit tall) before it takes more.
-inline float name_keyboard_height(float display_w, float display_h, float u) {
+// least size (a hit tall) before it takes more. Where the card at `u` leaves the keys no room even
+// at their least, the card takes its boxes at `least_u` (see `plan_name_card`).
+inline float name_keyboard_height(float display_w, float display_h, float u, float least_u = 0.0f) {
     const float least_card = (tok::kHit + 2.0f * tok::kS2 + tok::kS4 + tok::kS2) * u;
     const float room = display_h - least_card;
+    if (least_u > 0.0f && least_u < u &&
+        keyboard_height(display_w, u, room, osk_tok::kKeyRows, least_u) > room) {
+        return name_keyboard_height(display_w, display_h, least_u);
+    }
     // A window too short for keys of a hit a row and the card (under 272 design points tall): Save
     // is never covered, so the keys give way past their least size, to half of it.
     return std::min(keyboard_height(display_w, u, room), std::max(room, 2.0f * tok::kHit * u));
@@ -178,10 +184,11 @@ struct NameCardSpec {
 
 struct NameCardPlan {
     Box card;
-    bool compact = false; // one row: the title, the field, Cancel and Save
-    bool tight = false;   // the roomy spacing was too much: less padding
-    bool quick = false;   // the one-tap names show (never in the compact card)
-    Box title;            // the title's slot: above the field, or in the compact card left of it
+    bool compact = false;  // one row: the title, the field, Cancel and Save
+    bool squeezed = false; // its boxes are at the least unit: it may need the top row's room
+    bool tight = false;    // the roomy spacing was too much: less padding
+    bool quick = false;    // the one-tap names show (never in the compact card)
+    Box title;             // the title's slot: above the field, or in the compact card left of it
     Box field;
     Box chips; // the block of one-tap names; empty when they are off
     int chip_rows = 0;
@@ -194,9 +201,10 @@ struct NameCardPlan {
 // The card in `area`, clear of a keyboard that begins at `keys_top` (`area.y1` with none up).
 // `title_w` is the title's text width, which the compact card puts left of its field. The card
 // shows what it can of its parts above the keyboard, trying in turn: all of them, all of them
-// tight, without the one-tap names, and as one row.
+// tight, without the one-tap names, and as one row. Where that row does not fit above the keys, or
+// leaves a field under two hits wide, its boxes shrink to `least_u` (words keep their size).
 inline NameCardPlan plan_name_card(const Box& area, float u, float keys_top,
-                                   const NameCardSpec& spec, float title_w) {
+                                   const NameCardSpec& spec, float title_w, float least_u = 0.0f) {
     NameCardPlan p;
     const float margin = tok::kS4 * u;
     const float hit = tok::kHit * u;
@@ -273,6 +281,13 @@ inline NameCardPlan plan_name_card(const Box& area, float u, float keys_top,
         p.save = {x + w - pad - save_w, cy, x + w - pad, cy + hit};
         p.cancel = {p.save.x0 - gap - hit, cy, p.save.x0 - gap, cy + hit};
         p.field = {p.title.x1 + 2.0f * gap, cy, p.cancel.x0 - gap, cy + hit};
+        if (least_u > 0.0f && least_u < u && (p.card.y1 > keys_top || p.field.w() < 2.0f * hit)) {
+            NameCardSpec small = spec;
+            small.width = spec.width * u / least_u; // as wide as before, in points
+            NameCardPlan q = plan_name_card(area, least_u, keys_top, small, title_w);
+            q.squeezed = true;
+            return q;
+        }
         return p;
     }
     p.title = {x + pad, cy, x + w - pad, cy + sp.title_h};

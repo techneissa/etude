@@ -35,6 +35,8 @@ std::string run_payload(const JournalRun& run) {
     put_zigzag(out, run.profile_id);
     put_zigzag(out, run.record.score);
     put_zigzag(out, run.record.covered_percent);
+    put_zigzag(out, run.record.follow.slowest_percent);
+    put_zigzag(out, run.record.follow.slowed_percent);
     return out;
 }
 
@@ -153,6 +155,16 @@ std::string profile_delete_payload(const JournalProfileDelete& entry) {
     return out;
 }
 
+std::string ear_payload(const JournalEarAnswer& entry) {
+    std::string out(1, kKindEarAnswer);
+    put_zigzag(out, entry.profile_id);
+    put_zigzag(out, entry.answer.at_utc_ms);
+    out.push_back(static_cast<char>(entry.answer.mode));
+    out.push_back(entry.answer.correct ? 1 : 0);
+    out.push_back(entry.answer.hinted ? 1 : 0);
+    return out;
+}
+
 std::string pin_payload(const JournalPin& entry) {
     std::string out(1, kKindPin);
     put_zigzag(out, entry.run_id);
@@ -189,6 +201,8 @@ std::string encode_journal_entry(const JournalEntry& entry) {
                 return profile_settings_payload(e);
             } else if constexpr (std::is_same_v<T, JournalProfileDelete>) {
                 return profile_delete_payload(e);
+            } else if constexpr (std::is_same_v<T, JournalEarAnswer>) {
+                return ear_payload(e);
             } else {
                 return pin_payload(e);
             }

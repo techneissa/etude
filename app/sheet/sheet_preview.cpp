@@ -252,7 +252,7 @@ void SheetPreview::draw(ImDrawList* dl, ImVec2 a, ImVec2 b, double opening_s, fl
             const ImVec2 lo{x, y};
             const ImVec2 hi{x + static_cast<float>(p->width) * scale,
                             y + static_cast<float>(p->height) * scale};
-            dl->AddImage(texture_ref(p->base), lo, hi);
+            dl->AddImage(texture_ref(p->base), lo, hi, {0.0f, 0.0f}, {1.0f, 1.0f}, kInk);
             dl->AddImage(texture_ref(p->notes), lo, hi, {0.0f, 0.0f}, {1.0f, 1.0f}, kInk);
         }
         if (s == cursor.system) {

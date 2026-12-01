@@ -231,6 +231,15 @@ void time_values(MedalSet& out, const std::vector<RunRecord>& list, const std::v
 
 }
 
+// What each of the four Ear achievements counts, in the order of the catalogue from Good Ear on.
+std::array<std::int64_t, 4> ear_values(const EarTally& ear) {
+    return {ear.best, ear.right,
+            *std::min_element(ear.right_in_mode.begin(), ear.right_in_mode.end()), ear.chords};
+}
+
+constexpr std::array<Achievement, 4> kEarAchievements{
+    Achievement::GoodEar, Achievement::Listener, Achievement::AllRounder, Achievement::ChordEar};
+
 } // namespace
 
 MedalSet evaluate_medals(std::span<const RunRecord> runs, const MedalContext& context) {
@@ -247,6 +256,11 @@ MedalSet evaluate_medals(std::span<const RunRecord> runs, const MedalContext& co
     if (context.profile_created_utc_s > 0) {
         const std::int64_t created_day = local_day_from_utc(context.profile_created_utc_s, context.utc_offset_s);
         put(out, Achievement::Anniversary, std::max<std::int64_t>(0, context.today - created_day));
+    }
+
+    const auto ear = ear_values(context.ear);
+    for (std::size_t i = 0; i < kEarAchievements.size(); ++i) {
+        put(out, kEarAchievements[i], ear[i]);
     }
 
     // Tiers, then the Collector, which counts the others.

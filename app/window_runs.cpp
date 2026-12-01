@@ -23,6 +23,15 @@ void WindowBase::show_message(std::string text, bool warning) {
     }
 }
 
+void WindowState::save_ear_answers() {
+    for (const etude::app::GivenEarAnswer& given : learn_sound.take_ear_answers()) {
+        history.add_ear_answer(given.answer, given.profile_id);
+        if (given.profile_id == history.active_profile()) {
+            note_medal_play(given.answer.at_utc_ms);
+        }
+    }
+}
+
 void WindowBase::poll_history() {
     const auto started = std::chrono::steady_clock::now();
     const etude::app::HistoryPoll polled = history.poll();
@@ -211,6 +220,7 @@ void WindowBase::save_runs() {
         const etude::AttemptChange change = etude::compare_with_last_attempt(history.runs(), r);
         // Saved on the history thread, off the frame.
         history.add_run(r, f.song_path, std::move(f.events), f.profile_id);
+        note_medal_play(r.end_utc_s * 1000);
         sections.history_changed();
         const std::string line = etude::app::results_line(r, change, !history.loading());
         results_card = etude::make_results_card(

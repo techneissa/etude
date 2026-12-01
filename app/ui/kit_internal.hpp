@@ -103,8 +103,10 @@ inline RowLine row_line(const Kit& k, float top, const WrappedLabel& label, bool
 inline constexpr float kInfoOffset = 16.0f;
 inline constexpr float kInfoReserve = tok::kHit;
 // `hit_up` moves the hit square up from the face (a stacked row's, whose line has room above only).
+// `art` (may be null) is drawn over the bubble's words and names the button.
 bool info_button(Kit& k, const char* text, ImVec2 centre, const char* icon_glyph = nullptr,
-                 const ImVec4* ink = nullptr, float glyph_size = 0.0f, float hit_up = 0.0f);
+                 const ImVec4* ink = nullptr, float glyph_size = 0.0f, float hit_up = 0.0f,
+                 const InfoArt* art = nullptr);
 
 // A slider's or a stepper's reset button (reset_to.hpp) for the row `frame` plans, centred on the
 // control's line `cy`: its hit area is the plan's `reset_span`, its face a `tok::kChip` square with

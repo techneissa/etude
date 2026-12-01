@@ -63,6 +63,9 @@ inline constexpr float kNotesLineH = tok::kLabel * phone_tok::kLineRatio;
 namespace sources_tok {
 inline constexpr float kBannerH = 80.0f;       // the banner on a wide page
 inline constexpr float kBannerNarrowH = 48.0f; // and on a narrow one: its Back and little more
+// A page of two columns shorter than this (the banner, then the chosen source's card: its line,
+// codes and facts) shows the list in two columns and a source on its own.
+inline constexpr float kBesideMinH = 496.0f;
 inline constexpr float kStaffMinW = 56.0f;     // the least room the banner's staff is drawn in
 inline constexpr float kPlateW = 72.0f;        // a source's logo plate in the list
 inline constexpr float kPlateH = 44.0f;
@@ -257,11 +260,12 @@ inline AboutSettings about_settings(float w, float u, bool check_stacked = false
     return g;
 }
 
-// The two boxes in the page's coordinates: side by side from `kAboutWideW` wide (the settings box at
-// the right, `kSettingsMinW` to `kSettingsMaxW` wide, both as tall as the taller), else the settings
-// box under the status box. `status_h` and `settings_h` are their heights. At the break the status
-// row has about 155 points for a failure's short form once Retry and (!) take their room, which
-// holds every short form on two lines (`wrap_words`).
+// The two boxes in the page's coordinates: side by side from `kAboutWideW` wide (the settings box
+// at the right, `kSettingsMinW` to `kSettingsMaxW` wide, both as tall as the taller), else the
+// settings box under the status box. `beside` puts them side by side in a narrower page too.
+// `status_h` and `settings_h` are their heights. At the break the status row has about 155 points
+// for a failure's short form once Retry and (!) take their room, which holds every short form on
+// two lines (`wrap_words`).
 inline constexpr float kAboutWideW = 760.0f;
 inline constexpr float kSettingsMinW = 360.0f;
 inline constexpr float kSettingsMaxW = 440.0f;
@@ -275,10 +279,11 @@ struct AboutBoxes {
 
 inline bool about_side_by_side(float w, float u) { return w >= kAboutWideW * u; }
 
-inline AboutBoxes about_boxes(float w, float u, float status_h, float settings_h) {
+inline AboutBoxes about_boxes(float w, float u, float status_h, float settings_h,
+                              bool beside = false) {
     AboutBoxes g;
     const float gap = tok::kS3 * u;
-    g.side_by_side = about_side_by_side(w, u);
+    g.side_by_side = beside || about_side_by_side(w, u);
     if (g.side_by_side) {
         const float sw = std::clamp(w * 0.42f, kSettingsMinW * u, kSettingsMaxW * u);
         // Side by side the boxes are as tall as the taller one.
@@ -332,13 +337,16 @@ struct AboutSheet {
     bool side_by_side = false;
 };
 
-inline AboutSheet about_sheet(float w, float body_h, float u, int address_lines = 1) {
+inline AboutSheet about_sheet(float w, float body_h, float u, int address_lines = 1,
+                              int hint_lines = 1) {
     AboutSheet g;
     g.head = subview_geometry(w, body_h, u, false);
     const Rect body = g.head.body;
     const float gap = tok::kS3 * u;
-    const float address_h = static_cast<float>(address_lines) * about_tok::kSheetAddressH * u;
-    const float hint_h = about_tok::kSheetHintH * u;
+    const float address_h =
+        static_cast<float>(std::max(address_lines, 1)) * about_tok::kSheetAddressH * u;
+    const float hint_h =
+        static_cast<float>(std::max(hint_lines, 1)) * about_tok::kSheetHintH * u;
     const float words_h = address_h + hint_h;
     const float stacked_q = std::min({about_tok::kQrMax * u, body.w, body.h - words_h - gap});
     g.side_by_side = stacked_q < about_tok::kQrMin * u && body.w > body.h;

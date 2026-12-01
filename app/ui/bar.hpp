@@ -17,7 +17,7 @@
 #include "tap.hpp"
 
 #include "etude/screen_layout.hpp"
-#include "etude/session_state.hpp"
+#include "etude/session_modes.hpp"
 
 #include <imgui.h>
 

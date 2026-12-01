@@ -32,41 +32,12 @@ float toast_alpha(double age_s, bool warning, bool reduced_effects, ToastAction 
 }
 
 void ToastState::put(std::string_view text, bool warning, SongLines song) {
-    constexpr std::string_view kEllipsis = "\xE2\x80\xA6";
-    std::size_t n = text.size();
-    bool cut = false;
-    if (n > kMaxBytes) {
-        // Too long: keep the start and end with an ellipsis, never inside a UTF-8 character.
-        n = kMaxBytes - kEllipsis.size();
-        while (n > 0 && (static_cast<unsigned char>(text[n]) & 0xC0) == 0x80) {
-            --n;
-        }
-        cut = true;
-    }
-    std::copy_n(text.data(), n, text_);
-    if (cut) {
-        std::copy(kEllipsis.begin(), kEllipsis.end(), text_ + n);
-        n += kEllipsis.size();
-    }
-    text_[n] = '\0';
+    text_ = text;
     warning_ = warning;
     action_ = ToastAction::None; // a new toast offers nothing until it is asked to
     song_ = song.on;
     composer_ = song.on && song.composer && !song.detail.empty();
-    std::size_t d = song.on ? song.detail.size() : 0;
-    const bool detail_cut = d > kMaxDetailBytes;
-    if (detail_cut) {
-        d = kMaxDetailBytes - kEllipsis.size();
-        while (d > 0 && (static_cast<unsigned char>(song.detail[d]) & 0xC0) == 0x80) {
-            --d;
-        }
-    }
-    std::copy_n(song.detail.data(), d, detail_);
-    if (detail_cut) {
-        std::copy(kEllipsis.begin(), kEllipsis.end(), detail_ + d);
-        d += kEllipsis.size();
-    }
-    detail_[d] = '\0';
+    detail_ = song.on ? song.detail : std::string_view{};
 }
 
 void ToastState::show(std::string_view text, double now_s, bool warning, SongLines song) {
@@ -99,7 +70,7 @@ float ToastState::alpha(double now_s, bool reduced_effects) {
     }
     const float a = toast_alpha(now_s - start_s_, warning_, reduced_effects, action_);
     if (a <= 0.0f) {
-        text_[0] = '\0';
+        text_.clear();
         action_ = ToastAction::None;
     }
     return a;

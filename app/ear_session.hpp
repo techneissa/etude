@@ -1,19 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The Ear card's session (#374): which question is asked, whether it has been answered right or wrong,
-// and the streak. Std only: no sound, no drawing, no clock, so tests/ear_session_test.cpp drives it
-// with a seed. The card draws it (app/ui/learn_ear_card.cpp) and the Learn port sounds the question
-// (core `ear_question_song`).
+// The Ear card's session (#374): which question is asked, whether it has been answered right or
+// wrong, and the streak. Std only: no sound, no drawing, no clock, so tests/scoring_test.cpp drives
+// it with a seed. The card draws it (app/ui/learn_ear_card.cpp) and the Learn port sounds the
+// question (core `ear_question_song`).
 //
 // A question is drawn from the notes on the keys shown (the C the keys start on and how many white
-// keys): the piano plays a note, or a note and a second one up, down or together, and the player finds
-// the note (or the second note) on the keys. One try: a press that is not the shown starting note ends
-// the question, right or wrong, and Next asks the next. Hint shows the answer, and then the question
-// neither adds to the streak nor breaks it.
+// keys): the piano plays a note, a note and a second one up or down, or a chord, and the player
+// finds the note, the second note, or every note of the chord, on the keys. One try: a press that
+// is not the shown starting note ends the question, right or wrong, and Next asks the next. A chord
+// ends right when all its notes have been pressed, together or one by one, and wrong at the first
+// note that is not in it. Hint shows the answer (a chord's name first, then one of its keys): a
+// right answer after it neither adds to the streak nor breaks it, a wrong one still breaks it.
 #pragma once
 
 #include "etude/ear_training.hpp"
 #include "etude/midi_event.hpp"
-#include "etude/session_state.hpp"
+#include "etude/session_modes.hpp"
 
 #include <array>
 #include <cstdint>
@@ -41,10 +43,11 @@ struct EarConfig {
     int whites = 15;
     bool any_octave = false;
     int max_interval = 12; // the smallest is a semitone
+    int chord_set = 1;     // Chord: 1..kEarChordSets
 
     friend bool operator==(const EarConfig& a, const EarConfig& b) {
         return a.mode == b.mode && a.low_note == b.low_note && a.any_octave == b.any_octave &&
-               a.max_interval == b.max_interval;
+               a.max_interval == b.max_interval && a.chord_set == b.chord_set;
     }
 };
 
@@ -76,6 +79,7 @@ enum class EarMark : std::uint8_t { None, Right, Wrong, Hinted };
 enum class EarKeyRole : std::uint8_t {
     Plain,
     Tapped, // the key the player answered with (right or wrong: `EarSession::phase`)
+    Found,  // a chord's note already pressed
     Missed, // the right key, in the octave asked, after a wrong tap
     Start,  // the note an interval started from
     Hint,   // the right key, hinted
@@ -108,17 +112,21 @@ class EarSession {
     const EarQuestion* replay();
     int replays() const { return replays_; }
 
-    // The player pressed `note`. A note off the keys on view, or the starting note of an interval (the
-    // reference, not an answer), is ignored; else the question is answered. The phase after.
+    // The player pressed `note`. A note off the keys on view, or the starting note of an interval
+    // (the reference, not an answer), is ignored; so is a chord's note pressed before. Else the
+    // question is answered, or, for a chord with notes still to find, goes on. The phase after.
     EarPhase press(int note);
     // The key the player answered with (-1 before an answer).
     int answered() const { return answered_; }
 
-    // Shows the answer. True when it took: a question is waiting and has not been hinted.
+    // Shows the answer: for a chord its name first, then one of its keys. True when it took: a
+    // question is waiting and has a hint left.
     bool hint();
-    bool hinted() const { return hinted_; }
-    // The note whose key the hint (or the result) shows: the pitch asked.
-    int expected() const { return expected_pitch(question_); }
+    int hint_level() const { return hint_level_; }
+    bool hinted() const { return hint_level_ > 0; }
+    bool hint_left() const;
+    // The note asked: for a chord, the lowest of its notes not found yet.
+    int expected() const;
     // Whether `note` is a right answer (the pitch asked, or its pitch class with any octave).
     bool is_expected(int note) const;
     // Whether a key (any note, on the keys or not) is part of the question and so shown with a ring:
@@ -130,6 +138,9 @@ class EarSession {
 
     int streak() const { return streak_; }
     int best() const { return best_; }
+    // The history's streaks (another profile's, or just read): the session's counts and dots start
+    // again from them. The question in hand stays.
+    void restart(int streak, int best);
     const std::array<EarMark, kEarDots>& dots() const { return dots_; }
     int answers() const { return answers_; }
     int rights() const { return rights_; }
@@ -137,6 +148,7 @@ class EarSession {
   private:
     void mark(EarMark m);
     bool fit_view();
+    void drop_progress();
 
     std::uint64_t seed_;
     int epoch_ = 0; // a new generator for each configuration, from the same seed
@@ -147,7 +159,9 @@ class EarSession {
     std::string message_;
     int answered_ = -1;
     int view_first_ = 0;
-    bool hinted_ = false;
+    int hint_level_ = 0;
+    int hint_note_ = -1;   // the key a hint shows
+    EarChordAnswer chord_; // a chord's notes found so far
     int replays_ = 0;
     int streak_ = 0;
     int best_ = 0;

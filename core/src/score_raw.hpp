@@ -9,10 +9,12 @@
 #include "etude/musicxml.hpp"
 #include "etude/repeat_order.hpp"
 
+#include <cstddef>
 #include <cstdint>
 #include <map>
 #include <new>
 #include <string>
+#include <string_view>
 #include <tuple>
 #include <vector>
 
@@ -198,6 +200,17 @@ bool score_xml_bytes(const std::uint8_t* data, std::size_t size, std::vector<std
 // Readers. Each returns a finished result.
 ScoreLoadResult score_from_musicxml(const pugi::xml_document& doc);
 ScoreLoadResult score_from_mscx(const pugi::xml_document& doc);
+
+// A song file's own words as a message quotes them: `before`, `text`, `after`. Nothing when `text`
+// is longer than any real value, so a broken file's whole line never becomes a message.
+inline constexpr std::size_t kMaxQuotedBytes = 64;
+inline std::string quote_short(std::string_view before, std::string_view text,
+                               std::string_view after = {}) {
+    if (text.size() > kMaxQuotedBytes) {
+        return {};
+    }
+    return std::string(before).append(text).append(after);
+}
 
 // A name on one line: runs of white space (line breaks too) become one space, the ends are trimmed.
 std::string clean_name(const char* text);

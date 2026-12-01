@@ -2,7 +2,7 @@
 #include "etude/results_card.hpp"
 
 #include "etude/drill.hpp"
-
+#include "etude/unit_format.hpp"
 #include "etude/weighted_score.hpp"
 
 #include <algorithm>
@@ -167,6 +167,7 @@ ResultsCard make_results_card(const RunRecord& run, const AttemptChange& change,
     ResultsCard c;
     c.mode = run.mode;
     c.hands = run.hands;
+    c.follow_line = follow_words(run.follow);
     c.in_plan = in_plan;
     c.present = present;
     c.hand_choice = !in_plan;
@@ -237,6 +238,18 @@ ResultsCard make_ungraded_card(RunMode mode, HandFilter hands, const HandsPresen
     c.present = present;
     c.hand_choice = !in_plan;
     return c;
+}
+
+std::string follow_words(const RunFollow& follow) {
+    if (follow.slowest_percent <= 0) {
+        return {};
+    }
+    if (follow.slowed_percent <= 0) {
+        return "Follow never slowed down";
+    }
+    return "Follow slowed to " + format_unit_string(follow.slowest_percent, Unit::Percent) +
+           " \xC2\xB7 below your speed for " +
+           format_unit_string(follow.slowed_percent, Unit::Percent) + " of the song";
 }
 
 const char* hand_hint(HandFilter hands) {

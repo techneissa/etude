@@ -99,8 +99,9 @@ ProfileProgress profile_tiles(const ProfileRuns& profile, const std::vector<std:
     out.minutes_month = static_cast<int>(minutes_of(days, static_cast<std::size_t>(kMonthDays)));
     out.songs = static_cast<int>(song_count);
     out.runs = static_cast<int>(indices.size());
-    out.medals = evaluate_medals(profile.runs, {today, profile.goal_minutes, profile.created_utc_s,
-                                                medal_options.utc_offset_s, medal_options.pieces});
+    out.medals = evaluate_medals(profile.runs,
+                                 {today, profile.goal_minutes, profile.created_utc_s,
+                                  medal_options.utc_offset_s, medal_options.pieces, profile.ear});
     const std::size_t from =
         indices.size() -
         std::min<std::size_t>(indices.size(), static_cast<std::size_t>(kAccuracyRuns));

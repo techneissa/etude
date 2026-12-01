@@ -31,6 +31,7 @@ std::shared_ptr<const LibraryViewData> LibraryCatalogue::make_view_data(std::int
     d->in_here = in_here_flags_;
     d->song_collection = song_collection_;
     d->collection_count = collections_.size();
+    d->inbox_folder = inbox_folder_of(collections_);
     if (view_groups_cards_) {
         d->piece = ver_group_;
         d->card = ver_card_;

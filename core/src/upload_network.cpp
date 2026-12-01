@@ -128,6 +128,22 @@ bool local_v4(const std::uint8_t* a) {
            (a[0] == 172 && a[1] >= 16 && a[1] <= 31) || (a[0] == 169 && a[1] == 254);
 }
 
+// An IPv4 address carried in an IPv6 one (::ffff:a.b.c.d, or 64:ff9b::a.b.c.d on a network that
+// reaches IPv4 through IPv6) as its four bytes; any other address as it is.
+std::span<const std::uint8_t> carried_v4(std::span<const std::uint8_t> bytes) {
+    if (bytes.size() != 16) {
+        return bytes;
+    }
+    constexpr std::array<std::uint8_t, 12> kMapped{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xFF, 0xFF};
+    constexpr std::array<std::uint8_t, 12> kNat64{0, 0x64, 0xFF, 0x9B};
+    const auto head = bytes.first(12);
+    if (std::equal(head.begin(), head.end(), kMapped.begin()) ||
+        std::equal(head.begin(), head.end(), kNat64.begin())) {
+        return bytes.subspan(12);
+    }
+    return bytes;
+}
+
 std::string lower(std::string_view text) {
     std::string out(text);
     for (char& c : out) {
@@ -167,6 +183,45 @@ bool is_local_address(std::span<const std::uint8_t> bytes) {
     const bool loopback =
         std::all_of(a, a + 15, [](std::uint8_t b) { return b == 0; }) && a[15] == 1;
     return loopback || (a[0] & 0xFE) == 0xFC || (a[0] == 0xFE && (a[1] & 0xC0) == 0x80);
+}
+
+bool is_public_address(std::span<const std::uint8_t> bytes) {
+    const std::span<const std::uint8_t> a = carried_v4(bytes);
+    if (a.size() == 4) {
+        const bool special =
+            a[0] == 0 || a[0] == 10 || a[0] == 127 || a[0] >= 224 || // multicast and reserved
+            (a[0] == 100 && (a[1] & 0xC0) == 64) ||                 // shared (carriers, VPNs)
+            (a[0] == 169 && a[1] == 254) || (a[0] == 172 && (a[1] & 0xF0) == 16) ||
+            (a[0] == 192 && a[1] == 168) || (a[0] == 192 && a[1] == 0 && (a[2] == 0 || a[2] == 2)) ||
+            (a[0] == 192 && a[1] == 88 && a[2] == 99) || (a[0] == 198 && (a[1] & 0xFE) == 18) ||
+            (a[0] == 198 && a[1] == 51 && a[2] == 100) || (a[0] == 203 && a[1] == 0 && a[2] == 113);
+        return !special;
+    }
+    if (a.size() != 16 || (a[0] & 0xE0) != 0x20) {
+        return false; // only 2000::/3 is given out for the internet
+    }
+    const bool special = (a[0] == 0x20 && a[1] == 0x01 && (a[2] & 0xFE) == 0) || // 2001::/23
+                         (a[0] == 0x20 && a[1] == 0x01 && a[2] == 0x0D && a[3] == 0xB8) ||
+                         (a[0] == 0x20 && a[1] == 0x02) ||                       // 6to4
+                         (a[0] == 0x3F && a[1] == 0xFF && (a[2] & 0xF0) == 0);   // 3fff::/20
+    return !special;
+}
+
+bool in_network(std::span<const std::uint8_t> bytes, const IpNetwork& network) {
+    const std::span<const std::uint8_t> a = carried_v4(bytes);
+    if (a.size() != network.length || network.bits < 8 ||
+        network.bits > static_cast<int>(network.length) * 8) {
+        return false;
+    }
+    for (int bit = 0; bit < network.bits; bit += 8) {
+        const int kept = std::min(network.bits - bit, 8);
+        const auto mask = static_cast<std::uint8_t>(0xFF << (8 - kept));
+        const std::size_t i = static_cast<std::size_t>(bit / 8);
+        if ((a[i] & mask) != (network.address[i] & mask)) {
+            return false;
+        }
+    }
+    return true;
 }
 
 bool host_header_ok(std::string_view host, std::span<const std::string_view> names) {

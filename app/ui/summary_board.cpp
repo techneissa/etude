@@ -48,7 +48,7 @@ float pill(Kit& k, ImDrawList* dl, float x, float cy, float room, const char* ic
     const float h = k.s(tok::kChip);
     const float pad = k.s(tok::kS3);
     const float icon_w = icon != nullptr ? k.s(tok::kIconSm) + k.s(tok::kS1) : 0.0f;
-    const float text_w = text_size(k.bold, size, text).x;
+    const float text_w = label_width(k.bold, size, text);
     const float w = pad * 2.0f + icon_w + text_w;
     if (w > room) {
         return 0.0f;
@@ -114,12 +114,12 @@ void head_part(Kit& k, ImDrawList* dl, const SongBoard& b, const RectF& head, Su
     FitText points;
     board_points_words(b.run_score, &points);
     const float big = k.s(tok::kDisplay);
-    const float pw = text_size(k.bold, big, points.c_str()).x;
+    const float pw = label_width(k.bold, big, points.c_str());
     label_at(k, dl, k.bold, big, {head.x, head.y, head.x + pw, head.bottom()}, LabelAlign::Left,
              col::kText, points.c_str());
     float x = head.x + pw + k.s(tok::kS2);
     const float word = k.s(tok::kCaption);
-    const float ww = text_size(k.regular, word, "points").x;
+    const float ww = label_width(k.regular, word, "points");
     label_at(k, dl, k.regular, word, {x, head.y, x + ww, head.bottom()}, LabelAlign::Left,
              col::kText2, "points");
     x += ww + k.s(tok::kS3);

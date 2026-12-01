@@ -6,7 +6,6 @@
 #include "kit_card.hpp"
 #include "kit_colour.hpp"
 #include "kit_core.hpp"
-#include "kit_fit.hpp"
 #include "kit_icon.hpp"
 #include "kit_motion.hpp"
 #include "kit_press.hpp"
@@ -58,9 +57,8 @@ bool draw_row(Kit& k, ImDrawList* dl, const Row& r, const Box& area, const Profi
         profile_avatar(k, dl, at, k.s(profile_tok::kChipAvatar), *who);
     }
     const float x = area.x0 + k.s(tok::kS3) + icon + k.s(tok::kS3);
-    const FitText shown = fit(k.regular, k.s(tok::kBody), r.words, area.x1 - k.s(tok::kS3) - x);
-    label_at(k, dl, k.regular, k.s(tok::kBody), {x, face.y0, area.x1 - k.s(tok::kS3), face.y1},
-             LabelAlign::Left, state_ink(st, col::kText), shown.c_str());
+    face_label(k, dl, k.regular, k.s(tok::kBody), {x, face.y0, area.x1 - k.s(tok::kS3), face.y1},
+               LabelAlign::Left, state_ink(st, col::kText), r.words);
     return tapped(pressed);
 }
 
@@ -80,7 +78,7 @@ std::optional<TopMenuEntry> TopMenu::popover(Kit& k, const Frame& f, const TopMe
     float word_w = 0.0f;
     for (int i = 0; i < plan.count; ++i) {
         const Row& r = row_of(plan.entry[static_cast<std::size_t>(i)]);
-        word_w = std::max(word_w, text_size(k.regular, k.s(tok::kBody), r.words).x);
+        word_w = std::max(word_w, label_width(k.regular, k.s(tok::kBody), r.words));
     }
     const float top = f.row_max.y + k.s(tok::kS1);
     const TopMenuLayout lay =

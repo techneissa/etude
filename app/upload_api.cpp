@@ -5,6 +5,8 @@
 #include "etude/upload_rules.hpp"
 
 #include <array>
+#include <chrono>
+#include <optional>
 #include <utility>
 
 namespace etude::app {
@@ -30,6 +32,28 @@ std::string session_cookie(const std::string& token) {
     // and never sent with a request from another site.
     return std::string(kSessionCookie) + "=" + token +
            "; Path=/; HttpOnly; SameSite=Strict; Max-Age=" + std::to_string(kSessionIdleMs / 1000);
+}
+
+// The file name a link's song is stored under: the one it ended at, else the one that was pasted.
+// Empty when neither names a song.
+std::string link_song_name(std::string_view ended_at, std::string_view pasted) {
+    for (const std::string_view url : {ended_at, pasted}) {
+        std::string name = link_file_name(url);
+        if (is_song_extension(lower_extension(name))) {
+            return name;
+        }
+    }
+    return {};
+}
+
+// A link as it is remembered: no spaces round it, no fragment.
+std::string kept_address(std::string_view address) {
+    address = address.substr(0, address.find('#'));
+    const std::size_t first = address.find_first_not_of(" \t\r\n");
+    if (first == std::string_view::npos) {
+        return {};
+    }
+    return std::string(address.substr(first, address.find_last_not_of(" \t\r\n") - first + 1));
 }
 
 } // namespace
@@ -200,6 +224,80 @@ ApiReply UploadApi::move(std::string_view path, std::string_view folder) {
 
 ApiReply UploadApi::remove(std::string_view path) { return result_reply(service_.remove(path)); }
 
+ApiReply UploadApi::link(std::string_view address, const std::function<bool()>& wanted) {
+    if (options_.links == nullptr) {
+        return error_reply(400, "Links are not downloaded here");
+    }
+    if (linking_.exchange(true)) {
+        return error_reply(409, "Another link is still downloading");
+    }
+    struct Transfer { // also ends the transfer when an error is thrown
+        UploadApi& api;
+        explicit Transfer(UploadApi& a) : api(a) { api.transfer_begin(); }
+        ~Transfer() {
+            api.progress_idle();
+            api.transfer_end();
+            api.linking_ = false;
+        }
+    } const transfer(*this);
+    return fetch_into_inbox(address, wanted);
+}
+
+ApiReply UploadApi::fetch_into_inbox(std::string_view address,
+                                     const std::function<bool()>& wanted) {
+    constexpr const char* kNotASong =
+        "That link is not to a song file (MIDI, MusicXML, MuseScore or ABC)";
+    const std::string pasted = kept_address(address);
+    const std::string expected = link_file_name(pasted);
+    progress_begin(expected.empty() ? std::string_view("a song") : std::string_view(expected), 0);
+    const auto failed = [this](int status, std::string_view message) {
+        progress_end(false);
+        return error_reply(status, message);
+    };
+    if (pasted.size() > kMaxLinkBytes) {
+        return failed(400, "That link is too long");
+    }
+    const std::optional<FileKind> kind = kind_of_name(expected);
+    if (kind && *kind != FileKind::Song) {
+        return failed(415, kNotASong);
+    }
+    const UploadMs end = now() + std::chrono::milliseconds(kFetchTotalLimit).count();
+    bool late = false;
+    const auto go_on = [&] {
+        late = now() >= end;
+        return !late && wanted();
+    };
+    const FetchResult fetched = options_.links->fetch_link(
+        pasted, kMaxFetchedBytes, [&](std::uint64_t received, std::uint64_t total) {
+            progress_set(received, total);
+            return go_on();
+        });
+    // Asked again: a request cut or a time run out after the last bytes saves nothing either.
+    if (!go_on()) {
+        return failed(400, late ? "The site took too long" : "Cancelled");
+    }
+    if (!fetched.ok) {
+        return failed(400, fetched.reason);
+    }
+    const std::string name = link_song_name(fetched.final_url, pasted);
+    if (name.empty()) {
+        return failed(415, kNotASong);
+    }
+    ServiceError error;
+    const std::unique_ptr<UploadSink> sink = service_.begin_upload(name, &error);
+    if (sink == nullptr) {
+        return failed(error.status, error.message);
+    }
+    if (!sink->write(fetched.body.data(), fetched.body.size()) || !sink->finish()) {
+        return failed(sink->error().status, sink->error().message);
+    }
+    progress_end(true);
+    if (options_.linked) {
+        options_.linked(sink->saved_as(), pasted);
+    }
+    return uploaded(name, sink->saved_as());
+}
+
 std::unique_ptr<UploadSink> UploadApi::begin_upload(std::string_view name, ServiceError* error) {
     return service_.begin_upload(name, error);
 }
@@ -230,6 +328,12 @@ void UploadApi::progress_begin(std::string_view name, std::uint64_t total) {
 void UploadApi::progress_add(std::size_t bytes) {
     const std::lock_guard<std::mutex> lock(mutex_);
     progress_.received += bytes;
+}
+
+void UploadApi::progress_set(std::uint64_t received, std::uint64_t total) {
+    const std::lock_guard<std::mutex> lock(mutex_);
+    progress_.received = received;
+    progress_.total = total;
 }
 
 void UploadApi::progress_end(bool stored) {

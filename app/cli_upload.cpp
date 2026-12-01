@@ -10,6 +10,7 @@
 #include <chrono>
 #include <csignal>
 #include <cstdio>
+#include <memory>
 #include <thread>
 
 namespace etude::app {
@@ -45,6 +46,7 @@ int run_upload_serve(const WindowOptions& opt) {
     SongLengthBook lengths;
     lengths.set(song_lengths_of(library));
     options.song_length = [&lengths](const fs::path& file) { return lengths.get(file); };
+    options.links = std::make_shared<CurlFetcher>();
     UploadServer server(options);
     std::string error;
     if (!server.start(&error)) {

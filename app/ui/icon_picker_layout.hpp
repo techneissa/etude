@@ -126,7 +126,9 @@ inline float grid_height(int per_row, float u) {
 
 // The sides left and right of the cells, level with them. Returns whether they fit.
 inline bool place_beside(IconPickerLayout& g, const IconPickerSizes& s) {
-    const float gap = tok::kS4 * s.u;
+    // The least air between the sides and the cells, which are centred in what is left: a row of
+    // eight still fits a 1366x768 page with the longest title and stats.
+    const float gap = tok::kS2 * s.u;
     const float left_w = medal_block_width(s);
     const float right_w = stats_block_width(s);
     for (const int per_row : {picker_tok::kCount, 4}) {

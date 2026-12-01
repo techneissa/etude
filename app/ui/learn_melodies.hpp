@@ -22,14 +22,16 @@
 #include "fit_text.hpp"
 #include "kit_core.hpp"
 #include "learn_melodies_layout.hpp"
+#include "page_scroll.hpp"
 
 #include "../melody_book.hpp"
 
 #include "etude/melody_progress.hpp"
-#include "etude/scroll_drag.hpp"
 
 #include <array>
 #include <cstdint>
+#include <string>
+#include <string_view>
 #include <vector>
 
 namespace etude::app::ui {
@@ -55,10 +57,11 @@ struct MelodyAsk {
 
 class MelodiesView {
   public:
-    MelodiesView();
     // The page's layout for this frame, after the page's touch and wheel moved it: the header's
-    // parts and the sections. Call it before drawing either.
-    MelodiesLayout begin(Kit& k, const Box& area, const MelodyNeeds& needs);
+    // parts and the sections, grown to the words of `book` and `library`. Call it before drawing
+    // either.
+    MelodiesLayout begin(Kit& k, const Box& area, MelodyNeeds needs, const MelodyBook& book,
+                         const LibraryTiles& library);
     // The body: every section with its tiles, clipped under the header, and the library's row
     // under them. Returns what the player tapped.
     // `colour` is the page's own, the player's pick for Melodies (`learn_section_colour`).
@@ -69,20 +72,38 @@ class MelodiesView {
     // A finger is on the page or a row, or one is coasting after a fling: frames must be drawn.
     bool moving() const;
     // How far the page is scrolled down, in design points.
-    float scroll() const { return scroll_; }
+    float scroll() const { return page_.at; }
 
   private:
-    // A piece's title as the tile's width lays it out: one line, or two with the second cut short.
+    // A piece's words as the tile's width lays them out, none of them cut.
     struct Title {
-        FitText line[2];
-        int lines = 1;
-        float tag_w = 0.0f;    // the version tag's pill, 0 for a piece with none
-        float second_w = 0.0f; // the second line's width, where the tag follows it
+        std::vector<std::string> lines; // the title's
+        std::vector<std::string> under; // the goal's, or a short library tile's composer
+        float tag_w = 0.0f;             // the version tag's pill, 0 for a piece with none
+        float last_w = 0.0f;            // the last title line's width, where the tag follows it
+        bool tag_row = false;           // else the pill has a line of its own
+        float grow = 0.0f;              // what the title takes over two lines, in points
     };
-    void page_pointer(Kit& k, const Box& body, float max_scroll);
+    // A section header's words, wrapped again only when they or their room change.
+    struct Head {
+        std::string words; // "Next · …" without its first word, or the library's sentence
+        float width = -1.0f;
+        float size = -1.0f;
+        std::vector<std::string> name;
+        std::vector<std::string> next;
+        bool stacked = false; // "Next ·" on a line of its own, the words under it
+        float grow = 0.0f;    // over a hit, in points
+    };
     void row_pointer(Kit& k, std::size_t path, const Box& view);
-    void wrap_titles(Kit& k, const std::vector<MelodyPiece>& pieces, std::vector<Title>& out, float width,
-                     float size, bool two_lines);
+    void wrap_titles(Kit& k, const std::vector<MelodyPiece>& pieces, std::vector<Title>& out,
+                     const MelodyTileBoxes& shape, float size, bool goal, bool library);
+    void wrap_head(Kit& k, Head& head, const MelodySectionBoxes& s, const char* name,
+                   std::string_view words, float prefix_w);
+    // The words' wrapping for this frame's widths, and what they add to each section.
+    void fit_words(Kit& k, const Box& area, MelodyNeeds& needs, const MelodyBook& book,
+                   const LibraryTiles& library);
+    float next_prefix_width(const Kit& k);
+    void draw_head_words(Kit& k, const Head& head, const MelodySectionBoxes& s, const char* count);
     void draw_section(Kit& k, const MelodyBook& book, std::size_t path,
                       const MelodiesLayout& lay, MelodyAsk* asked);
     void draw_head(Kit& k, const MelodyBook& book, std::size_t path, const MelodyPathProgress& progress,
@@ -100,15 +121,14 @@ class MelodiesView {
     void draw_row(Kit& k, const MelodiesLayout& lay, const MelodySectionBoxes& s, std::size_t strip_at,
                   std::size_t count, One&& one);
     float button_words_width(const Kit& k, std::size_t kind);
-    // The title in its room, with the piece's version tag as a muted pill under a one-line title or after
-    // the second line of a two-line one.
+    // The title in its room, with the piece's version tag as a muted pill after its last line or
+    // under it.
     void draw_title(Kit& k, const MelodyPiece& piece, const Title& title, const MelodyTileBoxes& t, float size,
                     ImVec4 ink, bool library_short);
     void draw_hands(Kit& k, const MelodyPiece& piece, const MelodyTileBoxes& t);
     void draw_play(Kit& k, const MelodyTileBoxes& t, const char* id, MelodyMark mark, float share);
 
-    ScrollDrag page_drag_{};
-    float scroll_ = 0.0f;
+    PageScroll page_{};
     std::array<ChipStrip, kMelodyMaxPaths + 1> strips_{}; // each path's row, then the library's
     std::vector<Title> titles_; // a title for each piece of the book
     float title_width_ = -1.0f; // what they were wrapped to, in points, and at which size
@@ -117,7 +137,9 @@ class MelodiesView {
     float library_title_width_ = -1.0f;
     float library_title_size_ = -1.0f;
     std::uint64_t library_titles_for_ = ~std::uint64_t{0};
-    bool library_two_lines_ = true; // whether they were wrapped to two lines
+    bool title_goal_ = false; // whether each was wrapped for a tile with a goal line
+    bool library_goal_ = false;
+    std::array<Head, kMelodyMaxPaths + 1> heads_{}; // each path's, then the library's
     // The words before the next piece's name ("Next ·"), measured once for the font size.
     float next_prefix_w_ = 0.0f;
     float next_prefix_size_ = -1.0f;

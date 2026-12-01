@@ -74,9 +74,14 @@ bool parse_run(Reader& in, JournalRun& out) {
                        !in.integer(covered))) {
         return false;
     }
+    RunFollow follow;
+    if (!in.done() && (!in.integer(follow.slowest_percent) || !in.integer(follow.slowed_percent))) {
+        return false;
+    }
     out.profile_id = profile;
     out.record.score = score;
     out.record.covered_percent = covered;
+    out.record.follow = follow;
     out.record = sanitized(out.record);
     return true; // bytes after the known fields are ignored
 }
@@ -259,6 +264,17 @@ bool parse_profile_delete(Reader& in, JournalProfileDelete& out) {
     return in.zigzag(out.profile_id) && out.profile_id > kDefaultProfileId;
 }
 
+bool parse_ear_answer(Reader& in, JournalEarAnswer& out) {
+    std::uint8_t mode = 0;
+    if (!in.zigzag(out.profile_id) || out.profile_id <= 0 || !in.zigzag(out.answer.at_utc_ms) ||
+        !in.byte(mode) || mode >= kEarModeCount || !in.flag(out.answer.correct) ||
+        !in.flag(out.answer.hinted)) {
+        return false;
+    }
+    out.answer.mode = static_cast<LearnEarMode>(mode);
+    return true;
+}
+
 bool parse_pin(Reader& in, JournalPin& out) {
     if (!in.zigzag(out.run_id) || out.run_id <= 0 || !in.flag(out.pinned)) {
         return false;
@@ -315,6 +331,8 @@ bool parse_payload(std::string_view payload, JournalEntry& out) {
         return parse_into<JournalProfileSettings>(in, out, parse_profile_settings);
     case kKindProfileDelete:
         return parse_into<JournalProfileDelete>(in, out, parse_profile_delete);
+    case kKindEarAnswer:
+        return parse_into<JournalEarAnswer>(in, out, parse_ear_answer);
     default:
         return false; // a kind a later build added: skipped, counted as damaged
     }

@@ -3,12 +3,12 @@
 #include "learn_draw.hpp"
 #include "learn_melodies_art.hpp"
 
+#include "fit_text.hpp"
 #include "icons.hpp"
 #include "key_ring.hpp"
 #include "kit_chip.hpp"
 #include "kit_colour.hpp"
 #include "kit_core.hpp"
-#include "kit_fit.hpp"
 #include "kit_text.hpp"
 #include "note_name.hpp"
 #include "tokens.hpp"
@@ -162,8 +162,14 @@ void draw_key_names(const Kit& k, ImDrawList* dl, const Box& keyboard, const Sca
         const float across = note_name_width(k.bold, want, key.name.data());
         const float room = std::max(0.0f, b.w() - 2.0f * pad);
         // Whole pixels, and a slot on whole pixels, so the letters' cap band sits on the pixel grid.
+        // Never under a caption: such a name reaches into the pads, and a key too narrow for it
+        // has none.
         const float size =
-            std::floor(across > room && across > 0.0f ? want * room / across : want);
+            std::max(std::floor(across > room && across > 0.0f ? want * room / across : want),
+                     std::ceil(k.s(tok::kCaption)));
+        if (note_name_width(k.bold, size, key.name.data()) > b.w()) {
+            continue;
+        }
         const float name_h = std::round(size * kNameLineEm);
         const float bottom = std::round(b.y1 - foot);
         const Box slot{b.x0, bottom - name_h, b.x1, bottom};
@@ -224,7 +230,8 @@ void learn_draw_badge(const Kit& k, ImDrawList* dl, const Box& box, int finger, 
     }
     dl->AddCircleFilled({box.cx(), box.cy()}, radius, u32(with_alpha(colour, alpha)), 24);
     const char number[2] = {static_cast<char>('0' + finger), '\0'};
-    label_at(k, dl, k.bold, box.w() * swell * learn_tok::kBadgeLabelShare, box, LabelAlign::Centre,
+    const float size = std::max(box.w() * swell * learn_tok::kBadgeLabelShare, k.s(tok::kCaption));
+    label_at(k, dl, k.bold, size, box, LabelAlign::Centre,
              with_alpha(col::kAccentInk, alpha), number);
 }
 
@@ -234,23 +241,35 @@ void learn_draw_scale_name(const Kit& k, ImDrawList* dl, const Box& slot, int ro
     key_ring_key_name(root_pc, type, name, sizeof name);
     const float size = k.s(size_pt);
     const float across = note_name_width(k.bold, size, name);
+    if (across > slot.w()) {
+        return; // no room for even the key's name: it is left off, never drawn over what is beside it
+    }
     const float gap = k.s(tok::kS2);
     FitText word;
     const char* full = scale_type_name(type);
     word.format("%c%s", std::tolower(static_cast<unsigned char>(full[0])), full + 1);
-    // The words take what the name leaves, shrunk to fit; centred, the pair is centred across the slot.
-    const FitText shown = fit(k.bold, size, word.view(), std::max(0.0f, slot.w() - across - gap));
-    const float words_w = text_size(k.bold, size, shown.c_str()).x;
+    // The words take what the name leaves, on more lines or in smaller type (never under a caption)
+    // where they are too wide; where not one word of them fits, the name stands alone. Centred, the
+    // pair is centred across the slot.
+    const float room = std::max(0.0f, slot.w() - across - gap);
+    if (widest_word(k.bold, label_size(k.s(tok::kCaption)), word.view()) > room) {
+        const float x = centre ? slot.cx() - across * 0.5f : slot.x0;
+        note_name_at(k, dl, k.bold, size, {x, slot.y0, x + across, slot.y1}, col::kText, name);
+        return;
+    }
+    const SteppedLines shown =
+        face_lines(k.bold, size, k.s(tok::kCaption), word.view(), room, slot.h());
+    const float words_w = widest_line(k.bold, shown.size, *shown.lines);
     const float x0 = centre ? slot.cx() - (across + gap + words_w) * 0.5f : slot.x0;
     note_name_at(k, dl, k.bold, size, {x0, slot.y0, x0 + across, slot.y1}, col::kText, name);
-    label_at(k, dl, k.bold, size, {x0 + across + gap, slot.y0, slot.x1, slot.y1}, LabelAlign::Left,
-             col::kText, shown.c_str());
+    label_lines(k, dl, k.bold, shown.size, {x0 + across + gap, slot.y0, slot.x1, slot.y1},
+                LabelAlign::Left, col::kText, *shown.lines);
 }
 
 float learn_chip_need_pt(const Kit& k, float unit, int count, const char* (*word)(int)) {
     float widest = 0.0f;
     for (int i = 0; i < count; ++i) {
-        widest = std::max(widest, text_size(k.bold, tok::kBody * unit, word(i)).x / unit);
+        widest = std::max(widest, label_width(k.bold, tok::kBody * unit, word(i)) / unit);
     }
     return widest + 2.0f * tok::kS1 + 1.0f;
 }

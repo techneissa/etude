@@ -28,6 +28,8 @@ namespace {
 constexpr float kVerovioSpaceAt100 = 18.0f;
 // Room left of the staves for the brace, in Verovio's units at 100%.
 constexpr int kBraceRoomUnits = 70;
+// Room above a system when bar numbers may shift up clear of a mark, in Verovio's units at 100%.
+constexpr int kBarNumTopRoomUnits = 80;
 // Transparent pixels round a system's box, for the antialiased edges.
 constexpr float kPicturePad = 2.0f;
 
@@ -100,9 +102,11 @@ struct SheetEngraver::Impl {
         Box box; // the picture's rect in the page, pixels
         std::vector<std::string> mark_ids; // note and stem marks, hidden in the base picture
         std::vector<Box> heads;            // note heads, in the picture
+        std::vector<std::pair<std::string, float>> mnum_shifts; // mNum id -> SVG dy
     };
     std::vector<SystemRef> systems;
     float staff_space_px = 10.0f; // as engraved
+    SheetBarNumbers bar_numbers = SheetBarNumbers::Off;
 };
 
 SheetEngraver::SheetEngraver(std::string resource_dir) : impl_(std::make_unique<Impl>()) {
@@ -152,14 +156,34 @@ TimeInfo read_timemap(vrv::Toolkit& tk) {
     return info;
 }
 
+// True when a bar-number group draws text (an implicit pickup measure has an empty g.mNum).
+bool mnum_has_text(const lunasvg::Element& e) {
+    for (const lunasvg::Node& n : e.children()) {
+        if (!n.isElement()) {
+            continue;
+        }
+        const lunasvg::Element c = n.toElement();
+        if (!has_class(c, "bounding-box") && !c.children().empty()) {
+            return true;
+        }
+    }
+    return false;
+}
+
 // What one page's walk finds.
 struct PageWalk {
+    struct MNumRef {
+        std::string id;
+        Box box;
+        bool any = false;
+    };
     std::vector<SheetMark> marks;
     std::vector<std::string> mark_ids;
     std::vector<std::string> measure_of_mark;
     std::vector<std::string> chord_of_mark;
     std::vector<std::pair<std::string, Box>> measures; // in order
     std::vector<Box> obstacles;
+    std::vector<MNumRef> mnums;
     int staves = 0; // the most staves in one of its measures
     Box content;
     float staff_top = 1e9f;
@@ -169,8 +193,8 @@ struct PageWalk {
 
 class Walker {
   public:
-    Walker(float k, float mx, float my, float space_px, PageWalk& out)
-        : k_(k), mx_(mx), my_(my), space_px_(space_px), out_(out) {}
+    Walker(float k, float mx, float my, float space_px, SheetBarNumbers bar_numbers, PageWalk& out)
+        : k_(k), mx_(mx), my_(my), space_px_(space_px), bar_numbers_(bar_numbers), out_(out) {}
 
     void walk(const lunasvg::Element& e, const std::string& chord, const std::string& measure) {
         for (const lunasvg::Node& n : e.children()) {
@@ -183,6 +207,21 @@ class Walker {
                 continue;
             }
             if (has_class(c, "label") || has_class(c, "labelAbbr")) {
+                continue;
+            }
+            if (has_class(c, "mNum")) {
+                const bool show = mnum_has_text(c) &&
+                                  (bar_numbers_ == SheetBarNumbers::EveryBar ||
+                                   (bar_numbers_ == SheetBarNumbers::LineStart && !seen_mnum_));
+                if (!show) {
+                    continue;
+                }
+                seen_mnum_ = true;
+                const int outer_mnum = mnum_;
+                mnum_ = static_cast<int>(out_.mnums.size());
+                out_.mnums.push_back({c.getAttribute("id"), {}, false});
+                walk(c, chord, measure);
+                mnum_ = outer_mnum;
                 continue;
             }
             const bool staff = has_class(c, "staff");
@@ -264,6 +303,20 @@ class Walker {
         if (!(b.w > 0.0f) || !(b.h > 0.0f)) {
             return;
         }
+        if (mnum_ >= 0) {
+            PageWalk::MNumRef& m = out_.mnums[static_cast<std::size_t>(mnum_)];
+            if (!m.any) {
+                m.box = b;
+                m.any = true;
+            } else {
+                const float x0 = std::min(m.box.x, b.x);
+                const float y0 = std::min(m.box.y, b.y);
+                const float x1 = std::max(m.box.x + m.box.w, b.x + b.w);
+                const float y1 = std::max(m.box.y + m.box.h, b.y + b.h);
+                m.box = {x0, y0, x1 - x0, y1 - y0};
+            }
+            return;
+        }
         const std::string& id_attr = bbox.getAttribute("id");
         const std::string id = id_attr.size() > 5 ? id_attr.substr(5) : std::string();
         // A bar's extent is its staves' (the bar's own box is empty).
@@ -342,7 +395,7 @@ class Walker {
     // Boxes that hold others (a bar, a staff, a layer, a chord) or draw nothing: not obstacles.
     static bool structural(const lunasvg::Element& bbox) {
         for (const char* cls : {"system", "section", "measure", "staff", "layer", "chord", "mdiv",
-                                "score", "space", "mNum", "pgHead", "pgFoot", "grpSym", "barLine"}) {
+                                "score", "space", "pgHead", "pgFoot", "grpSym", "barLine"}) {
             if (has_class(bbox, cls)) {
                 return true;
             }
@@ -380,10 +433,13 @@ class Walker {
     float mx_;
     float my_;
     float space_px_;
+    SheetBarNumbers bar_numbers_;
     PageWalk& out_;
     int note_ = -1; // the mark of the note being walked, -1 outside one
-    int staff_ = 0;  // the staff being walked, 0 for the top one in its measure
+    int mnum_ = -1; // the bar number being walked, -1 outside one
+    int staff_ = 0; // the staff being walked, 0 for the top one in its measure
     int staff_in_measure_ = 0;
+    bool seen_mnum_ = false;
 };
 
 // The scale from the SVG's view box to its pixels, and the page margin's offset (both read from
@@ -425,20 +481,28 @@ bool SheetEngraver::engrave(const std::string& musicxml, const EngraveOptions& o
         static_cast<int>(std::lround(options.staff_space_px / kVerovioSpaceAt100 * 100.0f)), 5, 1000);
     const int page_w = std::clamp(
         static_cast<int>(std::lround(options.width_px * 100.0f / static_cast<float>(scale))), 300, 60000);
+    im.bar_numbers = options.bar_numbers;
+    const int mnum_interval = options.bar_numbers == SheetBarNumbers::Off ? 0 : 1;
+    const int top_margin = options.bar_numbers == SheetBarNumbers::Off ? 0 : kBarNumTopRoomUnits;
     char json[768];
-    std::snprintf(json, sizeof json,
-                  "{\"pageWidth\": %d, \"pageHeight\": 100, \"scale\": %d, \"adjustPageHeight\": true,"
-                  " \"header\": \"none\", \"footer\": \"none\", \"breaks\": \"auto\","
-                  " \"pageMarginLeft\": %d, \"pageMarginRight\": 0, \"pageMarginTop\": 0,"
-                  " \"pageMarginBottom\": 0, \"justifyVertically\": false, \"svgBoundingBoxes\": true,"
-                  " \"svgRemoveXlink\": false, \"font\": \"Bravura\", \"xmlIdSeed\": 1,"
-                  " \"mnumInterval\": 0, \"svgAdditionalAttribute\": [\"tie@endid\"],"
-                  " \"spacingLinear\": %.3f, \"spacingNonLinear\": %.3f}",
-                  page_w, scale, kBraceRoomUnits,
-                  options.spacing_linear > 0.0f ? static_cast<double>(options.spacing_linear) : 0.25,
-                  options.spacing_non_linear > 0.0f ? static_cast<double>(options.spacing_non_linear) : 0.6);
+    std::snprintf(
+        json, sizeof json,
+        "{\"pageWidth\": %d, \"pageHeight\": 100, \"scale\": %d, \"adjustPageHeight\": true,"
+        " \"header\": \"none\", \"footer\": \"none\", \"breaks\": \"auto\","
+        " \"pageMarginLeft\": %d, \"pageMarginRight\": 0, \"pageMarginTop\": %d,"
+        " \"pageMarginBottom\": 0, \"justifyVertically\": false, \"svgBoundingBoxes\": true,"
+        " \"svgRemoveXlink\": false, \"font\": \"Bravura\", \"xmlIdSeed\": 1,"
+        " \"mnumInterval\": %d, \"svgAdditionalAttribute\": [\"tie@endid\"],"
+        " \"spacingLinear\": %.3f, \"spacingNonLinear\": %.3f}",
+        page_w, scale, kBraceRoomUnits, top_margin, mnum_interval,
+        options.spacing_linear > 0.0f ? static_cast<double>(options.spacing_linear) : 0.25,
+        options.spacing_non_linear > 0.0f ? static_cast<double>(options.spacing_non_linear) : 0.6);
     im.toolkit.SetOptions(json);
-    if (!im.toolkit.LoadData(musicxml)) {
+    const std::string filtered = options.markings.all_shown()
+                                     ? std::string()
+                                     : filter_sheet_musicxml(musicxml, options.markings);
+    const std::string& xml = options.markings.all_shown() ? musicxml : filtered;
+    if (!im.toolkit.LoadData(xml)) {
         error = "the engraver could not read the score";
         return false;
     }
@@ -481,13 +545,52 @@ bool SheetEngraver::engrave(const std::string& musicxml, const EngraveOptions& o
         std::erase_if(systems, [](const lunasvg::Element& e) { return has_class(e, "bounding-box"); });
         for (const lunasvg::Element& sys : systems) {
             PageWalk walk;
-            Walker(k, mx, my, space_px, walk).walk(sys, std::string(), std::string());
+            Walker(k, mx, my, space_px, options.bar_numbers, walk)
+                .walk(sys, std::string(), std::string());
             if (!walk.any) {
                 continue;
             }
             const int index = static_cast<int>(out.systems.size());
             Impl::SystemRef ref;
             ref.page = p;
+            // Keep bar numbers clear of marks above the top staff (fermatas, trills, dynamics).
+            const float mnum_pad = 0.25f * space_px;
+            for (const PageWalk::MNumRef& m : walk.mnums) {
+                if (!m.any) {
+                    continue;
+                }
+                Box b = m.box;
+                float shift_px = 0.0f;
+                for (int pass = 0; pass < 4; ++pass) {
+                    float top = b.y + b.h;
+                    bool hit = false;
+                    for (const Box& obs : walk.obstacles) {
+                        if (obs.x + obs.w > b.x - mnum_pad && obs.x < b.x + b.w + mnum_pad &&
+                            obs.y + obs.h > b.y - mnum_pad && obs.y < b.y + b.h + mnum_pad) {
+                            top = std::min(top, obs.y);
+                            hit = true;
+                        }
+                    }
+                    if (!hit) {
+                        break;
+                    }
+                    const float dy = (top - mnum_pad) - (b.y + b.h);
+                    if (!(dy < 0.0f)) {
+                        break;
+                    }
+                    b.y += dy;
+                    shift_px += dy;
+                }
+                if (shift_px < -0.5f && k > 0.0f && !m.id.empty()) {
+                    ref.mnum_shifts.emplace_back(m.id, shift_px / k);
+                }
+                walk.obstacles.push_back(b);
+                const float x0 = std::min(walk.content.x, b.x);
+                const float y0 = std::min(walk.content.y, b.y);
+                const float x1 = std::max(walk.content.x + walk.content.w, b.x + b.w);
+                const float y1 = std::max(walk.content.y + walk.content.h, b.y + b.h);
+                walk.content = {x0, y0, x1 - x0, y1 - y0};
+            }
             ref.box = {walk.content.x - kPicturePad, walk.content.y - kPicturePad,
                        walk.content.w + 2.0f * kPicturePad, walk.content.h + 2.0f * kPicturePad};
             const float ox = ref.box.x;
@@ -558,6 +661,31 @@ bool SheetEngraver::engrave(const std::string& musicxml, const EngraveOptions& o
 }
 
 namespace {
+
+// Hides every visible bar number after the first one in each system (SheetBarNumbers::LineStart).
+void hide_non_first_mnums(const lunasvg::Element& e, bool& kept_first) {
+    for (const lunasvg::Node& n : e.children()) {
+        if (!n.isElement()) {
+            continue;
+        }
+        lunasvg::Element c = n.toElement();
+        if (has_class(c, "bounding-box")) {
+            continue;
+        }
+        if (has_class(c, "mNum")) {
+            if (!mnum_has_text(c)) {
+                continue;
+            }
+            if (kept_first) {
+                c.setAttribute("display", "none");
+            } else {
+                kept_first = true;
+            }
+            continue;
+        }
+        hide_non_first_mnums(c, kept_first);
+    }
+}
 
 // Hides every branch of the tree that holds none of `keep`; true when `e` holds one.
 bool keep_only(lunasvg::Element e, const std::vector<std::string>& keep) {
@@ -701,8 +829,10 @@ bool SheetEngraver::draw_system(int system, SystemPicture& out) {
     }
     std::vector<std::string> keep = ref.mark_ids;
     std::sort(keep.begin(), keep.end());
-    const char* hide = "g.mNum, g.pgHead, g.pgFoot, g.bounding-box, g.content-bounding-box "
-                       "{display:none}";
+    const char* hide =
+        im.bar_numbers == SheetBarNumbers::Off
+            ? "g.mNum, g.pgHead, g.pgFoot, g.bounding-box, g.content-bounding-box {display:none}"
+            : "g.pgHead, g.pgFoot, g.bounding-box, g.content-bounding-box {display:none}";
     const lunasvg::Matrix at = lunasvg::Matrix::translated(-ref.box.x, -ref.box.y);
 
     auto base = lunasvg::Document::loadFromData(svg);
@@ -712,10 +842,44 @@ bool SheetEngraver::draw_system(int system, SystemPicture& out) {
     }
     base->applyStyleSheet(hide);
     notes->applyStyleSheet(hide);
-    for (const std::string& id : ref.mark_ids) {
+    notes->applyStyleSheet("g.verse {display:none}");
+    if (im.bar_numbers == SheetBarNumbers::LineStart) {
+        for (const lunasvg::Element& sys : base->querySelectorAll("g.system")) {
+            if (!has_class(sys, "bounding-box")) {
+                bool kept_first = false;
+                hide_non_first_mnums(sys, kept_first);
+            }
+        }
+    }
+    for (const auto& [id, dy_svg] : ref.mnum_shifts) {
         lunasvg::Element e = base->getElementById(id);
         if (!e.isNull()) {
+            char tf[64];
+            std::snprintf(tf, sizeof tf, "translate(0, %.2f)", static_cast<double>(dy_svg));
+            e.setAttribute("transform", tf);
+        }
+    }
+    for (const std::string& id : ref.mark_ids) {
+        lunasvg::Element e = base->getElementById(id);
+        if (e.isNull()) {
+            continue;
+        }
+        bool has_verse = false;
+        for (const lunasvg::Node& n : e.children()) {
+            if (n.isElement() && has_class(n.toElement(), "verse")) {
+                has_verse = true;
+                break;
+            }
+        }
+        if (!has_verse) {
             e.setAttribute("display", "none");
+        } else {
+            // Keep lyrics (g.verse) drawn in base when hiding a single note's head and stem.
+            for (const lunasvg::Node& n : e.children()) {
+                if (n.isElement() && !has_class(n.toElement(), "verse")) {
+                    n.toElement().setAttribute("display", "none");
+                }
+            }
         }
     }
     keep_only(notes->documentElement(), keep);
@@ -734,6 +898,10 @@ bool SheetEngraver::draw_system(int system, SystemPicture& out) {
     out.height = h;
     to_rgba(a, out.base);
     to_rgba(b, out.notes);
+    // The page's ink is the viewer's to choose (light or dark paper): white, like the notes.
+    for (std::size_t i = 0; i + 3 < out.base.size(); i += 4) {
+        out.base[i] = out.base[i + 1] = out.base[i + 2] = 255;
+    }
     // Head boxes are in the picture already (engrave() moved them there).
     draw_rings(out.notes, w, h, ref.heads, sheet_ring_px(im.staff_space_px), out.rings);
     return true;

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // MIDI files, the writer, live MIDI bytes and the queues they travel through.
 #include "etude/key_state.hpp"
+#include "etude/keyboard_identity.hpp"
 #include "etude/midi_event.hpp"
 #include "etude/midi_file.hpp"
 #include "etude/midi_writer.hpp"
@@ -517,6 +518,30 @@ TEST_CASE("live bytes: velocity 0, a repeated note-on, the pedal and All Notes O
     keys.apply(event(MidiEventType::NoteOn, 60, 90));
     keys.apply(event(MidiEventType::ControlChange, 123, 0));
     CHECK(keys.held_count() == 0);
+}
+
+TEST_CASE("ports: the app's own and loopbacks are never a keyboard, a real or virtual one is") {
+    struct Port {
+        const char* port;
+        const char* device;
+        bool alsa;
+        bool keyboard;
+    };
+    for (const Port& p : {
+             Port{"libremidi-observe", "libremidi client", true, false},
+             Port{"libremidi-observe", "libremidi client", false, true},
+             Port{"etude in", "libremidi client", true, false},
+             Port{"etude out", "libremidi client", true, false},
+             Port{"Midi Through Port-0", "Midi Through", true, false},
+             Port{"", "CASIO USB-MIDI", false, false},
+             Port{"Digital Keyboard MIDI 1", "Digital Keyboard", true, true},
+             Port{"midi-demo", "libremidi client", true, true},
+             Port{"VirMIDI 1-0", "Virtual Raw MIDI 1-0", true, true},
+         }) {
+        CAPTURE(p.port);
+        CAPTURE(p.alsa);
+        CHECK(may_be_keyboard_port(p.port, p.device, p.alsa) == p.keyboard);
+    }
 }
 
 TEST_CASE("input queue: a dropped note-off never leaves a key lit") {

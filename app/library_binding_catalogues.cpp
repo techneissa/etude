@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "library_binding.hpp"
 
+#include "upload_service.hpp"
+
 #include <utility>
 
 namespace etude::app {
@@ -74,6 +76,52 @@ void LibraryBinding::update_catalogues() {
             preview_failed_ = true;
         }
     }
+}
+
+void LibraryBinding::record_links(bool library_changed) {
+    if (linked_ != nullptr) {
+        for (LinkedSong& song : linked_->take()) {
+            unrecorded_.push_back(std::move(song));
+            library_changed = true;
+        }
+    }
+    // Once the history is read, so a catalogue's record of the same file is seen and kept.
+    if (unrecorded_.empty() || history_.loading()) {
+        links_waiting_ = links_waiting_ || library_changed;
+        return;
+    }
+    if (!library_changed && !links_waiting_) {
+        return;
+    }
+    links_waiting_ = false;
+    std::erase_if(unrecorded_, [this](const LinkedSong& song) {
+        const std::filesystem::path file =
+            (library_.roots()[0] / kInboxFolder / song.saved_as).lexically_normal();
+        bool seen = false;
+        bool waiting = false;
+        for (std::size_t i = 0; i < library_.size(); ++i) {
+            if (library_.path_at(i).lexically_normal() != file) {
+                continue;
+            }
+            const LibraryItem& item = library_.state().items[i];
+            seen = true;
+            waiting = waiting || item.state == EntryState::Pending;
+            if (item.state != EntryState::Loaded || item.entry.hash == 0) {
+                continue;
+            }
+            // A catalogue's record of this very file carries its licence and credit: it stays.
+            const auto it = history_.song_origins().find(item.entry.hash);
+            if (it != history_.song_origins().end() && it->second.catalogue != kLinkOrigin) {
+                continue;
+            }
+            SongOrigin origin;
+            origin.catalogue = kLinkOrigin;
+            origin.url = song.address;
+            origin.downloaded_utc_s = now_utc_s_;
+            history_.set_song_origin(item.entry.hash, origin);
+        }
+        return seen && !waiting;
+    });
 }
 
 std::uint64_t LibraryBinding::catalogue_group(CatalogueId id) {

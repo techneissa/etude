@@ -5,7 +5,8 @@
 // Its size is core's `card_size`: a share of the note area, drawn at a scale of its own that is the
 // UI scale or a little more on a big screen. When the area is too short for every row the spacing
 // tightens first (the compact form), then the least important rows go: the counts, then the trouble
-// bars with their actions. The headline and the buttons are never clipped.
+// bars with their actions. The headline and the buttons are never clipped. Follow Mode's line is
+// least of all: it is shown only where it costs the card none of those rows.
 #pragma once
 
 #include "tokens.hpp"
@@ -23,6 +24,7 @@ namespace card_tok {
 // Design points (times the UI unit `u`).
 inline constexpr float kHeadlineH = 40.0f;  // the accuracy figure and the two lines beside it
 inline constexpr float kCountsH = 38.0f;    // a number over its caption
+inline constexpr float kFollowH = 18.0f;    // Follow Mode's line under the headline
 inline constexpr float kFigureSize = 28.0f; // the accuracy figure's type size
 inline constexpr float kMargin = tok::kS2;  // clear of the area's edge
 // The surface starts this share of its size and grows to the whole as the card comes in; the
@@ -60,7 +62,8 @@ struct CardWords {
     // How wide a chip must be to hold them in a face of the usual height, for a card with no room
     // for taller chips: it shows fewer, wider ones.
     float chip_wide = 0.0f;
-    bool any() const { return head > 0.0f || bars_head > 0.0f || chip > 0.0f; }
+    float follow = 0.0f; // Follow Mode's line, wrapped to the card
+    bool any() const { return head > 0.0f || bars_head > 0.0f || chip > 0.0f || follow > 0.0f; }
 };
 
 // The buttons' row: Replay, then (when the hands are chosen here) Left, Right and Both, then Done.
@@ -78,6 +81,7 @@ struct CardLayout {
     RectF text;     // between the figure and the hands: the mode line and the comparison line
     RectF review;   // the "How it went" chip, right of the text (empty when there is no room)
     bool review_words = false; // it shows its words, not the icon alone
+    RectF follow;   // how slow Follow Mode went; empty for a card with nothing to say of it
     RectF counts;   // empty when dropped or when the run has none
     int count_cells = 0;
     RectF bars_head;    // the caption and the two actions; empty when dropped or no bar is named
@@ -145,10 +149,9 @@ inline void place_buttons(CardLayout& l, const ResultsCard& card, float x, float
     }
 }
 
-} // namespace card_detail
-
-inline CardLayout results_card_layout(const RectF& area, float u, const ResultsCard& card,
-                                      const CardWords& words = {}) {
+// The card fitted to `area`, with Follow Mode's line (`follow`, on a card that has one) or without.
+inline CardLayout fit_card(const RectF& area, float u, const ResultsCard& card,
+                           const CardWords& words, bool follow) {
     CardLayout l;
     const CardSize size = card_size(area, u);
     const float sc = size.scale;
@@ -166,11 +169,13 @@ inline CardLayout results_card_layout(const RectF& area, float u, const ResultsC
     if (area.empty() || !(width > 2.0f * pad)) {
         return l;
     }
+    const float follow_h = follow ? std::max(card_tok::kFollowH * sc, words.follow) : 0.0f;
     const int cells = card_count_cells(card);
     bool counts = cells > 0;
     bool bars = !card.ungraded && card.bar_count > 0;
     const auto total = [&] {
         float h = 2.0f * pad + head_h + gap + hit; // headline, gap, buttons
+        h += follow_h > 0.0f ? small_gap + follow_h : 0.0f;
         h += counts ? gap + card_tok::kCountsH * sc : 0.0f;
         h += bars ? gap + bars_head_h + small_gap + chip_h : 0.0f; // the bars' head, the chips
         return h;
@@ -216,8 +221,13 @@ inline CardLayout results_card_layout(const RectF& area, float u, const ResultsC
     l.text = {text_x, y,
               std::max(0.0f, x + inner - hands_w - (hands_w > 0.0f ? gap : 0.0f) - text_x),
               l.headline.h};
-    card_detail::place_review(l, y, hit, gap, sc);
-    y += l.headline.h + gap;
+    place_review(l, y, hit, gap, sc);
+    y += l.headline.h;
+    if (follow_h > 0.0f) {
+        l.follow = {x, y + small_gap, inner, follow_h};
+        y += small_gap + follow_h;
+    }
+    y += gap;
 
     if (counts) {
         l.counts = {x, y, inner, card_tok::kCountsH * sc};
@@ -258,8 +268,22 @@ inline CardLayout results_card_layout(const RectF& area, float u, const ResultsC
         }
         y += chip_h + gap;
     }
-    card_detail::place_buttons(l, card, x, y, inner, hit, small_gap);
+    place_buttons(l, card, x, y, inner, hit, small_gap);
     return l;
+}
+
+} // namespace card_detail
+
+inline CardLayout results_card_layout(const RectF& area, float u, const ResultsCard& card,
+                                      const CardWords& words = {}) {
+    const CardLayout plain = card_detail::fit_card(area, u, card, words, false);
+    if (card.follow_line.empty()) {
+        return plain;
+    }
+    const CardLayout with = card_detail::fit_card(area, u, card, words, true);
+    const bool costs_nothing = with.fits && with.counts.empty() == plain.counts.empty() &&
+                               with.bars_shown == plain.bars_shown;
+    return costs_nothing ? with : plain;
 }
 
 // ---- The order of the bars

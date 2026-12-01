@@ -8,8 +8,8 @@
 #
 # It builds etude, display-spike and midi-ports in Release (unless --no-build), installs them into
 # a staging folder laid out like /opt/etude (the same install step as deploy/pi/setup.sh: bin/,
-# share/etude/ with the piano samples and sheet music's fonts) with the systemd units and the
-# licence, and writes into --out (default build/release):
+# share/etude/ with the piano samples, sheet music's fonts, the licences and the credits) with the
+# systemd units and the licence, and writes into --out (default build/release):
 #
 #   etude-<version>-<os>-<arch>.tar.gz   one top folder, etude-<version>/, holding the staging tree
 #   etude-<version>-<os>-<arch>.tar.gz.sha256   the usual "<hash>  <file>" line
@@ -132,7 +132,7 @@ done
 install_file "$REPO/deploy/pi/etude-labwc-session" "$STAGE/$TOP/systemd/etude-labwc-session" 0755
 install_file "$REPO/LICENSE" "$STAGE/$TOP/LICENSE" 0644
 # A release without its samples or fonts would install a silent or text-less app: stop here.
-for needed in share/etude/etude-piano.sf2 share/etude/verovio-data bin/etude; do
+for needed in share/etude/etude-piano.sf2 share/etude/verovio-data share/etude/font-licences share/etude/licences bin/etude; do
     [[ -e "$STAGE/$TOP/$needed" ]] || die "the build has no $needed: a release needs it"
 done
 

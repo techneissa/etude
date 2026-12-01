@@ -591,9 +591,9 @@ HistoryStore::Attempt HistoryStore::open_steps(std::string& why) {
 // every profile.
 HistoryStore::Attempt HistoryStore::load_everything(std::string& why) {
     for (Attempt (HistoryStore::*load)(std::string&) :
-         {&HistoryStore::load_profiles, &HistoryStore::load_runs, &HistoryStore::load_prefs,
-          &HistoryStore::load_groups, &HistoryStore::load_sources, &HistoryStore::load_versions,
-          &HistoryStore::load_practice}) {
+         {&HistoryStore::load_profiles, &HistoryStore::load_runs, &HistoryStore::load_ear,
+          &HistoryStore::load_prefs, &HistoryStore::load_groups, &HistoryStore::load_sources,
+          &HistoryStore::load_versions, &HistoryStore::load_practice}) {
         const Attempt a = (this->*load)(why);
         if (a != Attempt::Ready) {
             return a;

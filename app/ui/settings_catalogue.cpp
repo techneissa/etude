@@ -25,11 +25,21 @@ constexpr std::array<CatalogueEntry, kSettingCount> kCatalogue{{
     {Setting::OctaveNumber, "names_show_octave", page(Page::Notes)},
     {Setting::CMarkers, "c_markers", page(Page::Notes)},
     {Setting::MiddleC, "octave_numbering", page(Page::Notes)},
-    // Also the sheet's corner toggles (drawn over the score, like the bar's own buttons).
-    {Setting::NamesOnSheet, "names_on_sheet", page(Page::Notes), kShortcut},
-    {Setting::SheetNaming, "sheet_naming", page(Page::Notes)},
-    {Setting::SheetChords, "sheet_chords", page(Page::Notes)},
-    {Setting::SheetNoteColours, "sheet_note_colours", page(Page::Notes), kShortcut},
+    // Sheet music (with shortcuts beside the score, like the bar's own buttons).
+    {Setting::NamesOnSheet, "names_on_sheet", page(Page::SheetMusic), kShortcut},
+    {Setting::SheetNaming, "sheet_naming", page(Page::SheetMusic)},
+    {Setting::SheetChords, "sheet_chords", page(Page::SheetMusic)},
+    {Setting::SheetNoteColours, "sheet_note_colours", page(Page::SheetMusic), kShortcut},
+    {Setting::SheetColourBy, "sheet_colour_by", page(Page::SheetMusic)},
+    {Setting::SheetPlayedFade, "sheet_played_fade", page(Page::SheetMusic)},
+    {Setting::SheetPaper, "sheet_paper", page(Page::SheetMusic)},
+    {Setting::SectionsOnSheet, "sections_on_sheet", page(Page::SheetMusic), kShortcut},
+    {Setting::SheetBarNumbers, "sheet_bar_numbers", page(Page::SheetMusic)},
+    {Setting::SheetSize, "sheet_size", page(Page::SheetMusic)},
+    {Setting::SheetFingering, "sheet_fingering", page(Page::SheetMusic)},
+    {Setting::SheetLyrics, "sheet_lyrics", page(Page::SheetMusic)},
+    {Setting::SheetDynamics, "sheet_dynamics", page(Page::SheetMusic)},
+    {Setting::SheetPedal, "sheet_pedal", page(Page::SheetMusic)},
     {Setting::KeyLabel, "show_key", page(Page::Notes)},
 
     {Setting::ColourScheme, "color_scheme", page(Page::Colours)},
@@ -60,9 +70,13 @@ constexpr std::array<CatalogueEntry, kSettingCount> kCatalogue{{
     {Setting::BarStyle, "bar_style", page(Page::View)},
     {Setting::KeepBarShown, "bar_pinned", page(Page::View), kShortcut},
     {Setting::BandDifficulty, "band_difficulty", page(Page::View)},
+    {Setting::MedalAnimations, "medal_animation", page(Page::View)},
+    {Setting::MedalPosition, "medal_corner", page(Page::View)},
+    {Setting::MedalCloses, "medal_close_s", page(Page::View)},
     {Setting::Renderer, "renderer", page(Page::View)},
     {Setting::ScreenSize, "screen_width_mm", page(Page::View)},
-    {Setting::LearnColours, "learn_scales_colour, learn_chords_colour, learn_ear_colour, learn_melodies_colour",
+    {Setting::LearnColours,
+     "learn_scales_colour, learn_chords_colour, learn_ear_colour, learn_melodies_colour",
      page(Page::View)},
 
     {Setting::Hands, "split_point", page(Page::Practice)},
@@ -128,6 +142,7 @@ std::optional<Page> g_page;
 bool g_library = false;
 std::vector<Drawn> g_drawn;
 int g_column = 0;
+bool g_in_pane = false;
 
 } // namespace
 
@@ -214,7 +229,8 @@ std::vector<std::string> check_drawn(std::span<const Drawn> drawn) {
         }
         for (const Drawn& d : drawn) {
             const int want = fixed_column(e.id);
-            if (d.setting == e.id && !d.on_bar && !d.in_library && want >= 0 && d.column != want) {
+            if (d.setting == e.id && !d.on_bar && !d.in_library && want >= 0 && d.column >= 0 &&
+                d.column != want) {
                 problems.push_back(name + " is drawn in column " + std::to_string(d.column + 1) +
                                    " of " + page_title(d.page) + ", it belongs in column " +
                                    std::to_string(want + 1));
@@ -239,6 +255,7 @@ void start() {
     g_page.reset();
     g_library = false;
     g_column = 0;
+    g_in_pane = false;
     g_drawn.clear();
 }
 
@@ -264,6 +281,8 @@ void next_column() {
 
 void clear_page() { g_page.reset(); }
 
+void in_pane(bool drawing) { g_in_pane = drawing; }
+
 void set_library(bool drawing) { g_library = g_recording && drawing; }
 
 void drawn(Setting s) {
@@ -273,7 +292,7 @@ void drawn(Setting s) {
     if (g_library) {
         g_drawn.push_back({false, Page::Notes, s, true});
     } else if (g_page) {
-        g_drawn.push_back({false, *g_page, s, false, g_column});
+        g_drawn.push_back({false, *g_page, s, false, g_in_pane ? -1 : g_column});
     } else {
         g_drawn.push_back({true, Page::Notes, s});
     }

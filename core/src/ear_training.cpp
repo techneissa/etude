@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "etude/ear_training.hpp"
 
+#include "etude/chord_diagram.hpp"
+#include "etude/chord_spelling.hpp"
+#include "etude/key_signature.hpp"
+#include "etude/look.hpp"
 #include "etude/pitch.hpp"
 #include "etude/song_builder.hpp"
 
@@ -16,8 +20,15 @@ namespace {
 constexpr int kMaxInterval = 36;
 
 bool question_equal(const EarQuestion& a, const EarQuestion& b) {
-    return a.first == b.first && a.second == b.second;
+    return a.first == b.first && a.second == b.second && a.chord == b.chord;
 }
+
+// The chords of the sets, each set's own after the ones before it.
+constexpr std::array<ChordQuality, 7> kChords{ChordQuality::Major,      ChordQuality::Minor,
+                                              ChordQuality::Diminished, ChordQuality::Augmented,
+                                              ChordQuality::Dominant7,  ChordQuality::Major7,
+                                              ChordQuality::Minor7};
+constexpr std::array<std::size_t, kEarChordSets> kChordSetSizes{2, 4, 7};
 
 } // namespace
 
@@ -72,6 +83,54 @@ EarQuestionResult EarTrainer::next_note() {
     return result;
 }
 
+std::span<const ChordQuality> ear_chord_qualities(int set) {
+    const int at = std::clamp(set, 1, kEarChordSets) - 1;
+    return std::span<const ChordQuality>(kChords).first(
+        kChordSetSizes[static_cast<std::size_t>(at)]);
+}
+
+// A chord question: the quality drawn first (so each is as likely), then a root whose chord lies
+// inside the range; never the same chord twice in a row, when there is another.
+EarQuestionResult EarTrainer::next_chord() {
+    EarQuestionResult result;
+    const KeyRange range = settings_.range;
+    std::vector<std::vector<EarQuestion>> choices; // by quality, its roots that fit
+    for (const ChordQuality quality : ear_chord_qualities(settings_.chord_set)) {
+        std::vector<EarQuestion> fits;
+        for (int root = range.lowest; root <= range.highest; ++root) {
+            EarQuestion q;
+            q.kind = EarQuestionKind::Chord;
+            q.first = root;
+            q.chord = quality;
+            const EarChordTones tones = ear_chord_tones(q);
+            q.second = tones[tones.size() - 1];
+            if (range.contains(q.second)) {
+                fits.push_back(q);
+            }
+        }
+        if (!fits.empty()) {
+            choices.push_back(std::move(fits));
+        }
+    }
+    if (choices.empty()) {
+        result.message = "no chord fits on these keys";
+        return result;
+    }
+    EarQuestion q;
+    for (int attempt = 0; attempt < 64; ++attempt) {
+        const std::vector<EarQuestion>& fits = choices[rng_.below(choices.size())];
+        q = fits[rng_.below(fits.size())];
+        if (!have_previous_ || !question_equal(q, previous_)) {
+            break;
+        }
+    }
+    previous_ = q;
+    have_previous_ = true;
+    result.ok = true;
+    result.question = q;
+    return result;
+}
+
 EarQuestionResult EarTrainer::next() {
     EarQuestionResult result;
     const KeyRange range = settings_.range;
@@ -86,6 +145,9 @@ EarQuestionResult EarTrainer::next() {
 
     if (settings_.kind == EarQuestionKind::Note) {
         return next_note();
+    }
+    if (settings_.kind == EarQuestionKind::Chord) {
+        return next_chord();
     }
 
     if (settings_.min_interval < 1 || settings_.max_interval > kMaxInterval ||
@@ -129,7 +191,6 @@ EarQuestionResult EarTrainer::next() {
     // likely: pick among the distinct sizes, then among the directions that exist for it.
     EarQuestion q;
     q.kind = EarQuestionKind::Interval;
-    q.harmonic = settings_.harmonic;
     for (int attempt = 0; attempt < 64; ++attempt) {
         std::vector<int> sizes;
         for (const Choice& c : choices) {
@@ -158,7 +219,103 @@ EarQuestionResult EarTrainer::next() {
     return result;
 }
 
+EarChordTones ear_chord_tones(const EarQuestion& q) {
+    EarChordTones tones;
+    if (q.kind == EarQuestionKind::Chord) {
+        const unsigned mask = chord_quality_mask(q.chord);
+        for (int step = 0; step < 12 && tones.count < tones.note.size(); ++step) {
+            if ((mask >> step & 1U) != 0) {
+                tones.note[tones.count++] = q.first + step;
+            }
+        }
+    }
+    return tones;
+}
+
+int ear_chord_tone(const EarQuestion& q, int played_note, bool ignore_octave) {
+    if (!is_valid_note(played_note)) {
+        return -1;
+    }
+    const EarChordTones tones = ear_chord_tones(q);
+    for (std::size_t i = 0; i < tones.size(); ++i) {
+        if (ignore_octave ? pitch_class(played_note) == pitch_class(tones[i])
+                          : played_note == tones[i]) {
+            return static_cast<int>(i);
+        }
+    }
+    return -1;
+}
+
+EarChordPress EarChordAnswer::press(const EarQuestion& q, int played_note, bool ignore_octave) {
+    const int tone = ear_chord_tone(q, played_note, ignore_octave);
+    if (tone < 0) {
+        return EarChordPress::Wrong;
+    }
+    int& key = keys[static_cast<std::size_t>(tone)];
+    if (key >= 0) {
+        return EarChordPress::Repeat;
+    }
+    key = played_note;
+    const auto in = static_cast<std::size_t>(
+        std::count_if(keys.begin(), keys.end(), [](int k) { return k >= 0; }));
+    return in == ear_chord_tones(q).size() ? EarChordPress::Complete : EarChordPress::Found;
+}
+
+bool EarChordAnswer::holds(int note) const {
+    return note >= 0 && std::find(keys.begin(), keys.end(), note) != keys.end();
+}
+
+const char* ear_chord_words(ChordQuality quality) {
+    switch (quality) {
+    case ChordQuality::Major:
+        return "major";
+    case ChordQuality::Minor:
+        return "minor";
+    case ChordQuality::Diminished:
+        return "diminished";
+    case ChordQuality::Augmented:
+        return "augmented";
+    case ChordQuality::Dominant7:
+        return "7th";
+    case ChordQuality::Major7:
+        return "major 7th";
+    case ChordQuality::Minor7:
+        return "minor 7th";
+    default:
+        return "";
+    }
+}
+
+std::string ear_note_spelling(const EarQuestion& q, int note, NameSpelling spelling) {
+    if (!is_valid_note(note)) {
+        return {};
+    }
+    bool flats = false;
+    if (spelling == NameSpelling::ByKey && q.kind == EarQuestionKind::Chord &&
+        q.chord != ChordQuality::None) {
+        const int root = pitch_class(q.first);
+        const Chord chord{true, root, q.chord, root};
+        const KeyChange key = key_from_pitch_class(
+            0, root, chord_is_minor_like(q.chord) ? KeyMode::Minor : KeyMode::Major);
+        const ChordSpelling cs = spell_chord(chord, &key);
+        if (is_black_key(note)) {
+            const std::string tone = chord_tone_name(chord, cs, pitch_class(note - q.first));
+            if (!tone.empty()) {
+                return tone;
+            }
+        }
+        flats = key_spells_flats(&key);
+    }
+    LookSettings look;
+    look.name_mode = NameMode::Letters;
+    look.names_spelling = spelling;
+    return note_short_label(note, with_spelling_for_key(look, flats));
+}
+
 bool check_pitch_answer(const EarQuestion& q, int played_note, bool ignore_octave) {
+    if (q.kind == EarQuestionKind::Chord) {
+        return ear_chord_tone(q, played_note, ignore_octave) >= 0;
+    }
     if (!is_valid_note(played_note)) {
         return false;
     }
@@ -194,9 +351,10 @@ Song ear_question_song(const EarQuestion& q, const ExerciseSettings& play) {
     };
     if (q.kind == EarQuestionKind::Note) {
         add(0, beat, q.first);
-    } else if (q.harmonic) {
-        add(0, 2 * beat, q.first);
-        add(0, 2 * beat, q.second);
+    } else if (q.kind == EarQuestionKind::Chord) {
+        for (const int tone : ear_chord_tones(q)) {
+            add(0, 2 * beat, tone);
+        }
     } else {
         add(0, beat, q.first);
         add(beat, beat, q.second);

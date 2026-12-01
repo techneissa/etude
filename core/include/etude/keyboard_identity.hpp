@@ -54,6 +54,13 @@ KeyboardMatch match_keyboard(const KeyboardIdentity& id);
 // "matched by USB id", "matched by name", "generic name, unknown", ...
 std::string_view describe(KeyboardMatchReason reason);
 
+// Whether a listed MIDI port, input or output, may be a keyboard or a piano. Never: a nameless one
+// (CoreMIDI briefly lists a source that is going away with an empty name), one the app opened
+// (names starting "etude") or the "Midi Through" loopback. With `alsa` (Linux), also never
+// "libremidi-observe": the port the MIDI library opens to hear of devices coming and going, which
+// ALSA lists to the process that made it like any other.
+bool may_be_keyboard_port(std::string_view port_name, std::string_view device_name, bool alsa);
+
 // True when the name says nothing about the model: only words like "Digital", "Keyboard",
 // "Piano", "USB", "MIDI", brand names and port numbers, e.g. "CASIO USB-MIDI MIDI 1".
 bool is_generic_keyboard_name(std::string_view name);

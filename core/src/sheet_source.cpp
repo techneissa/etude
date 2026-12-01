@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -366,6 +367,218 @@ SheetSource sheet_source_for_midi(const Song& song) {
         }
     }
     return from_written(w, true);
+}
+
+namespace {
+
+bool is_dynamic_word(const char* raw) {
+    if (raw == nullptr) {
+        return false;
+    }
+    std::string_view s(raw);
+    while (!s.empty() &&
+           (s.front() == ' ' || s.front() == '\t' || s.front() == '\r' || s.front() == '\n')) {
+        s.remove_prefix(1);
+    }
+    const auto starts_ci = [&](std::string_view prefix) {
+        if (s.size() < prefix.size()) {
+            return false;
+        }
+        for (std::size_t i = 0; i < prefix.size(); ++i) {
+            if (std::tolower(static_cast<unsigned char>(s[i])) !=
+                static_cast<unsigned char>(prefix[i])) {
+                return false;
+            }
+        }
+        return true;
+    };
+    if (starts_ci("cresc") || starts_ci("decresc")) {
+        return true;
+    }
+    if (starts_ci("dim")) {
+        if (s.size() == 3) {
+            return true;
+        }
+        const char next = static_cast<char>(std::tolower(static_cast<unsigned char>(s[3])));
+        return next == '.' || next == ' ' || next == 'i';
+    }
+    return false;
+}
+
+bool has_element_child(const pugi::xml_node& node) {
+    for (const pugi::xml_node& c : node.children()) {
+        if (c.type() == pugi::node_element) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void remove_named_children(pugi::xml_node parent, const char* name) {
+    for (pugi::xml_node c = parent.child(name); c;) {
+        pugi::xml_node next = c.next_sibling(name);
+        parent.remove_child(c);
+        c = next;
+    }
+}
+
+void strip_note_markings(pugi::xml_node note, const SheetMarkingFilter& keep) {
+    if (!keep.lyrics) {
+        remove_named_children(note, "lyric");
+    }
+    if (!keep.fingering || !keep.dynamics) {
+        for (pugi::xml_node notations : note.children("notations")) {
+            if (!keep.fingering) {
+                for (pugi::xml_node tech : notations.children("technical")) {
+                    remove_named_children(tech, "fingering");
+                }
+            }
+            if (!keep.dynamics) {
+                remove_named_children(notations, "dynamics");
+            }
+        }
+    }
+}
+
+struct RemovedSpan {
+    bool bracket = false;
+    int number = 1;
+    int staff = 1;
+};
+
+int span_number(const pugi::xml_node& node) {
+    const int n = node.attribute("number").as_int(1);
+    return n < 1 ? 1 : n;
+}
+
+int direction_staff(const pugi::xml_node& dir) {
+    const pugi::xml_node staff = dir.child("staff");
+    if (!staff) {
+        return 1;
+    }
+    const int n = staff.text().as_int(1);
+    return n < 1 ? 1 : n;
+}
+
+bool strip_direction_markings(pugi::xml_node dir, const SheetMarkingFilter& keep,
+                              std::vector<RemovedSpan>& open_spans) {
+    bool removed_any_dt = false;
+    bool prev_removed_dynam = false;
+    const int staff = direction_staff(dir);
+    for (pugi::xml_node dt = dir.child("direction-type"); dt;) {
+        pugi::xml_node next_dt = dt.next_sibling("direction-type");
+        bool removed_here = false;
+        bool removed_dynam = false;
+        for (pugi::xml_node child = dt.first_child(); child;) {
+            pugi::xml_node next_child = child.next_sibling();
+            if (child.type() != pugi::node_element) {
+                child = next_child;
+                continue;
+            }
+            const char* name = child.name();
+            bool drop = false;
+            if (!keep.dynamics) {
+                if (std::strcmp(name, "dynamics") == 0) {
+                    drop = true;
+                    removed_dynam = true;
+                } else if (std::strcmp(name, "wedge") == 0) {
+                    drop = true;
+                } else if (std::strcmp(name, "words") == 0 &&
+                           is_dynamic_word(child.text().as_string())) {
+                    drop = true;
+                    removed_dynam = true;
+                } else if (std::strcmp(name, "dashes") == 0 || std::strcmp(name, "bracket") == 0) {
+                    const bool is_bracket = std::strcmp(name, "bracket") == 0;
+                    const int num = span_number(child);
+                    const char* type = child.attribute("type").as_string();
+                    if (prev_removed_dynam && std::strcmp(type, "start") == 0) {
+                        drop = true;
+                        open_spans.push_back({is_bracket, num, staff});
+                    } else if (std::strcmp(type, "stop") == 0 ||
+                               std::strcmp(type, "continue") == 0) {
+                        const auto it = std::find_if(
+                            open_spans.begin(), open_spans.end(), [&](const RemovedSpan& sp) {
+                                return sp.bracket == is_bracket && sp.number == num &&
+                                       sp.staff == staff;
+                            });
+                        if (it != open_spans.end()) {
+                            drop = true;
+                            if (std::strcmp(type, "stop") == 0) {
+                                open_spans.erase(it);
+                            }
+                        }
+                    }
+                }
+            }
+            if (!keep.pedal && std::strcmp(name, "pedal") == 0) {
+                drop = true;
+            }
+            if (drop) {
+                dt.remove_child(child);
+                removed_here = true;
+            }
+            child = next_child;
+        }
+        if (removed_here && !has_element_child(dt)) {
+            dir.remove_child(dt);
+            removed_any_dt = true;
+        }
+        prev_removed_dynam = removed_dynam;
+        dt = next_dt;
+    }
+    if (!keep.dynamics) {
+        for (pugi::xml_node sound : dir.children("sound")) {
+            sound.remove_attribute("dynamics");
+        }
+    }
+    if (!removed_any_dt) {
+        return false;
+    }
+    if (dir.child("direction-type")) {
+        return false;
+    }
+    for (const pugi::xml_node& sound : dir.children("sound")) {
+        if (sound.first_attribute()) {
+            return false;
+        }
+    }
+    return true;
+}
+
+} // namespace
+
+std::string filter_sheet_musicxml(std::string_view musicxml, const SheetMarkingFilter& keep) {
+    if (keep.all_shown() || musicxml.empty()) {
+        return std::string(musicxml);
+    }
+    pugi::xml_document doc;
+    if (!doc.load_buffer(musicxml.data(), musicxml.size(),
+                         pugi::parse_default | pugi::parse_declaration | pugi::parse_doctype)) {
+        return std::string(musicxml);
+    }
+    pugi::xml_node root = doc.document_element();
+    for (pugi::xml_node part : root.children("part")) {
+        std::vector<RemovedSpan> open_spans;
+        for (pugi::xml_node measure : part.children("measure")) {
+            for (pugi::xml_node item = measure.first_child(); item;) {
+                pugi::xml_node next = item.next_sibling();
+                if (item.type() == pugi::node_element) {
+                    const char* name = item.name();
+                    if (std::strcmp(name, "note") == 0) {
+                        strip_note_markings(item, keep);
+                    } else if ((!keep.dynamics || !keep.pedal) &&
+                               std::strcmp(name, "direction") == 0 &&
+                               strip_direction_markings(item, keep, open_spans)) {
+                        measure.remove_child(item);
+                    }
+                }
+                item = next;
+            }
+        }
+    }
+    StringWriter w;
+    doc.save(w, "", pugi::format_raw);
+    return std::move(w.text);
 }
 
 } // namespace etude

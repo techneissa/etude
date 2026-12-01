@@ -91,8 +91,9 @@ struct ConfirmTitle {
 };
 
 ConfirmTitle measure_confirm_title(const Kit& k, const FitText& title, float size, float w) {
+    const std::string_view shown = screen_text(title.view());
     const ImVec2 sz =
-        k.bold->CalcTextSizeA(size, FLT_MAX, w, title.c_str(), title.c_str() + title.view().size());
+        k.bold->CalcTextSizeA(size, FLT_MAX, w, shown.data(), shown.data() + shown.size());
     const bool wraps = sz.y > size * 1.3f;
     return {wraps, wraps ? sz.y : size * 1.3f};
 }
@@ -100,7 +101,7 @@ ConfirmTitle measure_confirm_title(const Kit& k, const FitText& title, float siz
 // `text` in `font` wrapped to `w` from `at`.
 void wrapped_text(ImDrawList* dl, ImFont* font, float size, ImVec2 at, ImU32 colour,
                   const FitText& text, float w) {
-    dl->AddText(font, size, at, colour, text.c_str(), text.c_str() + text.view().size(), w);
+    put_text(dl, font, size, at, colour, screen_text(text.view()), w);
 }
 
 void draw_confirm_title(Kit& k, ImDrawList* dl, const FitText& title, float size, ImVec2 at,
@@ -407,7 +408,7 @@ FilterSize measure_filters(const Kit& k, std::span<const FacetRow> rows, int fol
         if (row.count == 0) {
             continue;
         }
-        size.name_w = std::max(size.name_w, text_size(k.bold, cs, row.name).x);
+        size.name_w = std::max(size.name_w, label_width(k.bold, cs, row.name));
         for (std::size_t n = 0; n < row.count; ++n) {
             const FacetRow::Chip& c = row.chips[n];
             size.row_w[r] += chip_width(k, star_slot(c), c.text) + (n > 0 ? gap : 0.0f);
@@ -740,8 +741,9 @@ void LibraryScreen::draw_confirm(Kit& k, LibraryPort& port, const Box& area) {
     // The title and the body on as many lines as they need: a long name wraps, it is never cut.
     const float text_w = w - 2.0f * pad;
     const ConfirmTitle head = measure_confirm_title(k, title, ts, text_w);
+    const std::string_view said = screen_text(body.view());
     const ImVec2 bsz =
-        k.regular->CalcTextSizeA(bs, FLT_MAX, text_w, body.c_str(), body.c_str() + body.size());
+        k.regular->CalcTextSizeA(bs, FLT_MAX, text_w, said.data(), said.data() + said.size());
     const float h = pad * 2.0f + head.h + gap + bsz.y + k.s(tok::kS4) + hit;
     // On whole pixels, so the icons on the card (and its rows, which count from its top) sit
     // centred in their buttons.

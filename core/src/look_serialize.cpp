@@ -25,6 +25,10 @@ constexpr std::array<std::string_view, 3> kNameSpellingNames{"by_key", "sharps",
 constexpr std::array<std::string_view, 2> kOctaveNumberingNames{"scientific", "yamaha"};
 constexpr std::array<std::string_view, 2> kSheetNamingNames{"letters", "solfege"};
 constexpr std::array<std::string_view, 2> kSheetChordsNames{"note_names", "symbols"};
+constexpr std::array<std::string_view, 3> kSheetBarNumbersNames{"off", "line_start", "every_bar"};
+constexpr std::array<std::string_view, 3> kSheetSizeNames{"small", "medium", "large"};
+constexpr std::array<std::string_view, 2> kSheetColourByNames{"note", "hand"};
+constexpr std::array<std::string_view, 2> kSheetPaperNames{"light", "dark"};
 constexpr std::array<std::string_view, 2> kGradePositionNames{"bottom", "top"};
 constexpr std::array<std::string_view, 3> kBlackKeyNamesNames{"auto", "always", "off"};
 constexpr std::array<std::string_view, 2> kBlockLayoutNames{"key_width", "even_lanes"};
@@ -103,6 +107,16 @@ template <class S, class V> void visit_fields(S& s, V& v) {
     v.enumeration("sheet_naming", s.sheet_naming, kSheetNamingNames);
     v.enumeration("sheet_chords", s.sheet_chords, kSheetChordsNames);
     v.flag("sheet_note_colours", s.sheet_note_colours);
+    v.enumeration("sheet_colour_by", s.sheet_colour_by, kSheetColourByNames);
+    v.flag("sheet_played_fade", s.sheet_played_fade);
+    v.enumeration("sheet_paper", s.sheet_paper, kSheetPaperNames);
+    v.flag("sections_on_sheet", s.sections_on_sheet);
+    v.enumeration("sheet_bar_numbers", s.sheet_bar_numbers, kSheetBarNumbersNames);
+    v.flag("sheet_fingering", s.sheet_fingering);
+    v.flag("sheet_lyrics", s.sheet_lyrics);
+    v.flag("sheet_dynamics", s.sheet_dynamics);
+    v.flag("sheet_pedal", s.sheet_pedal);
+    v.enumeration("sheet_size", s.sheet_size, kSheetSizeNames);
     v.enumeration("black_key_names", s.black_key_names, kBlackKeyNamesNames);
     v.enumeration("block_layout", s.block_layout, kBlockLayoutNames);
     v.flag("c_markers", s.c_markers);

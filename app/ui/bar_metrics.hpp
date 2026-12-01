@@ -28,10 +28,6 @@ namespace etude::app::ui::bar_metrics {
 inline constexpr float kKeepStatus = 180.0f;
 inline constexpr float kKeepStatusCentred = 220.0f;
 inline constexpr float kMinStatus = 100.0f;
-// The status text's own floor (app/ui/status_fit.hpp): the keyboard's name or the song's title is
-// cut with an ellipsis only down to this much, and dropped whole below it, so the row never shows
-// a fragment such as "No ke…".
-inline constexpr float kStatusMinCut = 80.0f;
 
 // The tempo chip: the note, the number's slot (three digits wide, so the chip does not shift as the
 // tempo changes), and in its full look a slot for the speed badge. A dotted note is a little wider.

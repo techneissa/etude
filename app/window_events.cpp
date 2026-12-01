@@ -85,6 +85,9 @@ bool WindowState::run_card_up() {
 // The shortcuts while the UI has none. None of them is a
 // typing key, so playing on the computer keyboard never triggers one.
 void WindowState::shortcut(const SDL_KeyboardEvent& key) {
+    if (medal_key(key)) {
+        return;
+    }
     if (replay.viewing()) {
         if (!key.repeat || key.scancode == SDL_SCANCODE_LEFT || key.scancode == SDL_SCANCODE_RIGHT) {
             replay_key(key);
@@ -427,7 +430,9 @@ bool WindowState::route_event(const SDL_Event& event) {
 // results card, then what the bar or the section band opened, then the device check, then the
 // octave-shift offer, then quits.
 void WindowState::escape_key(const SDL_Event& event) {
-    if (ui.close_profile()) {
+    if (ui.celebrating()) {
+        ui.close_celebration(); // Escape puts away all of them
+    } else if (ui.close_profile()) {
         // The profile panel or its sheet closed.
     } else if (ui.panel_open()) {
         ui.close_panel();

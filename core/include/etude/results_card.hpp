@@ -98,6 +98,7 @@ struct ResultsCard {
     std::uint32_t serial = 0; // told apart by the screen: a new card fades in
     RunMode mode = RunMode::Flow;
     HandFilter hands = HandFilter::Both; // what was practised
+    std::string follow_line{};           // how slow Follow Mode's tempo went (follow_words)
     // The run graded nothing (the practised hand had no notes where keys were pressed): no figures.
     bool ungraded = false;
     // Whole percent 0..100 of the practised notes; -1 for no accuracy at all (never 100%).
@@ -137,6 +138,10 @@ struct ResultsCard {
     int drill_bpm = 0;
     std::string drill_title;
 };
+
+// What a run's own view says about Follow Mode's tempo; empty when there is nothing to tell (the
+// run was not in Follow Mode, or was saved before this was kept).
+std::string follow_words(const RunFollow& follow);
 
 // Whether the card offers practising `hands` next: the hand has notes (both hands: both have).
 bool hand_offered(const HandsPresent& present, HandFilter hands);

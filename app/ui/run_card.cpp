@@ -46,9 +46,9 @@ void accuracy_text(Kit& k, ImDrawList* dl, ImFont* font, float size, const Box& 
 
 float accuracy_width(ImFont* font, float size, int pct) {
     if (pct < 0) {
-        return text_size(font, size, kDash).x;
+        return label_width(font, size, kDash);
     }
-    return text_size(font, size, format_unit(pct, Unit::Percent).c_str()).x;
+    return label_width(font, size, format_unit(pct, Unit::Percent).c_str());
 }
 
 const char* end_word(BarEnd end) {
@@ -100,7 +100,7 @@ void bar_name(const TroubleBar& bar, FitText* out) {
 void check_in_headline(Kit& k, ImDrawList* dl, const TroubleRun& run, const RunCardLayout& l) {
     const BarProgress& p = run.progress(run.current());
     const int now = p.accuracy_pct();
-    const float fsize = k.s(card_tok::kFigureSize);
+    const float fsize = label_size(k.s(card_tok::kFigureSize));
     accuracy_text(k, dl, k.bold, fsize,
                   {l.figure.x, l.figure.y, l.figure.right(), l.figure.bottom()}, LabelAlign::Left,
                   now);
@@ -179,8 +179,8 @@ void check_in_stats(Kit& k, ImDrawList* dl, const TroubleRun& run, const RunCard
 void summary_headline(Kit& k, ImDrawList* dl, const TroubleRun& run, const RunCardLayout& l) {
     FitText figure;
     figure.format("%d/%d", run.cleared(), run.count());
-    const float fsize = k.s(card_tok::kFigureSize);
-    const ImVec2 fs = text_size(k.bold, fsize, figure.c_str());
+    const float fsize = label_size(k.s(card_tok::kFigureSize));
+    const float figure_w = label_width(k.bold, fsize, figure.c_str());
     // Cleared bars are the good news: the figure is Perfect's colour when every bar was cleared.
     const Box figure_slot{l.figure.x, l.figure.y, l.figure.right(), l.figure.bottom()};
     if (run.cleared() == run.count()) {
@@ -190,7 +190,7 @@ void summary_headline(Kit& k, ImDrawList* dl, const TroubleRun& run, const RunCa
     } else {
         label_at(k, dl, k.bold, fsize, figure_slot, LabelAlign::Left, col::kText, figure.c_str());
     }
-    const float text_x = std::min(l.text.x, l.figure.x + fs.x + k.s(tok::kS3));
+    const float text_x = std::min(l.text.x, l.figure.x + figure_w + k.s(tok::kS3));
     const float text_w = l.text.w + (l.text.x - text_x);
     FitText first;
     first.assign(run.finished() ? "Run finished" : "Run ended");
@@ -215,7 +215,7 @@ void row_counts_line(Kit& k, ImDrawList* dl, const BarProgress& p, const Box& li
     const float right = line.x1;
     FigureCell cells[kMaxGradeCells];
     const int n = grade_cells(p, cells);
-    const float s = k.s(tok::kCaption);
+    const float s = label_size(k.s(tok::kCaption));
     const float gap = k.s(tok::kS3);
     for (int i = 0; i < n; ++i) {
         if (cells[i].value <= 0) {
@@ -223,9 +223,9 @@ void row_counts_line(Kit& k, ImDrawList* dl, const BarProgress& p, const Box& li
         }
         FitText value;
         value.format("%d", cells[i].value);
-        const float vw = text_size(k.bold, s, value.c_str()).x;
+        const float vw = label_width(k.bold, s, value.c_str());
         const float space = k.s(tok::kS1);
-        const float cw = text_size(k.regular, s, cells[i].caption).x;
+        const float cw = label_width(k.regular, s, cells[i].caption);
         if (x + vw + space + cw > right) {
             break;
         }
@@ -247,7 +247,7 @@ void summary_row(Kit& k, ImDrawList* dl, const TroubleRun& run, int index, const
     const BarProgress& p = run.progress(index);
     figure_row_face(k, dl, cell);
     const float pad = k.s(tok::kS3);
-    const float s1 = k.s(tok::kLabel);
+    const float s1 = label_size(k.s(tok::kLabel));
     const float s2 = k.s(tok::kCaption);
     // The columns: the name, the change, the ending; the first two give up room the ending's words
     // need and they do not.

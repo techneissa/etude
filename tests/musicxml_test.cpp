@@ -3,6 +3,7 @@
 // concert pitch, the containers, hostile files, and one real piece in every format.
 #include "etude/midi_file.hpp"
 #include "etude/musicxml.hpp"
+#include "etude/sheet_source.hpp"
 
 #include "etude/song_builder.hpp"
 #include "zip_builder.hpp"
@@ -630,6 +631,100 @@ TEST_CASE("damaged scores do not crash: a cut XML, a cut or garbled zip, noise")
             for (const Note& n : r.song.notes) {
                 CHECK(n.end_tick > n.start_tick);
             }
+        }
+    }
+}
+
+TEST_CASE("filter_sheet_musicxml strips only hidden markings and keeps notes and timing intact") {
+    const std::string xml = piano_score(
+        measure(1, std::string(kFourFour) +
+                       "<direction><direction-type><words>Allegro</words></direction-type>"
+                       "<sound tempo=\"120\" dynamics=\"80\"/></direction>"
+                       "<direction><direction-type><dynamics><mf/></dynamics></direction-type>"
+                       "</direction>"
+                       "<direction><direction-type><wedge type=\"crescendo\"/></direction-type>"
+                       "</direction>"
+                       "<direction><direction-type><words>cresc.</words></direction-type>"
+                       "<direction-type><dashes type=\"start\" number=\"1\"/></direction-type>"
+                       "</direction>"
+                       "<direction><direction-type><words>dim.</words></direction-type>"
+                       "<direction-type><bracket type=\"start\" number=\"1\"/></direction-type>"
+                       "</direction>"
+                       "<direction><direction-type><words>rit.</words></direction-type>"
+                       "<direction-type><dashes type=\"start\" number=\"2\"/></direction-type>"
+                       "</direction>"
+                       "<direction><direction-type><pedal type=\"start\" line=\"yes\"/>"
+                       "</direction-type></direction>" +
+                       note("C4", 2,
+                            "|<notations><technical><fingering>1</fingering></technical>"
+                            "<dynamics><p/></dynamics></notations>"
+                            "<lyric number=\"1\"><text>La</text></lyric>") +
+                       note("E4", 2,
+                            "|<notations><technical><fingering>3</fingering></technical>"
+                            "</notations>") +
+                       "<direction><direction-type><wedge type=\"stop\"/></direction-type>"
+                       "</direction>"
+                       "<direction><direction-type><dashes type=\"continue\" number=\"1\"/>"
+                       "</direction-type></direction>"
+                       "<direction><direction-type><pedal type=\"stop\" line=\"yes\"/>"
+                       "</direction-type></direction>") +
+        measure(2, note("G4", 4) +
+                       "<direction><direction-type><dashes type=\"stop\" number=\"1\"/>"
+                       "</direction-type></direction>"
+                       "<direction><direction-type><bracket type=\"stop\" number=\"1\"/>"
+                       "</direction-type></direction>"
+                       "<direction><direction-type><dashes type=\"stop\" number=\"2\"/>"
+                       "</direction-type></direction>"));
+    const ScoreLoadResult base = load(xml);
+    REQUIRE(base.ok);
+    REQUIRE(base.song.notes.size() == 3);
+
+    struct Case {
+        SheetMarkingFilter keep;
+        bool has_fingering;
+        bool has_lyric;
+        bool has_dynamics;
+        bool has_pedal;
+    };
+    const Case cases[] = {
+        {{true, true, true, true}, true, true, true, true},
+        {{false, true, true, true}, false, true, true, true},
+        {{true, false, true, true}, true, false, true, true},
+        {{true, true, false, true}, true, true, false, true},
+        {{true, true, true, false}, true, true, true, false},
+        {{false, false, false, false}, false, false, false, false},
+    };
+    for (const Case& c : cases) {
+        const std::string out = filter_sheet_musicxml(xml, c.keep);
+        CHECK((out.find("<fingering>") != std::string::npos) == c.has_fingering);
+        CHECK((out.find("<lyric") != std::string::npos) == c.has_lyric);
+        CHECK((out.find("<dynamics>") != std::string::npos) == c.has_dynamics);
+        CHECK((out.find("<wedge") != std::string::npos) == c.has_dynamics);
+        CHECK((out.find("cresc.") != std::string::npos) == c.has_dynamics);
+        CHECK((out.find("dim.") != std::string::npos) == c.has_dynamics);
+        CHECK((out.find("dashes type=\"start\" number=\"1\"") != std::string::npos) ==
+              c.has_dynamics);
+        CHECK((out.find("dashes type=\"continue\" number=\"1\"") != std::string::npos) ==
+              c.has_dynamics);
+        CHECK((out.find("dashes type=\"stop\" number=\"1\"") != std::string::npos) ==
+              c.has_dynamics);
+        CHECK((out.find("<bracket") != std::string::npos) == c.has_dynamics);
+        CHECK((out.find("<pedal") != std::string::npos) == c.has_pedal);
+        // Non-dynamic words, tempo and non-dynamic spans stay untouched in every combination.
+        CHECK(out.find("Allegro") != std::string::npos);
+        CHECK(out.find("tempo=\"120\"") != std::string::npos);
+        CHECK(out.find("rit.") != std::string::npos);
+        CHECK(out.find("dashes type=\"start\" number=\"2\"") != std::string::npos);
+        CHECK(out.find("dashes type=\"stop\" number=\"2\"") != std::string::npos);
+        const ScoreLoadResult after = load(out);
+        REQUIRE(after.ok);
+        REQUIRE(after.song.notes.size() == base.song.notes.size());
+        for (std::size_t i = 0; i < base.song.notes.size(); ++i) {
+            CHECK(after.song.notes[i].pitch == base.song.notes[i].pitch);
+            CHECK(after.song.notes[i].start_tick == base.song.notes[i].start_tick);
+            CHECK(after.song.notes[i].end_tick == base.song.notes[i].end_tick);
+            CHECK(after.song.notes[i].measure == base.song.notes[i].measure);
+            CHECK(after.song.notes[i].start_s == doctest::Approx(base.song.notes[i].start_s));
         }
     }
 }

@@ -31,6 +31,12 @@ struct DrillRequest {
     Drill drill;
 };
 
+// An Ear answer and the profile that gave it.
+struct GivenEarAnswer {
+    EarAnswer answer;
+    std::int64_t profile_id = 0;
+};
+
 class LearnSound final : public ui::LearnPort {
   public:
     // The clock (steady nanoseconds, the song's) and the keyboard the player has, for the frame
@@ -45,6 +51,15 @@ class LearnSound final : public ui::LearnPort {
     bool practise(const DrillSpec& spec, std::string& why) override;
     double ask_ear(const EarQuestion& question, std::string& why) override;
     void sound_key(int note) override;
+    void ear_answered(LearnEarMode mode, bool correct, bool hinted) override;
+    EarRecord ear_record() const override { return ear_record_; }
+    // Who is playing and what the history holds of theirs, for the Ear card's streak.
+    void set_ear_record(const EarRecord& record, std::int64_t profile_id) {
+        ear_record_ = record;
+        ear_profile_ = profile_id;
+    }
+    // The Ear answers given since the last call, oldest first, for the history.
+    std::vector<GivenEarAnswer> take_ear_answers() { return std::exchange(ear_answers_, {}); }
     std::span<const ExerciseSpan> listening() const override { return spans_; }
     void stop_sound() override;
     MelodyCounts melody_counts() override;
@@ -78,6 +93,9 @@ class LearnSound final : public ui::LearnPort {
     std::vector<SongSoundEvent> pending_;
     std::vector<ExerciseSpan> spans_; // the last scale's notes, for the screen's lit keys
     std::optional<DrillRequest> drill_;
+    EarRecord ear_record_;
+    std::int64_t ear_profile_ = 0;
+    std::vector<GivenEarAnswer> ear_answers_;
     std::optional<MelodyBook> book_;
     std::optional<MelodyCounts> counts_;
     std::optional<OpenedMelody> melody_;

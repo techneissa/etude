@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "medal_draw.hpp"
 
+#include "fit_text.hpp"
 #include "kit_colour.hpp"
 #include "kit_core.hpp"
 #include "kit_icon.hpp"
@@ -58,6 +59,10 @@ constexpr IconRow kIcons[] = {
     {"rows-3", "\xEE\x96\x8A"},
     {"x", "\xEE\x86\xB2"},
     {"crown", "\xEE\x87\x96"},
+    {"ear", "\xEE\x8E\x82"},
+    {"headphones", "\xEE\x83\xB1"},
+    {"shapes", "\xEE\x92\xB3"},
+    {"layers", "\xEE\x94\xA9"},
 };
 
 constexpr float kIconShare = 0.45f;   // the icon's em, over the disc's diameter
@@ -90,6 +95,8 @@ ImVec4 category_colour(etude::MedalCategory category) {
         return hex(0x1FBFAE);
     case etude::MedalCategory::Milestones:
         return hex(0xF5C84A);
+    case etude::MedalCategory::Ear:
+        return hex(0xB58CFF);
     }
     return hex(0xFFFFFF);
 }
@@ -106,6 +113,8 @@ const char* category_glyph(etude::MedalCategory category) {
         return lucide_glyph("timer");
     case etude::MedalCategory::Milestones:
         return lucide_glyph("trophy");
+    case etude::MedalCategory::Ear:
+        return lucide_glyph("ear");
     }
     return "";
 }
@@ -141,17 +150,17 @@ void draw_medal(const Kit& k, ImDrawList* dl, etude::Achievement achievement, in
 void name_and_title(const Kit& k, ImDrawList* dl, const Box& slot, float size, const char* name, const char* title,
                     ImVec4 ink) {
     const float name_w = label_width(k.bold, size, name);
-    char tail[192];
-    std::snprintf(tail, sizeof tail, "\xC2\xB7 %s", title);
+    FitText tail;
+    tail.format("\xC2\xB7 %s", title);
     const float gap = size * progress_tok::kTitleGap;
-    const float tail_w = text_size(k.regular, size, tail).x;
+    const float tail_w = label_width(k.regular, size, tail.c_str());
     if (title[0] == '\0' || name_w + gap + tail_w > slot.w()) {
         face_label(k, dl, k.bold, size, slot, LabelAlign::Left, ink, name);
         return;
     }
     label_at(k, dl, k.bold, size, slot, LabelAlign::Left, ink, name);
-    label_at(k, dl, k.regular, size, {slot.x0 + name_w + gap, slot.y0, slot.x1, slot.y1}, LabelAlign::Left,
-             col::kText2, tail);
+    label_at(k, dl, k.regular, size, {slot.x0 + name_w + gap, slot.y0, slot.x1, slot.y1},
+             LabelAlign::Left, col::kText2, tail.c_str());
 }
 
 void name_title_medal(const Kit& k, ImDrawList* dl, const Box& slot, float size, const char* name, int title,
@@ -160,7 +169,7 @@ void name_title_medal(const Kit& k, ImDrawList* dl, const Box& slot, float size,
     const char* words = title > 0 ? etude::tier_title(title).data() : ""; // a view of a literal: terminated
     const float gap = size * 0.4f;
     const float d = size * 1.35f;
-    const float words_w = text_size(k.regular, size, words).x;
+    const float words_w = label_width(k.regular, size, words);
     if (title <= 0 || name_w + gap + d + gap * 0.6f + words_w > slot.w()) {
         face_label(k, dl, k.bold, size, slot, LabelAlign::Left, ink, name);
         return;
@@ -177,7 +186,7 @@ float draw_freezes(const Kit& k, ImDrawList* dl, ImVec2 left, float size, int fr
     char count[16];
     std::snprintf(count, sizeof count, "%d", freezes);
     const float gap = size * 0.25f;
-    const float count_w = text_size(k.bold, size, count).x;
+    const float count_w = label_width(k.bold, size, count);
     const float width = icon + gap + count_w;
     if (!width_only) {
         const ImVec4 ice{0.49f, 0.83f, 0.99f, 1.0f};

@@ -21,12 +21,19 @@ void IconAudit::tap_next(SDL_Window* window, long frame) {
     // "touch:NAME" taps with a finger: SDL's mouse made from a touch, which Dear ImGui reads as
     // a touch screen (the library's fields bring up their on-screen keyboard only for one).
     // "right:NAME" clicks with the right button, which opens what a long press opens (a hold menu).
-    // "scroll:NAME" turns the wheel down a quarter click at a time (a whole one can jump past a button
-    // on a short page) until the button is on screen.
+    // "scroll:NAME" turns the wheel down a quarter click at a time (a whole one can jump past a
+    // button on a short page) until the button is on screen. "if:NAME" taps only a button that is
+    // there (a pane's switch, which a page that is not split does not draw); without one the
+    // scenario goes on.
+    constexpr std::string_view kIf = "if:";
     constexpr std::string_view kScroll = "scroll:";
     constexpr std::string_view kTouch = "touch:";
     constexpr std::string_view kRight = "right:";
     std::string_view want = taps_[next_tap_];
+    const bool optional = want.starts_with(kIf);
+    if (optional) {
+        want.remove_prefix(kIf.size());
+    }
     const bool scroll = want.starts_with(kScroll);
     if (scroll) {
         want.remove_prefix(kScroll.size());
@@ -94,6 +101,10 @@ void IconAudit::tap_next(SDL_Window* window, long frame) {
         ++next_tap_;
         last_action_frame_ = frame;
         last_action_ms_ = SDL_GetTicks();
+        return;
+    }
+    if (optional) {
+        ++next_tap_;
         return;
     }
     // Not on screen (yet): try again next frame.

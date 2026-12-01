@@ -22,6 +22,7 @@ inline constexpr int kGalleryColumns = 2;
 inline constexpr float kTilePicGood = 120.0f;     // keys any shorter than this drop the Continue row, to give them the room
 inline constexpr float kTilePicMin = 56.0f;       // a picture box any shorter than this over a title row is not drawn there: the tile is one row
 inline constexpr float kSidePicShare = 0.45f;     // a one-row tile: its picture is this share of the tile's width at most
+inline constexpr float kSideTextMin = 80.0f;      // and is left out where the title beside it would have less than this
 inline constexpr float kContinueH = 56.0f;
 // The scale card.
 inline constexpr float kRingMax = 300.0f;         // the picker's square, at most
@@ -55,6 +56,8 @@ inline constexpr float kKindWordsMin = 108.0f;    // a button of its icon and "S
 inline constexpr float kPopoverW = 252.0f;        // the drill settings' popover, at least
 inline constexpr float kHandMark = 28.0f;        // the hand marks of the chord card's foot row
 inline constexpr float kKeyNameShare = 0.45f;     // a key's name on a diagram, over a white key's width
+// The cards stacked in one scrolling column (a body too short for their columns).
+inline constexpr float kStackKeysMin = 52.0f;     // the keyboard, at least this tall
 // The Ear card (ear_layout.hpp).
 inline constexpr float kEarSideMax = 300.0f;      // the left column (streak, disc, settings), at most
 inline constexpr float kEarSideShare = 0.36f;     // and at most this much of the body's width
@@ -68,6 +71,19 @@ inline constexpr float kEarModeNeed = 96.0f;      // a mode chip's default width
 inline constexpr float kEarHintW = 140.0f;        // the foot row's Hint with its words,
 inline constexpr float kEarNextW = 160.0f;        // and Next
 inline constexpr float kEarKeyLabelShare = 0.42f; // a named key's letters, over its width
+// A window with room over: the session's panel goes over the modes, those and the foot row grow to
+// `kEarBigMax` hits, and the keys to `kEarKeyAspect` (their height over a white key's width, at
+// most: taller than a diagram's, still shorter than a real key).
+inline constexpr float kEarBigMax = 1.5f;
+inline constexpr float kEarKeyAspect = 4.0f;
+inline constexpr float kEarBigShare = 0.12f;     // of the room over, to each of those two rows
+inline constexpr float kEarGapShare = 0.08f;     // and to each gap between the rows
+inline constexpr float kEarSessionH = 96.0f;     // the session's panel,
+inline constexpr float kEarSessionMinW = 540.0f; // only in a column at least this wide
+inline constexpr float kEarMarkD = 32.0f;        // one of its last answers' marks, at most
+inline constexpr float kEarMarkGap = 0.25f;      // the gap between two, over a mark's width
+inline constexpr float kEarExampleW = 150.0f;    // the three keys of a mode's example, in its (i),
+inline constexpr float kEarExampleH = 100.0f;    // and their height
 } // namespace learn_tok
 
 } // namespace etude::app::ui
