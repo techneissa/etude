@@ -15,11 +15,13 @@ namespace {
 // Every [app] key this build writes is in exactly one of the two lists (a test holds it), so a new
 // setting has to be placed. A key in neither is the device's.
 constexpr auto kDeviceAppKeys = std::to_array<std::string_view>({
-    "latency_correction_ms", "midi_in_port",     "midi_out_port",       "input_source",
-    "mic_device",            "mic_learn_tuning", "mic_a4_tenths",       "mic_noise_floor_ppm",
-    "renderer",              "run_events_kept",  "get_songs_online", "device_check_done",
-    "device_check_seen",      "screen_width_mm",     "active_profile",
-    "update_auto_check",      "update_beta_versions", "icon_colour",
+    "latency_correction_ms", "midi_in_port",         "midi_out_port",
+    "input_source",          "mic_device",           "mic_learn_tuning",
+    "mic_a4_tenths",         "mic_noise_floor_ppm",  "renderer",
+    "run_events_kept",       "get_songs_online",     "device_check_done",
+    "device_check_seen",     "screen_width_mm",      "active_profile",
+    "update_auto_check",     "update_beta_versions", "icon_colour",
+    "last_version_run",
 });
 
 constexpr auto kProfileAppKeys = std::to_array<std::string_view>({

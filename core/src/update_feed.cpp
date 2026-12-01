@@ -3,6 +3,7 @@
 
 #include "etude/semver.hpp"
 
+#include <algorithm>
 #include <array>
 #include <charconv>
 #include <cstddef>
@@ -436,6 +437,35 @@ const LatestRelease* release_to_offer(std::span<const LatestRelease> releases,
         }
     }
     return best;
+}
+
+std::vector<const LatestRelease*> releases_since(std::span<const LatestRelease> releases,
+                                                 std::string_view last_run,
+                                                 std::string_view current) {
+    std::vector<const LatestRelease*> since;
+    const std::optional<SemVer> running = parse_release_version(current);
+    if (!running || compare_versions(current, last_run) != VersionOrder::Newer) {
+        return since;
+    }
+    for (const LatestRelease& release : releases) {
+        const std::optional<SemVer> version = parse_release_version(release.version);
+        if (!version || (running->prerelease.empty() && !version->prerelease.empty()) ||
+            compare_versions(release.version, last_run) != VersionOrder::Newer ||
+            compare_versions(release.version, current) == VersionOrder::Newer ||
+            (last_run == kEarlierVersion && release.version != current)) {
+            continue;
+        }
+        since.push_back(&release);
+    }
+    const auto newer = [](const LatestRelease* a, const LatestRelease* b) {
+        return compare_versions(a->version, b->version) == VersionOrder::Newer;
+    };
+    std::stable_sort(since.begin(), since.end(), newer);
+    const auto same = [](const LatestRelease* a, const LatestRelease* b) {
+        return a->version == b->version;
+    };
+    since.erase(std::unique(since.begin(), since.end(), same), since.end());
+    return since;
 }
 
 std::string_view release_info_asset_for(const MachineOs& machine) {

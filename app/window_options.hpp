@@ -174,6 +174,10 @@ struct WindowOptions {
     // page's icon colours, with no history behind it; the About demo alone gives 4. -1: none.
     int icon_title = -1;
     std::string about_link;
+    // Developer: --whats-new-demo LAST|none shows the "What's new" card with made-up notes, as if
+    // the version run before were LAST (see whats_new_demo.hpp); "saved" takes that from the
+    // settings folder, as a player's run would, running as 0.1.2.
+    std::string whats_new_demo;
     // Developer: --crash-demo mac|pi shows the notice after a crash with a made-up report (a browser
     // on the Mac, none on the Pi), and with --crash-screen the report that screen sends; --crash-test
     // segv|bus|ill|fpe|abort|throw crashes the app on purpose once it has started.

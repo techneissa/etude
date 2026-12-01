@@ -5,9 +5,11 @@
 // of its own.
 #pragma once
 
+#include "etude/update_feed.hpp"
 #include "etude/update_handoff.hpp"
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -45,6 +47,12 @@ struct UpdateView {
     bool busy = false;
 };
 
+// One version's release notes, for the "What's new" card.
+struct VersionNotes {
+    std::string version; // "1.2.3"
+    std::vector<etude::NoteBlock> blocks;
+};
+
 // The Song Sources page inside About. It lives with the port so that Get songs' credits can ask
 // for it.
 struct SongSourcesView {
@@ -71,6 +79,11 @@ class AboutPort {
     virtual void update_now() = 0;
     // "Cancel" while downloading.
     virtual void cancel() = 0;
+    // Asks for the notes of the versions after `last_run` up to the running one: those kept when
+    // the update was installed, else read from GitHub. Returns at once.
+    virtual void want_notes_since(const std::string& /*last_run*/) {}
+    // The answer, once, when it is in: newest first, empty when there are none to be had.
+    virtual std::optional<std::vector<VersionNotes>> take_notes() { return std::nullopt; }
     // The app reads this each frame: whether the page's "Check automatically" switch is on.
     virtual void set_auto_check(bool on) = 0;
     // Read each frame too: whether "Beta versions" is on, so betas are offered. Switching it drops

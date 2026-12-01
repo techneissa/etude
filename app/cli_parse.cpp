@@ -182,6 +182,8 @@ int take_mode_option(int& i, int argc, char* argv[], CommandLine& cl) {
         opt.upload_demo = argv[++i];
     } else if (std::strcmp(argv[i], "--icon-title") == 0 && i + 1 < argc) {
         opt.icon_title = std::clamp(std::atoi(argv[++i]), 1, 8);
+    } else if (std::strcmp(argv[i], "--whats-new-demo") == 0 && i + 1 < argc) {
+        opt.whats_new_demo = argv[++i];
     } else if (std::strcmp(argv[i], "--about-demo") == 0 && i + 1 < argc) {
         opt.about_demo = argv[++i];
     } else if (std::strcmp(argv[i], "--about-link") == 0 && i + 1 < argc) {

@@ -65,7 +65,7 @@ Ui::Impl::EdgeTarget Ui::Impl::active_edge_target() const {
     // Never close a page that holds unsaved typing or a modal naming dialog, nor a page behind the
     // open profile switcher.
     if (osk::dialog_open() || osk::text_field_open() || osk::modal_open() || library.field_open() ||
-        profile.sheet_open() || profile.panel_open() || celebration.up()) {
+        profile.sheet_open() || profile.panel_open() || celebration.up() || whats_new.up()) {
         return EdgeTarget::None;
     }
     if (crash.sheet_up()) {

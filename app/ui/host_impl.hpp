@@ -30,6 +30,7 @@
 #include "status_fit.hpp"
 #include "top_menu.hpp"
 #include "transpose.hpp"
+#include "whats_new_card.hpp"
 
 #include "../sheet/sheet_preview.hpp"
 #include "../sheet/sheet_settings_preview.hpp"
@@ -196,6 +197,8 @@ struct Ui::Impl {
     CrashCard crash;                                      // the notice after a crash and its sheet
     CrashScreenUi crash_screen;                           // the crash screen (--crash-screen)
     CrashChoice crash_choice = CrashChoice::None;         // tapped, until the app takes it
+    WhatsNewCard whats_new;                               // what changed, after an update
+    bool whats_new_closed = false;                        // tapped, until the app takes it
     CardChoice results_choice; // tapped on the card, until the app takes it
     RunCardView run_card;
     ReplayBarView replay_bar;

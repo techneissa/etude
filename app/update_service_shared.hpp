@@ -15,6 +15,7 @@
 #include <mutex>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace etude::app {
 
@@ -24,6 +25,7 @@ struct UpdateOffer {
     LatestRelease release;
     ReleaseInfo info;
     AssetPick pick;
+    std::string feed; // GitHub's answer it came from: one release, or the list of them
 };
 
 struct UpdateService::Shared {
@@ -50,6 +52,10 @@ struct UpdateService::Shared {
     bool last_was_current = false;   // that answer was "up to date" for `options.current_version`
     bool last_was_available = false; // or "an update is out" (what it was is not stored)
     UpdateOffer found;             // under the mutex
+    // The "What's new" card's: the version asked about and the answer not yet taken (under the
+    // mutex).
+    std::optional<std::string> notes_since;
+    std::optional<std::vector<ui::VersionNotes>> notes;
 
     // ---- update_service.cpp
     void publish(ui::UpdateView next);
@@ -63,6 +69,12 @@ struct UpdateService::Shared {
     Offer attach_offer(const LatestRelease& release, const FetchProgress& wanted,
                        ui::UpdateView& next, FailureText& why);
     void work();
+
+    // ---- update_notes.cpp
+    // Keeps the notes of the versions the offered release brings, before it is handed over.
+    void keep_notes(const std::string& feed);
+    // Finds the notes since `last_run` and leaves them in `notes`.
+    void gather_notes(const std::string& last_run);
 
     // ---- update_install.cpp
     // Reads the helper's verdict on the last update, when one ended badly: the words for the page.

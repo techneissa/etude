@@ -407,7 +407,57 @@ TEST_CASE("a model survives the trip through the file text, every look field and
     REQUIRE(s.is_valid());
     all.app.midi_in_port = "Yamaha PSR-E383";
     all.app.midi_out_port = "Synth";
+    all.app.last_version_run = "0.2.0-beta.1";
     CHECK(model_of(serialize_model(load_settings(""), all)) == all);
+}
+
+TEST_CASE("update settings: a saved choice is kept, and the version last run is read strictly") {
+    struct Case {
+        const char* app_lines;
+        bool auto_check;
+        const char* last_version_run;
+    };
+    const Case cases[] = {
+        {"", true, ""}, // a new install
+        {"update_auto_check = false\n", false, ""},
+        {"last_version_run = \"0.1.2\"\n", true, "0.1.2"},
+        {"last_version_run = \"0.1.2 and far more than a version ever is\"\n", true, ""},
+    };
+    for (const Case& c : cases) {
+        CAPTURE(c.app_lines);
+        const AppSettings app =
+            read_app_settings(SettingsDocument::parse(std::string("[app]\n") + c.app_lines));
+        CHECK(app.update_auto_check == c.auto_check);
+        CHECK(app.last_version_run == c.last_version_run);
+    }
+}
+
+TEST_CASE("update settings: a start from before versions were stored is an update, and the check "
+          "choice stays") {
+    struct Case {
+        const char* app_lines;
+        bool ran_before;
+        bool card;
+        const char* last_version_run;
+        bool auto_check;
+    };
+    const Case cases[] = {
+        {"", false, false, "0.1.2", true}, // a first install
+        {"", true, true, "0.0.0", true},   // history, no saved key
+        {"update_auto_check = false\n", true, true, "0.0.0", false},
+        {"update_auto_check = true\n", true, true, "0.0.0", true},
+        {"last_version_run = \"0.0.0\"\n", true, true, "0.0.0", true}, // the card not yet closed
+        {"last_version_run = \"0.1.2\"\n", true, false, "0.1.2", true},
+        {"last_version_run = \"0.1.4\"\n", true, false, "0.1.4", true}, // an older build run
+    };
+    for (const Case& c : cases) {
+        CAPTURE(c.app_lines);
+        AppSettings app =
+            read_app_settings(SettingsDocument::parse(std::string("[app]\n") + c.app_lines));
+        CHECK(note_version_start(app, c.ran_before, "0.1.2") == c.card);
+        CHECK(app.last_version_run == c.last_version_run);
+        CHECK(app.update_auto_check == c.auto_check);
+    }
 }
 
 TEST_CASE("a bad preset slot leaves the other slots loading") {

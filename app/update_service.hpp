@@ -7,24 +7,29 @@
 // (a copy under a mutex, taken when it changed) and sets flags; a change wakes the frame loop.
 //
 // A check runs when the player asks, and once a day when "Check automatically" is on. It never
-// installs by itself. Where the machine does not install updates (a Mac whose app cannot be replaced
-// where it stands, or a release not built for this system) "Update" opens the release page.
+// installs by itself. Where the machine does not install updates (a Mac whose app cannot be
+// replaced where it stands, or a release not built for this system) "Update" opens the release
+// page.
 //
 // On a Mac "Update" downloads the zip of the app bundle, checks its signature from a hash read in
 // pieces, unpacks it beside the running bundle, checks the new bundle (code signature, version),
 // and hands over to a script (mac_relaunch_script.hpp) that outlives the app: the app quits, the
-// script moves the old bundle aside and the new one into place, starts it, and puts the old one back
-// when the new one has not reached its first frame in time.
+// script moves the old bundle aside and the new one into place, starts it, and puts the old one
+// back when the new one has not reached its first frame in time.
 //
-// "Update" on a machine that installs: the worker downloads the tarball and its .minisig, checks the
-// signature over the tarball's bytes against the key built into the app (release.json is only a
+// Before an install hands over, the worker keeps the release notes in `notes_file`; the version
+// that starts reads them there for its "What's new" card, and reads GitHub's list of releases only
+// when they do not reach it (update_notes.cpp).
+//
+// "Update" on a machine that installs: the worker downloads the tarball and its .minisig, checks
+// the signature over the tarball's bytes against the key built into the app (release.json is only a
 // pointer) and looks into the tarball (core read_tar refuses anything an update has no business
 // doing), waits until the app is idle (no song, run or recording), leaves the tarball and the
 // signature in <update_dir> and drops <update_dir>/request. It unpacks nothing: the root helper
 // (helper/) copies the files out, verifies them again itself, unpacks them and does the rest. A new
-// version writes <update_dir>/ready once its first frame is on screen and its history has opened and
-// migrated (`startup_progress`); the helper's verdict is <update_dir>/status, which a version that
-// starts after a rollback shows on the About page. No SDL.
+// version writes <update_dir>/ready once its first frame is on screen and its history has opened
+// and migrated (`startup_progress`); the helper's verdict is <update_dir>/status, which a version
+// that starts after a rollback shows on the About page. No SDL.
 #pragma once
 
 #include "net_fetch.hpp"
@@ -82,7 +87,11 @@ struct UpdateOptions {
     int pickup_wait_ms = 5 * 60 * 1000;
     bool opens_browser = false;   // this machine has a browser to open a link in
     std::filesystem::path state_file; // when the last check was; empty keeps it in memory only
-    bool writes_state = true;         // false: `state_file` is read and never written
+    // The release notes of the update being installed, kept for the version that starts after it;
+    // empty: none kept.
+    std::filesystem::path notes_file;
+    bool writes_state = true; // false: `state_file` and `notes_file` are read and never written
+    bool daily_checks = true; // false: "Check automatically" never checks (a developer run)
     std::function<std::int64_t()> clock; // unix seconds; empty: the system clock
     // The worker looks at the clock this often for the daily check, and waits this long after the
     // start before the first one.
@@ -113,6 +122,8 @@ class UpdateService final : public ui::AboutPort {
     void check_now() override;
     void update_now() override;
     void cancel() override;
+    void want_notes_since(const std::string& last_run) override;
+    std::optional<std::vector<ui::VersionNotes>> take_notes() override;
     void set_auto_check(bool on) override;
     void set_beta_versions(bool on) override;
     void set_busy(bool busy) override;

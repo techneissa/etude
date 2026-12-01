@@ -646,6 +646,45 @@ TEST_CASE("beta versions: only X.Y.Z and X.Y.Z-beta.N are releases, and a beta i
     CHECK(parse_release_list(feed("")).error == FeedError::NotJson); // one release is not a list
 }
 
+TEST_CASE("what's new: the notes shown are those after the version last run, up to this one, "
+          "newest first") {
+    struct Case {
+        const char* last_run;
+        const char* current;
+        std::vector<std::string> published;
+        std::vector<std::string> shown;
+    };
+    const Case cases[] = {
+        {"", "0.1.2", {"0.1.2", "0.1.1"}, {}},      // a first install
+        {"0.1.2", "0.1.2", {"0.1.2"}, {}},          // the same version
+        {"0.1.3", "0.1.2", {"0.1.3", "0.1.2"}, {}}, // an older one put back
+        {"0.1.1", "0.1.2", {"0.1.3", "0.1.2", "0.1.1"}, {"0.1.2"}},
+        {"0.0.0", "0.1.2", {"0.1.2", "0.1.1", "0.1.0"}, {"0.1.2"}}, // before versions were stored
+        {"0.1.0",
+         "0.1.4",
+         {"0.1.2", "0.1.4", "0.1.1", "0.1.0", "0.1.4"},
+         {"0.1.4", "0.1.2", "0.1.1"}},
+        {"0.1.0", "0.2.0", {"0.2.0", "0.2.0-beta.1"}, {"0.2.0"}},
+        {"0.2.0-beta.1",
+         "0.2.0-beta.3",
+         {"0.2.0-beta.3", "0.2.0-beta.2", "0.2.0-beta.1"},
+         {"0.2.0-beta.3", "0.2.0-beta.2"}},
+    };
+    for (const Case& c : cases) {
+        CAPTURE(c.last_run);
+        CAPTURE(c.current);
+        std::vector<LatestRelease> releases;
+        for (const std::string& version : c.published) {
+            releases.emplace_back().version = version;
+        }
+        std::vector<std::string> shown;
+        for (const LatestRelease* release : releases_since(releases, c.last_run, c.current)) {
+            shown.push_back(release->version);
+        }
+        CHECK(shown == c.shown);
+    }
+}
+
 TEST_CASE("tar: a release is listed below its top folder, with safe modes") {
     Tar t = good();
     t.file(kTop + "/s", "x", 04777).file(kTop + "/t", "x", 01666).symlink(kTop + "/link", "bin/etude");

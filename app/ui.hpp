@@ -34,6 +34,7 @@
 #include "ui/song_port.hpp"
 #include "ui/sources_port.hpp"
 #include "ui/upload_port.hpp"
+#include "ui/whats_new_card.hpp"
 #include "ui_model.hpp"
 
 #include <SDL3/SDL_events.h>
@@ -107,6 +108,9 @@ struct UiFrameInfo {
     // The notice after a crash (null: none): its card is drawn over the screen until the player
     // answers; `Ui::take_crash_choice` says what was tapped.
     const ui::CrashView* crash = nullptr;
+    // The "What's new" card after an update (null: none), over the screen until it is closed;
+    // `Ui::take_whats_new_closed` says when "Close" was tapped.
+    const ui::WhatsNewView* whats_new = nullptr;
     // Developer: the results card opens on the order of its bars (--order-demo).
     bool order_demo = false;
     // The review of the run the results card is about (null: none): the card's "How it went" chip
@@ -266,6 +270,8 @@ class Ui {
     ui::DeviceCheckChoice take_device_check_choice();
     // What was tapped on the crash notice since the last call (None for nothing), and cleared.
     ui::CrashChoice take_crash_choice();
+    // "Close" was tapped on the "What's new" card since the last call.
+    bool take_whats_new_closed();
     // The crash notice's sheet, open at once ("Restart and send report" asked for it at this start).
     void open_crash_report();
     // The crash screen (`--crash-screen`), a whole frame of its own: no song, bar or settings, just

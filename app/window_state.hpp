@@ -129,6 +129,10 @@ struct CardWatch {
     bool operator==(const CardWatch&) const = default;
 };
 
+// Where the "What's new" card after an update stands: not looked at yet, its notes asked for,
+// waiting for the idle start screen (or up), or nothing to show.
+enum class WhatsNewStage : std::uint8_t { Unchecked, Asked, Due, Done };
+
 // A song asked for while the app runs, and when.
 struct PendingOpen {
     etude::app::SongPath song;
@@ -161,6 +165,9 @@ struct FrameCtx {
     etude::SheetPlan sheet_plan;
     bool keyboard_prompt = false;
 };
+
+// Whether `data_dir` holds the settings or the practice history of an earlier run.
+bool earlier_run_in(const std::filesystem::path& data_dir);
 
 // How the history opens: on the profile the settings file names, and in memory only when the run
 // writes no file.
@@ -247,6 +254,8 @@ struct WindowBase {
 
     // Songs: the library folders, the practice history, and the controller that plays them.
     const std::filesystem::path data_dir{settings_directory(opt.settings_dir)};
+    // An earlier run left settings or practice history: looked at before this one writes either.
+    const bool ran_before{earlier_run_in(data_dir)};
     // Songs and previews are written under `write_dir`: the settings folder, or in a developer run
     // a temporary folder. Declared before everything that writes there, so it is removed after
     // their threads have ended.
@@ -617,6 +626,16 @@ struct WindowState : WindowBase {
     // While a medal is up, Space and Return are its tap and no other shortcut acts behind it.
     bool medal_key(const SDL_KeyboardEvent& key);
     void show_medal_demo(); // --medal-demo
+    // The "What's new" card after an update (window_whats_new.cpp).
+    WhatsNewStage whats_new_stage = WhatsNewStage::Unchecked;
+    ui::WhatsNewView whats_new;
+    bool whats_new_up = false;
+    void start_whats_new();
+    void show_when_idle(std::string version, std::vector<ui::VersionNotes> notes);
+    void update_whats_new(std::int64_t now);
+    void close_whats_new();
+    // While the card is up, Space and Return close it and no other shortcut acts behind it.
+    bool whats_new_key(const SDL_KeyboardEvent& key);
     bool card_up();
     bool run_present();
     bool run_card_up();

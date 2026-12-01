@@ -24,6 +24,7 @@
 #include <imgui_internal.h> // BringWindowToDisplayFront
 
 #include <string>
+#include <utility>
 
 namespace etude::app {
 
@@ -353,6 +354,7 @@ bool Ui::celebration_moving() const { return impl_->celebration.moving(); }
 void Ui::tap_celebration() { impl_->celebration.tap(); }
 std::vector<etude::NewMedal> Ui::close_celebration() { return impl_->celebration.close(); }
 bool Ui::ear_open() const { return impl_->learn.ear_open(); }
+bool Ui::take_whats_new_closed() { return std::exchange(impl_->whats_new_closed, false); }
 
 void Ui::draw(UiModel& model, SongPort& song, SectionsPort& sections, InputPort& input,
               const UiFrameInfo& info) {
@@ -378,9 +380,11 @@ void Ui::draw(UiModel& model, SongPort& song, SectionsPort& sections, InputPort&
         warm_glyphs(d.k, im.glyph_warm, im.card_scale);
     }
     ImGui::PushFont(d.k.regular, d.k.s(tok::kBody));
-    // A new medal lies over everything: what is under it is not the audit's.
-    if (im.celebration.up()) {
-        audit::set_overlay({0.0f, 0.0f}, d.f.display);
+    // A new medal and the "What's new" card lie over everything: what is under them is not the
+    // audit's.
+    const bool covered = im.celebration.up() || d.info.whats_new != nullptr;
+    if (covered) { // the card leaves the top row clear
+        audit::set_overlay({0.0f, im.celebration.up() ? 0.0f : d.f.row_max.y}, d.f.display);
     }
     im.draw_panels(d);
     im.draw_cards(d);
@@ -403,7 +407,7 @@ void Ui::draw(UiModel& model, SongPort& song, SectionsPort& sections, InputPort&
         im.draw_status(d);
     }
     im.draw_overlays(d);
-    if (im.celebration.up()) {
+    if (covered) {
         audit::clear_overlay();
     }
     const bool keys_hidden =
@@ -417,6 +421,9 @@ void Ui::draw(UiModel& model, SongPort& song, SectionsPort& sections, InputPort&
     // "See all in Medals" on a group of new medals.
     if (im.celebration.take_see_all()) {
         open_medals(-1);
+    }
+    if (im.whats_new.draw(d.k, d.info.whats_new, d.f.display, d.f.row_max.y)) {
+        im.whats_new_closed = true;
     }
     im.draw_crash(d);
     im.place_toasts(d);

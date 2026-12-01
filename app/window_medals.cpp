@@ -47,7 +47,7 @@ void WindowState::update_medals(std::int64_t now) {
     const bool busy = song_going || list == etude::RunPhase::Playing ||
                       list == etude::RunPhase::CheckIn || sections.view().plan_running ||
                       ui.ear_open() || replay.viewing() || device_check.open() ||
-                      crash.view() != nullptr;
+                      crash.view() != nullptr || whats_new_up;
     if (busy || session.keys.held_count() > 0 || now < medals_ready_ns ||
         now - last_activity_ns < kMedalQuietNs) {
         return;

@@ -2,6 +2,7 @@
 #include "etude/update_feed.hpp"
 
 #include <cstddef>
+#include <utility>
 
 namespace etude {
 namespace {
@@ -59,11 +60,11 @@ void drop_pull_request_tail(std::string& line) {
 
 } // namespace
 
-std::vector<std::string> release_notes_lines(std::string_view notes, std::size_t max_lines) {
-    std::vector<std::string> lines;
+std::vector<NoteBlock> release_notes_blocks(std::string_view notes) {
+    std::vector<NoteBlock> blocks;
     bool in_code = false;
     std::size_t at = 0;
-    while (at <= notes.size() && lines.size() < max_lines) {
+    while (at <= notes.size()) {
         std::size_t end = notes.find('\n', at);
         if (end == std::string_view::npos) {
             end = notes.size();
@@ -77,12 +78,15 @@ std::vector<std::string> release_notes_lines(std::string_view notes, std::size_t
         if (in_code || raw.empty() || starts_with(raw, "---") || starts_with(raw, "<!--")) {
             continue;
         }
+        NoteBlock::Kind kind = NoteBlock::Kind::Text;
         while (!raw.empty() && raw.front() == '#') {
             raw.remove_prefix(1);
+            kind = NoteBlock::Kind::Heading;
         }
         if ((starts_with(raw, "- ") || starts_with(raw, "* ") || starts_with(raw, "+ ")) &&
             raw.size() > 2) {
             raw.remove_prefix(2);
+            kind = NoteBlock::Kind::Bullet;
         }
         std::string line = plain(trimmed(raw));
         drop_pull_request_tail(line);
@@ -90,7 +94,18 @@ std::vector<std::string> release_notes_lines(std::string_view notes, std::size_t
         if (text.empty() || generated_filler(text)) {
             continue;
         }
-        lines.emplace_back(text);
+        blocks.push_back({kind, std::string(text)});
+    }
+    return blocks;
+}
+
+std::vector<std::string> release_notes_lines(std::string_view notes, std::size_t max_lines) {
+    std::vector<std::string> lines;
+    for (NoteBlock& block : release_notes_blocks(notes)) {
+        if (lines.size() >= max_lines) {
+            break;
+        }
+        lines.push_back(std::move(block.text));
     }
     return lines;
 }

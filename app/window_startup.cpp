@@ -149,7 +149,7 @@ std::unique_ptr<etude::app::ui::AboutPort> make_about_port(const WindowOptions& 
                                                              const std::filesystem::path& data_dir) {
     using etude::app::ui::AboutPort;
     std::unique_ptr<AboutPort> port;
-    if (!opt.about_demo.empty()) {
+    if (!opt.about_demo.empty() || !opt.whats_new_demo.empty()) {
         port = std::make_unique<etude::app::DemoAboutPort>(
             opt.about_demo.empty() ? "notchecked" : opt.about_demo);
     } else {
@@ -192,7 +192,9 @@ std::unique_ptr<etude::app::ui::AboutPort> make_about_port(const WindowOptions& 
             !options.update_dir.empty() && ::access(options.update_dir.c_str(), W_OK) == 0;
 #endif
         options.state_file = data_dir / "update-check.txt";
+        options.notes_file = data_dir / "release-notes.json";
         options.writes_state = !developer_run(opt);
+        options.daily_checks = !developer_run(opt);
         port = std::make_unique<etude::app::UpdateService>(
             std::move(options), [](const std::string& url) { return SDL_OpenURL(url.c_str()); });
     }

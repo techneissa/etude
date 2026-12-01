@@ -91,6 +91,7 @@ add_library(etude_app_core STATIC
   update_files.cpp
   update_install.cpp
   update_install_mac.cpp
+  update_notes.cpp
   update_service.cpp
   update_status.cpp
   upload_api.cpp
@@ -390,6 +391,7 @@ add_executable(etude
   ui/top_menu.cpp
   ui/transport.cpp
   ui/transpose.cpp
+  ui/whats_new_card.cpp
   virtual_input.cpp
   watchdog.cpp
   wav_feeder.cpp
@@ -412,7 +414,8 @@ add_executable(etude
   window_runs.cpp
   window_shutdown.cpp
   window_songs.cpp
-  window_startup.cpp)
+  window_startup.cpp
+  window_whats_new.cpp)
 target_sources(etude PRIVATE 
   ui/column_check.cpp
   ui/row_layout.cpp)

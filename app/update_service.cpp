@@ -18,7 +18,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
-#include <fstream>
 #include <sstream>
 #include <utility>
 #include <vector>
@@ -32,14 +31,6 @@ namespace etude::app {
 namespace {
 
 constexpr std::size_t kNotesLines = 4;
-
-std::string read_text(const std::filesystem::path& path, std::size_t max_bytes) {
-    std::ifstream in(path, std::ios::binary);
-    std::string text(max_bytes, '\0');
-    in.read(text.data(), static_cast<std::streamsize>(max_bytes));
-    text.resize(static_cast<std::size_t>(in.gcount()));
-    return text;
-}
 
 std::int64_t system_seconds() {
     return std::chrono::duration_cast<std::chrono::seconds>(
@@ -79,8 +70,8 @@ MachineOsText read_machine_os() {
     MachineOsText machine;
 #if defined(__linux__)
     machine.arch = build_debian_arch(); // the userland's, never the kernel's
-    parse_os_release(read_text("/etc/os-release", 16 * 1024), machine);
-    machine.debian_version = first_line(read_text("/etc/debian_version", 256));
+    parse_os_release(read_file_start("/etc/os-release", 16 * 1024), machine);
+    machine.debian_version = first_line(read_file_start("/etc/debian_version", 256));
 #elif defined(__APPLE__)
     machine.arch = build_debian_arch(); // arm64 on Apple silicon; an Intel Mac has no release
     machine.id = std::string(kMacOsName);
@@ -150,7 +141,7 @@ void UpdateService::Shared::load_state() {
     if (options.state_file.empty()) {
         return;
     }
-    std::istringstream in(read_text(options.state_file, 1024));
+    std::istringstream in(read_file_start(options.state_file, 1024));
     std::string line;
     while (std::getline(in, line)) {
         if (line.rfind("last_checked=", 0) == 0) {
@@ -206,7 +197,7 @@ UpdateService::Shared::Offer UpdateService::Shared::attach_offer(const LatestRel
             std::lock_guard lock(mutex);
             // "Beta versions" switched during this check: its offer is not kept.
             if (!choice_changed) {
-                found = UpdateOffer{true, release, info.info, pick};
+                found = UpdateOffer{true, release, info.info, pick, {}};
             }
         }
     }
@@ -228,7 +219,7 @@ void UpdateService::Shared::run_check() {
         std::lock_guard lock(mutex);
         with_betas = betas.value_or(false);
     }
-    const FetchResult feed = options.fetcher->fetch(
+    FetchResult feed = options.fetcher->fetch(
         with_betas ? kReleaseListUrl : kLatestReleaseUrl, update_fetch_hosts(),
         with_betas ? kMaxFeedListBytes : kMaxFeedBytes, still_wanted);
     if (feed.cancelled) {
@@ -283,6 +274,12 @@ void UpdateService::Shared::run_check() {
     case Offer::Done:
         break;
     }
+    {
+        std::lock_guard lock(mutex);
+        if (found.valid) {
+            found.feed = std::move(feed.body);
+        }
+    }
     last_ok_s = now;
     last_was_current = false;
     last_was_available = true;
@@ -311,8 +308,11 @@ void UpdateService::Shared::forget_answer() {
 
 void UpdateService::Shared::work() {
     std::unique_lock lock(mutex);
-    cv.wait_for(lock, std::chrono::milliseconds(options.startup_delay_ms),
-                [this] { return quit || choice_changed || check_wanted || install_wanted || ready_wanted; });
+    const auto asked = [this] {
+        return quit || choice_changed || check_wanted || install_wanted || ready_wanted ||
+               notes_since.has_value();
+    };
+    cv.wait_for(lock, std::chrono::milliseconds(options.startup_delay_ms), asked);
     while (!quit) {
         if (choice_changed) {
             choice_changed = false;
@@ -328,6 +328,14 @@ void UpdateService::Shared::work() {
             lock.lock();
             continue;
         }
+        if (notes_since) {
+            const std::string last_run = std::move(*notes_since);
+            notes_since.reset();
+            lock.unlock();
+            gather_notes(last_run);
+            lock.lock();
+            continue;
+        }
         if (install_wanted) {
             install_wanted = false;
             cancel_wanted = false;
@@ -337,8 +345,8 @@ void UpdateService::Shared::work() {
             continue;
         }
         const std::int64_t now = options.clock();
-        const bool due = options.key_ready &&
-                         auto_check_due(auto_check, now, last_ok_s, last_try_s);
+        const bool due = options.key_ready && auto_check_due(auto_check && options.daily_checks,
+                                                             now, last_ok_s, last_try_s);
         if (options.key_ready && (check_wanted || due)) {
             check_wanted = false;
             lock.unlock();
@@ -347,9 +355,7 @@ void UpdateService::Shared::work() {
             continue;
         }
         check_wanted = false;
-        cv.wait_for(lock, std::chrono::milliseconds(options.poll_ms), [this] {
-            return quit || choice_changed || check_wanted || install_wanted || ready_wanted;
-        });
+        cv.wait_for(lock, std::chrono::milliseconds(options.poll_ms), asked);
     }
 }
 
@@ -468,6 +474,19 @@ void UpdateService::startup_progress(bool frame_shown, HistoryOpen history) {
         shared_->ready_wanted = true;
     }
     shared_->cv.notify_all();
+}
+
+void UpdateService::want_notes_since(const std::string& last_run) {
+    {
+        std::lock_guard lock(shared_->mutex);
+        shared_->notes_since = last_run;
+    }
+    shared_->cv.notify_all();
+}
+
+std::optional<std::vector<ui::VersionNotes>> UpdateService::take_notes() {
+    std::lock_guard lock(shared_->mutex);
+    return std::exchange(shared_->notes, std::nullopt);
 }
 
 void UpdateService::set_auto_check(bool on) {

@@ -4,6 +4,7 @@
 #include "etude/update_handoff.hpp"
 
 #include <cerrno>
+#include <fstream>
 #include <system_error>
 
 #include <fcntl.h>
@@ -63,6 +64,14 @@ bool write_file_atomic_with(const FileSteps& steps, const std::filesystem::path&
 
 bool write_file_atomic(const std::filesystem::path& path, const std::string& text, int* error) {
     return write_file_atomic_with(FileSteps{}, path, text, error);
+}
+
+std::string read_file_start(const std::filesystem::path& path, std::size_t max_bytes) {
+    std::ifstream in(path, std::ios::binary);
+    std::string text(max_bytes, '\0');
+    in.read(text.data(), static_cast<std::streamsize>(max_bytes));
+    text.resize(static_cast<std::size_t>(in.gcount()));
+    return text;
 }
 
 bool write_update_ready(const std::filesystem::path& update_dir, std::string_view version) {

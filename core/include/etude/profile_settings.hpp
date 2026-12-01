@@ -35,7 +35,8 @@ namespace etude {
 //
 // Per device ([app]): latency_correction_ms, midi_in_port, midi_out_port, input_source, mic_device,
 // mic_learn_tuning, mic_a4_tenths, mic_noise_floor_ppm, renderer, run_events_kept,
-// get_songs_online, device_check_done and device_check_seen (the device check is of this machine);
+// get_songs_online, device_check_done and device_check_seen (the device check is of this machine),
+// update_auto_check, update_beta_versions, last_version_run and icon_colour;
 // the audio device and anything about the network or an upload; and every section or key this build
 // does not know (a newer build's key is not copied between people).
 //

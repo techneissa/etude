@@ -150,6 +150,7 @@ void UpdateService::Shared::run_install_mac() {
         give_up(std::move(why));
         return;
     }
+    keep_notes(offered.feed);
     if (!wait_until_idle(view)) {
         cancel_back();
         return;

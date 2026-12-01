@@ -18,6 +18,7 @@ inline constexpr float kToastLineGap = kS1;   // extra space between the title a
 inline constexpr float kMenuW = 272.0f; // the accompaniment menu's card
 inline constexpr float kTransposeW = 288.0f; // the transposition card
 inline constexpr float kOfferW = 344.0f;     // the octave-shift offer's card
+inline constexpr float kWhatsNewW = 520.0f;  // the "What's new" card after an update
 inline constexpr float kDeviceCheckW = 480.0f; // the device check's card, centred in the note area
 inline constexpr float kStripKeys = 16.0f;   // the fit strip's keys, tall
 inline constexpr float kStripRow =

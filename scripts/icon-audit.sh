@@ -320,6 +320,12 @@ SCENARIOS=(
     "page-sources-dcml|strip|false|--panel about --about-demo uptodate --audit-tap ##about_sources,scroll:##source_dcml"
     "page-sources-world|strip|false|--panel about --about-demo uptodate --audit-tap ##about_sources,scroll:##source_world"
     "page-sources-mutopia|strip|false|--panel about --about-demo uptodate --audit-tap ##about_sources,scroll:##source_mutopia"
+    # The "What's new" card after an update (made-up notes): one version, several, none, and the
+    # QR code its link shows where there is no browser.
+    "whats-new|strip|false|--whats-new-demo 0.1.3"
+    "whats-new-skipped|strip|false|--whats-new-demo 0.1.0"
+    "whats-new-none|strip|false|--whats-new-demo none"
+    "whats-new-link|strip|false|--whats-new-demo 0.1.3 --audit-tap ##whats_new_notes"
     # The notice after a crash (a made-up report): on a Pi (no browser) and on a Mac;
     # "Send report" tapped (the report to read, scrolling), and on a Pi its action
     # tapped too (the address as a QR code).

@@ -41,6 +41,7 @@ inline constexpr double kMaxSessionSeconds =
 inline constexpr std::size_t kMaxSongPathBytes = 4096;
 inline constexpr std::size_t kMaxNameBytes = 256; // keyboard and MIDI port names
 inline constexpr std::size_t kMaxDeviceCheckSeenBytes = 400; // the keyboards the check has seen
+inline constexpr std::size_t kMaxVersionBytes = 32; // a release version, as core semver reads one
 inline constexpr int kMaxAccompanimentVolume = 100;
 inline constexpr int kDefaultAccompanimentVolume = 100;
 inline constexpr int kMaxSessionSectionId = 2'000'000'000; // as kMaxSectionId in sections.hpp
@@ -279,9 +280,15 @@ struct AppSettings {
     // it), and the keyboards it has seen, as ids joined by `|` (`device_check_seen`).
     bool device_check_done = false;
     std::string device_check_seen;
-    // About > "Check automatically" (`update_auto_check`): look for a newer release once a day. Off
-    // by default; it only looks and never installs. The device's, not a profile's.
-    bool update_auto_check = false;
+    // About > "Check automatically" (`update_auto_check`): look for a newer release once a day. On
+    // by default, so a file without the key reads as on; a saved value is kept as it is. It only
+    // looks and never installs. The device's, not a profile's.
+    bool update_auto_check = true;
+    // The newest version this device has run whose "What's new" card is done with
+    // (`last_version_run`): a newer one shows its notes once (note_version_start). It only moves
+    // forward, so running an older build never brings a card back. Empty until the first start that
+    // writes it. The device's, not a profile's.
+    std::string last_version_run;
     // About > "Beta versions" (`update_beta_versions`): the update check offers betas too. Off by
     // default. The device's, not a profile's.
     bool update_beta_versions = false;
@@ -297,6 +304,14 @@ struct AppSettings {
 
     friend bool operator==(const AppSettings&, const AppSettings&) = default;
 };
+
+// What a start of version `current` makes of the saved settings; `ran_before`: an earlier run left
+// settings or practice history on this device. True when the "What's new" card is due, for the
+// versions since `last_version_run` (closing it stores `current`). A first install stores
+// `current`; the same version or an older one leaves what is stored. An earlier run that stored no
+// version is one from before versions were stored: it reads as kEarlierVersion. No other setting is
+// touched.
+bool note_version_start(AppSettings& app, bool ran_before, std::string_view current);
 
 // Reading never fails. A missing key keeps the default. A value that does not parse keeps the
 // default (BadValue); one outside its range is clamped (OutOfRange); keys this build does not know,

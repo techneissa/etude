@@ -221,10 +221,13 @@ jobs:
           notes=(--generate-notes)
           sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq 'select(.object.type == "tag") | .object.sha')"
           if [ -n "$sha" ]; then
-            gh api "repos/$GITHUB_REPOSITORY/git/tags/$sha" --jq .message > "$RUNNER_TEMP/notes.md"
+            # Its first line is the title "Etude <version>", for the tag page; the notes follow it.
+            gh api "repos/$GITHUB_REPOSITORY/git/tags/$sha" --jq .message |
+              awk -v t="Etude ${TAG#v}" 'NR == 1 && $0 == t { skip = 1; next } skip && NR == 2 && $0 == "" { next } { print }' \
+              > "$RUNNER_TEMP/notes.md"
             notes=(--notes-file "$RUNNER_TEMP/notes.md")
           fi
-          title="etude ${TAG#v}"
+          title="Etude ${TAG#v}"
           channel=()
           if [[ "$TAG" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)-beta\.([1-9][0-9]*)$ ]]; then
             title="Etude ${BASH_REMATCH[1]} beta ${BASH_REMATCH[2]}"

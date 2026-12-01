@@ -370,6 +370,7 @@ void WindowState::update_song(std::int64_t now) {
     save_runs();
     update_replay(now);
     update_medals(now);
+    update_whats_new(now);
 }
 
 // The developer's invented run and check-in, once the song is open.

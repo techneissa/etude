@@ -116,10 +116,32 @@ struct AssetPick {
 AssetPick pick_release_assets(const LatestRelease& release, const ReleaseInfo& info,
                               const MachineOs& machine);
 
-// The first lines of a release's notes, as plain text for a small card: markdown marks (headings,
-// bullets, emphasis, code ticks, links, a pull request's "by @who in <address>" tail) dropped,
-// blank lines and the generated headings and changelog line skipped, at most `max_lines` lines,
-// each whole.
+// One line of a release's notes as it is shown: what it was in the markdown, and its words with the
+// marks (emphasis, code ticks, links, a pull request's "by @who in <address>" tail) dropped.
+struct NoteBlock {
+    enum class Kind : std::uint8_t { Heading, Bullet, Text };
+    Kind kind = Kind::Text;
+    std::string text;
+
+    friend bool operator==(const NoteBlock&, const NoteBlock&) = default;
+};
+
+// The lines of a release's notes: blank lines, code blocks, rules, comments and the generated
+// headings and changelog line left out.
+std::vector<NoteBlock> release_notes_blocks(std::string_view notes);
+
+// The first `max_lines` of those, as plain text for a small card, each whole.
 std::vector<std::string> release_notes_lines(std::string_view notes, std::size_t max_lines);
+
+// Stands for the version last run on a device that ran one from before versions were stored.
+inline constexpr std::string_view kEarlierVersion = "0.0.0";
+
+// The releases whose notes are new to a player who last ran `last_run` and now runs `current`:
+// those after `last_run` up to `current`, newest first, each version once, betas only when
+// `current` is one; `current` alone when `last_run` is kEarlierVersion. None when `last_run` is
+// empty (a first install) or `current` is not newer.
+std::vector<const LatestRelease*> releases_since(std::span<const LatestRelease> releases,
+                                                 std::string_view last_run,
+                                                 std::string_view current);
 
 } // namespace etude

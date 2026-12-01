@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(etude VERSION 0.1.1 LANGUAGES C CXX)
+project(etude VERSION 0.1.2 LANGUAGES C CXX)
 # "" for a stable release, "-beta.N" (N from 1) for a beta. The app's version, and the release tag
 # after its "v", is the project version followed by this.
 set(ETUDE_VERSION_SUFFIX "")

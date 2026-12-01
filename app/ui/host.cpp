@@ -372,7 +372,9 @@ bool Ui::owns_point(float nx, float ny) const {
     return false;
 }
 
-bool Ui::blocks_key_presses() const { return impl_->scale_pill.open() || impl_->celebration.up(); }
+bool Ui::blocks_key_presses() const {
+    return impl_->scale_pill.open() || impl_->celebration.up() || impl_->whats_new.up();
+}
 
 bool Ui::panel_open() const {
     return impl_->open || impl_->editor->is_open() || impl_->want_editor ||

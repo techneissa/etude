@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The files the update code writes whole (a reader, or a power cut, sees the old file or the new
-// one): the app's handoff to the root update helper in <prefix>/update/ (the downloaded tarball, its
-// signature, the request, and the ready file a freshly installed version writes once its first frame
-// is on screen and its history has opened and migrated), and the check's state. No SDL.
+// one): the app's handoff to the root update helper in <prefix>/update/ (the downloaded tarball,
+// its signature, the request, and the ready file a freshly installed version writes once its first
+// frame is on screen and its history has opened and migrated), the check's state and the release
+// notes kept for the next start. No SDL.
 #pragma once
 
 #include <cstddef>
@@ -31,6 +32,9 @@ bool write_file_atomic(const std::filesystem::path& path, const std::string& tex
 
 bool write_file_atomic_with(const FileSteps& steps, const std::filesystem::path& path,
                             const std::string& text, int* error = nullptr);
+
+// The first `max_bytes` of the file; empty when it cannot be read.
+std::string read_file_start(const std::filesystem::path& path, std::size_t max_bytes);
 
 // Writes <update_dir>/ready for `version` (core format_update_ready); false when `update_dir` is not
 // a folder or the file could not be written.

@@ -14,7 +14,6 @@
 #include <cerrno>
 #include <chrono>
 #include <filesystem>
-#include <fstream>
 #include <span>
 #include <string_view>
 #include <system_error>
@@ -29,14 +28,6 @@ constexpr std::uint64_t kMaxSignatureBytes = 4096;
 constexpr std::size_t kMaxUnpackedBytes = 1024ULL * 1024 * 1024;
 constexpr std::size_t kMaxStatusBytes = 2048;
 constexpr auto kPoll = std::chrono::milliseconds(250);
-
-std::string read_small(const fs::path& path, std::size_t max_bytes) {
-    std::ifstream in(path, std::ios::binary);
-    std::string text(max_bytes, '\0');
-    in.read(text.data(), static_cast<std::streamsize>(max_bytes));
-    text.resize(static_cast<std::size_t>(in.gcount()));
-    return text;
-}
 
 std::span<const std::uint8_t> bytes_of(const std::string& s) {
     return {reinterpret_cast<const std::uint8_t*>(s.data()), s.size()};
@@ -58,9 +49,8 @@ FailureText UpdateService::Shared::last_update_failure() const {
     if (options.update_dir.empty()) {
         return {};
     }
-    const UpdateStatus status =
-        parse_update_status(
-        read_small(options.update_dir / std::string(kUpdateStatusFile), kMaxStatusBytes));
+    const UpdateStatus status = parse_update_status(
+        read_file_start(options.update_dir / std::string(kUpdateStatusFile), kMaxStatusBytes));
     // Only an update that did not happen: one for a version still ahead of the running one.
     if (compare_versions(status.version, options.current_version) != VersionOrder::Newer) {
         return {};
@@ -218,7 +208,8 @@ bool UpdateService::Shared::hand_over(const UpdateOffer& offer, ui::UpdateView& 
                 return false;
             }
         }
-        const UpdateStatus status = parse_update_status(read_small(status_file, kMaxStatusBytes));
+        const UpdateStatus status =
+            parse_update_status(read_file_start(status_file, kMaxStatusBytes));
         if (status.state == UpdateState::Failed || status.state == UpdateState::RolledBack) {
             remove_handoff(options.update_dir);
             fail_install(view, update_status_failure(status));
@@ -302,6 +293,7 @@ void UpdateService::Shared::run_install() {
         return;
     }
     tarball = std::string();
+    keep_notes(offered.feed);
     if (!wait_until_idle(view)) {
         cancel_back();
         return;

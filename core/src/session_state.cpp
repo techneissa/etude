@@ -4,6 +4,8 @@
 #include "etude/content_hash.hpp"
 #include "etude/melody_added.hpp"
 #include "etude/pitch.hpp"
+#include "etude/semver.hpp"
+#include "etude/update_feed.hpp"
 
 #include <algorithm>
 #include <array>
@@ -625,6 +627,7 @@ template <class V, class S> void visit_app(V& v, S& s) {
     v.boolean("device_check_done", s.device_check_done);
     v.text("device_check_seen", s.device_check_seen, kMaxDeviceCheckSeenBytes, TextKind::Name);
     v.boolean("update_auto_check", s.update_auto_check);
+    v.text("last_version_run", s.last_version_run, kMaxVersionBytes, TextKind::Name);
     v.boolean("update_beta_versions", s.update_beta_versions);
     v.choice("icon_colour", s.icon_colour, Names(kIconColourNames));
     v.integer("active_profile", s.active_profile, 1, kMaxActiveProfile);
@@ -763,6 +766,20 @@ SessionState read_session(const SettingsDocument& doc, std::vector<SettingsIssue
                            "some values clash with each other and were adjusted"});
     }
     return fixed;
+}
+
+bool note_version_start(AppSettings& app, bool ran_before, std::string_view current) {
+    if (app.last_version_run.empty() && ran_before) {
+        app.last_version_run = kEarlierVersion;
+    }
+    const VersionOrder order = compare_versions(current, app.last_version_run);
+    if (order == VersionOrder::Newer) {
+        return true;
+    }
+    if (order == VersionOrder::Malformed) { // none stored, or not a version
+        app.last_version_run = current;
+    }
+    return false;
 }
 
 AppSettings read_app_settings(const SettingsDocument& doc, std::vector<SettingsIssue>* issues) {

@@ -85,7 +85,7 @@ bool WindowState::run_card_up() {
 // The shortcuts while the UI has none. None of them is a
 // typing key, so playing on the computer keyboard never triggers one.
 void WindowState::shortcut(const SDL_KeyboardEvent& key) {
-    if (medal_key(key)) {
+    if (medal_key(key) || whats_new_key(key)) {
         return;
     }
     if (replay.viewing()) {
@@ -432,6 +432,8 @@ bool WindowState::route_event(const SDL_Event& event) {
 void WindowState::escape_key(const SDL_Event& event) {
     if (ui.celebrating()) {
         ui.close_celebration(); // Escape puts away all of them
+    } else if (whats_new_up) {
+        close_whats_new();
     } else if (ui.close_profile()) {
         // The profile panel or its sheet closed.
     } else if (ui.panel_open()) {

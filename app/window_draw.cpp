@@ -403,7 +403,8 @@ void WindowState::fill_status(FrameCtx& ctx) {
     // sits in the middle of the note area, take its place, and so do the device check and the
     // crash notice (the cards over the notes, which nothing shows through).
     ctx.keyboard_prompt = midi->ready() && session.open_inputs == 0 && !songs.has_song() &&
-                          !songs.counting_down() && !device_check.open() && crash.view() == nullptr &&
+                          !songs.counting_down() && !device_check.open() &&
+                          crash.view() == nullptr && !whats_new_up &&
                           model.app.input_mode == etude::InputMode::Midi;
 }
 
@@ -484,6 +485,7 @@ void WindowState::draw_ui(FrameCtx& ctx) {
     info.device_check = device_check.open() ? &device_check.check() : nullptr;
     info.octave_offset = model.look.octave_offset();
     info.crash = crash.view();
+    info.whats_new = whats_new_up ? &whats_new : nullptr;
     fill_replay_info(info);
     const etude::app::ProfileInfo profiles = profile_info(ui.profile_open());
     info.profiles = &profiles;
@@ -499,6 +501,9 @@ void WindowState::draw_ui(FrameCtx& ctx) {
     answer_device_check(ui.take_device_check_choice());
     crash.answer(ui.take_crash_choice(), [](const std::string& url) { return SDL_OpenURL(url.c_str()); });
     track_crash_state();
+    if (ui.take_whats_new_closed()) {
+        close_whats_new();
+    }
     card_action(ui.take_results_choice());
     if (std::exchange(drill_card_asked, false) && drill) {
         ui.open_learn_panel(drill->chord ? PanelTab::LearnChords : PanelTab::LearnScales);
