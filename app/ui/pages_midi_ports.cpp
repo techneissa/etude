@@ -23,8 +23,11 @@ void port_row(Kit& k, const char* icon, const char* label, const char* probe_id,
     const PortLists& lists = k.midi_ports != nullptr ? *k.midi_ports : kNone;
     const PortChoices choices = port_choices(saved, input ? lists.inputs : lists.outputs);
     const bool missing = port_missing(saved, lists, input);
+    const bool screen_only = input && saved == kOnScreenKeysOnly;
     std::string shown = "Auto";
-    if (!saved.empty()) {
+    if (screen_only) {
+        shown = "On-Screen Keys Only";
+    } else if (!saved.empty()) {
         shown = missing ? "Not found: " + saved : saved;
     }
     // Open or shut, kept per row by ImGui.
@@ -40,7 +43,7 @@ void port_row(Kit& k, const char* icon, const char* label, const char* probe_id,
         for (std::size_t i = 0; i < choices.names.size(); ++i) {
             const std::string& name = choices.names[i];
             const bool gone = i > 0 && missing && name == saved;
-            const bool on = static_cast<int>(i) == choices.current;
+            const bool on = static_cast<int>(i) == choices.current && !screen_only;
             ImGui::PushID(static_cast<int>(i));
             const ImVec2 at = ImGui::GetCursorScreenPos();
             const bool tapped = radio_row(k, i == 0 ? "Auto" : name.c_str(), nullptr, on, gone);
@@ -48,6 +51,15 @@ void port_row(Kit& k, const char* icon, const char* label, const char* probe_id,
             if (tapped) {
                 saved = name.substr(0, kMaxNameBytes);
                 k.say(std::string(label) + ": " + (saved.empty() ? "Auto" : saved));
+                open = false;
+            }
+            ImGui::PopID();
+        }
+        if (input) {
+            ImGui::PushID("##screen-only");
+            if (radio_row(k, "On-Screen Keys Only", nullptr, screen_only)) {
+                saved = std::string(kOnScreenKeysOnly);
+                k.say("MIDI input: on-screen keys only");
                 open = false;
             }
             ImGui::PopID();

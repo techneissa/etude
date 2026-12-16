@@ -7,6 +7,7 @@
 
 #include "about_demo.hpp"
 #include "configs_demo.hpp"
+#include "history_schema.hpp"
 #include "loop_wake.hpp"
 #include "mac_update.hpp"
 #include "melody_book.hpp"
@@ -191,9 +192,18 @@ std::unique_ptr<etude::app::ui::AboutPort> make_about_port(const WindowOptions& 
         options.installs =
             !options.update_dir.empty() && ::access(options.update_dir.c_str(), W_OK) == 0;
 #endif
+        options.data_format = static_cast<std::uint32_t>(etude::app::history_data_format());
+#if !defined(__APPLE__)
+        options.backup_dir = data_dir / "update-backup"; // where the helper keeps the data of an update
+#endif
         options.state_file = data_dir / "update-check.txt";
         options.notes_file = data_dir / "release-notes.json";
         options.writes_state = !developer_run(opt);
+        options.close = [] {
+            SDL_Event quit{};
+            quit.type = SDL_EVENT_QUIT;
+            SDL_PushEvent(&quit);
+        };
         options.daily_checks = !developer_run(opt);
         port = std::make_unique<etude::app::UpdateService>(
             std::move(options), [](const std::string& url) { return SDL_OpenURL(url.c_str()); });

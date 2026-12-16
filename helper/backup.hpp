@@ -24,8 +24,14 @@ inline constexpr std::string_view kBackupFolder = "update-backup";
 inline constexpr std::string_view kBackupMarker = ".complete";
 
 // "" when the data of `version` is backed up, else why not. A `data_dir` that does not exist has
-// nothing to back up: also "".
-std::string backup_data(const std::string& data_dir, const std::string& version);
+// nothing to back up: also "". Every other version's backup is removed (the disk holds one), except
+// `keep`'s (the backup an older version is about to be put back from) and, when `version` is a beta,
+// the newest stable version's (the way back once betas are off): at most one more.
+std::string backup_data(const std::string& data_dir, const std::string& version,
+                        const std::string& keep = {});
+
+// "" when `version` has a complete backup in `data_dir`, else why not (what restore_data would say).
+std::string backup_ready(const std::string& data_dir, const std::string& version);
 
 // "" when the data is put back as the backup of `version` had it, else why not. Needs a complete
 // backup of that version: without one nothing is touched.

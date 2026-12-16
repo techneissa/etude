@@ -23,6 +23,7 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <fcntl.h>
 #include <functional>
 #include <pwd.h>
@@ -96,7 +97,8 @@ struct Rig {
             "  if [ -e \"$dir/start_fails_once\" ]; then rm -f \"$dir/start_fails_once\"; exit 1; "
             "fi\n"
             "  [ -e \"$dir/start_fails\" ] && exit 1\n"
-            "  echo \"$last\" >\"$dir/active\" ;;\n"
+            "  echo \"$last\" >\"$dir/active\"\n"
+            "  if [ -e \"$dir/ready_text\" ]; then cp \"$dir/ready_text\" \"$dir/opt/update/ready\"; fi ;;\n"
             "esac\n");
         for (const char* v : {"1.0.0", "1.1.0", "1.2.0"}) {
             put_version(v);
@@ -427,6 +429,36 @@ TEST_CASE("backup: the history and the settings are copied, with their WAL and b
     CHECK(tree(d.dir / "update-backup").find(".new") == std::string::npos);
 }
 
+TEST_CASE("backup: an update from a beta keeps the newest stable version's backup, and one more at most") {
+    const struct {
+        std::vector<std::string> before;
+        std::string from;
+        std::string kept; // what is left, sorted, one line
+    } rows[] = {
+        {{"1.0.0"}, "1.1.0-beta.1", "1.0.0 1.1.0-beta.1"},
+        {{"0.9.0", "1.0.0", "1.1.0-beta.1"}, "1.1.0-beta.2", "1.0.0 1.1.0-beta.2"},
+        {{"1.0.0"}, "1.1.0", "1.1.0"}, // from a stable version: the one backup
+    };
+    for (const auto& row : rows) {
+        CAPTURE(row.from);
+        Data d;
+        for (const std::string& v : row.before) {
+            REQUIRE(d.backup(v).empty());
+        }
+        REQUIRE(d.backup(row.from).empty());
+        std::vector<std::string> names;
+        for (const auto& entry : fs::directory_iterator(d.dir / "update-backup")) {
+            names.push_back(entry.path().filename().string());
+        }
+        std::sort(names.begin(), names.end());
+        std::string kept;
+        for (const std::string& n : names) {
+            kept += (kept.empty() ? "" : " ") + n;
+        }
+        CHECK(kept == row.kept);
+    }
+}
+
 TEST_CASE(
     "backup: a link planted where a data file is makes the backup fail, and is not read through") {
     for (const char* name :
@@ -692,6 +724,19 @@ TEST_CASE("sandbox: a run that started and then went wrong is not run again in p
     // The statuses of the work itself still pass.
     CHECK(run("count", "exit 75") == kRestoreUnfinished);
     CHECK(run("idle", "exit 10") == 1);
+    // With an older version's data still to be put in, a count that ends without a status of its own
+    // must not let the app start on the newer data.
+    c.conf.state_dir = (root.path / "state").string();
+    PendingUpdate trial;
+    trial.phase = UpdatePhase::Pending;
+    trial.from = "1.1.0";
+    trial.to = "1.0.0";
+    trial.data_from = "1.0.0";
+    std::string error;
+    REQUIRE(save_pending(c, trial, error));
+    CHECK(run("count", "exit 1") == kRestoreUnfinished);
+    CHECK(run("count", "exit 137") == kRestoreUnfinished);
+    CHECK(run("crashed", "exit 1") == 0);
 }
 
 TEST_CASE("stream: a gzip is unpacked into a new file, and refused when it is bad or too large") {
@@ -894,7 +939,8 @@ TEST_CASE(
     "apply: a request that is not exactly a version line is refused, and removed whatever it was") {
     for (const char* text :
          {"", "hello\n", "version=1.2\n", "version=1.2.3-rc.1\n", "version=../../etc\n",
-          "version=1.2.0\nextra\n", "version=1.2.0 \n", "VERSION=1.2.0\n"}) {
+          "version=1.2.0\nextra\n", "version=1.2.0 \n", "VERSION=1.2.0\n", "version=1.2.0\ndata=restore\n",
+          "version=1.2.0\nolder=yes\ndata=restore\nextra\n"}) {
         CAPTURE(text);
         Rig r;
         write_file(r.prefix / "update" / "request", text);
@@ -964,12 +1010,13 @@ TEST_CASE(
 }
 
 TEST_CASE(
-    "apply: a version that is already installed, or an update while one is on trial, is refused") {
-    for (const char* version : {"1.1.0", "1.0.0"}) { // the current one, and the previous one
+    "apply: a version that is already installed, an older one that was not confirmed, or an update while one is on trial, is refused") {
+    for (const auto& [version, why] : {std::pair<const char*, const char*>{"1.1.0", "already installed"},
+                                       {"1.0.0", "going back was not confirmed"}}) { // the current one, the previous one
         Rig r;
         write_file(r.prefix / "update" / "request", std::string("version=") + version + "\n");
         CHECK(apply_update(r.c) == 1);
-        CHECK(r.status().reason.find("already installed") != std::string::npos);
+        CHECK(r.status().reason.find(why) != std::string::npos);
     }
     Rig r;
     r.start_trial();
@@ -977,6 +1024,23 @@ TEST_CASE(
     CHECK(apply_update(r.c) == 1);
     CHECK(r.status().reason.find("still being settled") != std::string::npos);
     CHECK(r.current() == "1.2.0");
+}
+
+TEST_CASE("apply: the data of a version is put back only when going back to it, and with its backup there") {
+    for (const auto& [request, why] :
+         {std::pair<const char*, const char*>{"version=1.0.0\nolder=yes\ndata=restore\n", "no backup of 1.0.0"},
+          {"version=1.2.0\nolder=yes\ndata=restore\n", "only when going back"}, // newer than the running 1.1.0
+          {"version=1.1.0\nolder=yes\ndata=restore\n", "only when going back"}}) {
+        CAPTURE(request);
+        Rig r;
+        r.run_service("etude.service");
+        write_file(r.prefix / "update" / "request", request);
+        CHECK(apply_update(r.c) == 1);
+        CHECK(r.status().reason.find(why) != std::string::npos);
+        CHECK(r.calls().find("stop") == std::string::npos); // nothing stopped, nothing changed
+        CHECK(r.current() == "1.1.0");
+        CHECK(read_file(r.data / "history.db") == "db-1.1");
+    }
 }
 
 TEST_CASE("apply: a prefix others can write to is not worked in") {
@@ -1004,6 +1068,81 @@ TEST_CASE("apply: without the public key built in, nothing the app left is accep
         fs::exists(r.prefix / "update" / "release.tar.gz")); // taken out of the app's folder
     CHECK(r.current() == "1.1.0");
     CHECK(tree(r.root.path / "state").find("incoming") == std::string::npos);
+}
+
+namespace {
+
+// 1.0.0's data as it was when the player updated from it, kept as that update's backup; the runs
+// since are in 1.1.0's, which is running.
+void keep_backup_of_1_0_0(Rig& r) {
+    write_file(r.data / "history.db", "db-1.0");
+    REQUIRE(backup_data(r.data.string(), "1.0.0").empty());
+    write_file(r.data / "history.db", "db-1.1");
+}
+
+} // namespace
+
+TEST_CASE("install: going back keeps the backup it puts back from, and the newer version's is the way back") {
+    Rig r;
+    keep_backup_of_1_0_0(r);
+    r.run_service("etude.service");
+    write_file(r.root.path / "ready_text", "version=1.0.0\n"); // the older version says ready when started
+    std::string error;
+    const Fd update = open_update_dir(r.c, error);
+    REQUIRE(update.ok());
+    // 1.0.0 is `previous`: the request leaves it out, since its folder is made anew.
+    CHECK(install_staged(InstallJob{r.c, update.get(), "1.0.0", "1.1.0", "", "1.0.0"}) == 0);
+    CHECK(r.current() == "1.0.0");
+    CHECK(r.previous() == "1.1.0");
+    CHECK(r.status().state == UpdateState::Ok);
+    CHECK(r.status().version == "1.0.0");
+    CHECK(r.status().from == "1.1.0");
+    CHECK(fs::exists(r.data / "update-backup" / "1.0.0" / ".complete")); // not replaced by 1.1.0's backup
+    CHECK(fs::exists(r.data / "update-backup" / "1.1.0" / ".complete"));
+}
+
+TEST_CASE("count: the data of an older version is put in before it first starts, and not again") {
+    Rig r;
+    keep_backup_of_1_0_0(r);
+    REQUIRE(backup_data(r.data.string(), "1.1.0", "1.0.0").empty());
+    PendingUpdate trial;
+    trial.phase = UpdatePhase::Pending;
+    trial.from = "1.1.0";
+    trial.to = "1.0.0";
+    trial.unit = "etude.service";
+    trial.backed_up = true;
+    trial.data_from = "1.0.0";
+    std::string error;
+    REQUIRE(save_pending(r.c, trial, error));
+    REQUIRE(point_link(r.c, "current", "1.0.0", error));
+    REQUIRE(point_link(r.c, "previous", "1.1.0", error));
+    CHECK(count_start(r.c) == 0);
+    CHECK(read_file(r.data / "history.db") == "db-1.0");
+    CHECK(r.state().data_from.empty());
+    CHECK(r.state().starts == 1);
+    write_file(r.data / "history.db", "db-1.0-and-more");
+    CHECK(count_start(r.c) == 0); // a restart of the same trial keeps what it wrote
+    CHECK(read_file(r.data / "history.db") == "db-1.0-and-more");
+    CHECK(r.state().starts == 2);
+}
+
+TEST_CASE("count: an older version whose data cannot be put in does not start on the newer data") {
+    Rig r;
+    keep_backup_of_1_0_0(r);
+    PendingUpdate trial;
+    trial.phase = UpdatePhase::Pending;
+    trial.from = "1.1.0";
+    trial.to = "1.0.0";
+    trial.unit = "etude.service";
+    trial.backed_up = true;
+    trial.data_from = "1.0.0";
+    std::string error;
+    REQUIRE(save_pending(r.c, trial, error));
+    fs::remove_all(r.data / "update-backup" / "1.0.0"); // gone since the request was taken
+    CHECK(count_start(r.c) == kRestoreUnfinished);
+    CHECK(read_file(r.data / "history.db") == "db-1.1");
+    CHECK(r.state().data_from == "1.0.0");
+    CHECK(r.state().starts == 0);
 }
 
 TEST_CASE("count: a state file that cannot be read is not taken for no update: an unproven version "

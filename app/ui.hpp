@@ -26,6 +26,7 @@
 #include "ui/device_check_choice.hpp"
 #include "ui/icon_port.hpp"
 #include "ui/input_port.hpp"
+#include "ui/keyboard_setup_view.hpp"
 #include "ui/learn_port.hpp"
 #include "ui/library_port.hpp"
 #include "ui/profile_port.hpp"
@@ -104,7 +105,9 @@ struct UiFrameInfo {
     // check runs; `Ui::take_device_check_choice` says what was tapped. `octave_offset` is the
     // look's note numbering, for the note's name.
     const etude::DeviceCheck* device_check = nullptr;
-    int octave_offset = 0;
+    // The keyboard's range and octave shift now, and the look's note numbering (the note's name,
+    // the end keys' names): the card and the top row's keyboard control draw them.
+    ui::KeyboardSetupView keyboard_setup;
     // The notice after a crash (null: none): its card is drawn over the screen until the player
     // answers; `Ui::take_crash_choice` says what was tapped.
     const ui::CrashView* crash = nullptr;
@@ -268,6 +271,10 @@ class Ui {
     // What was tapped on the device check's card, or on Settings > Input's "Run the device check",
     // since the last call (None for nothing), and cleared.
     ui::DeviceCheckChoice take_device_check_choice();
+    // The octaves the player asked to shift the keyboard by (on the card, the keyboard control's
+    // popover or Settings > Input) since the last call, and cleared. The app applies them for the
+    // session.
+    int take_keyboard_shift();
     // What was tapped on the crash notice since the last call (None for nothing), and cleared.
     ui::CrashChoice take_crash_choice();
     // "Close" was tapped on the "What's new" card since the last call.
@@ -313,8 +320,8 @@ class Ui {
     // The Learn screen's Ear card is up: an Ear session is going on.
     bool ear_open() const;
 
-    // Shows `text` as the toast (the one floating pill for transient feedback: "Saved as Night",
-    // "Song sound off"), replacing the one on screen. `warning` keeps it up longer, for something
+    // Shows `text` as the toast (the one floating pill for transient feedback: "Song sound off"),
+    // replacing the one on screen. `warning` keeps it up longer, for something
     // the player must not miss. Long text wraps. Empty text does nothing.
     void show_toast(std::string_view text, bool warning = false, SongLines song = {});
 

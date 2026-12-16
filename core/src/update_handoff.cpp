@@ -5,6 +5,7 @@
 
 #include <charconv>
 #include <cstddef>
+#include <utility>
 
 namespace etude {
 
@@ -21,8 +22,57 @@ std::string_view trimmed(std::string_view s) {
 
 } // namespace
 
+std::string format_update_request(const UpdateRequest& request) {
+    if (!parse_release_version(request.version) || (request.restore && !request.older)) {
+        return {};
+    }
+    return "version=" + request.version + "\n" + (request.older ? "older=yes\n" : "") +
+           (request.restore ? "data=restore\n" : "");
+}
+
 std::string format_update_request(std::string_view version) {
-    return parse_release_version(version) ? "version=" + std::string(version) + "\n" : std::string();
+    return format_update_request(UpdateRequest{std::string(version), false, false});
+}
+
+bool parse_update_request(std::string_view text, UpdateRequest& out) {
+    constexpr std::string_view kVersion = "version=";
+    if (text.substr(0, kVersion.size()) != kVersion) {
+        return false;
+    }
+    const std::size_t end = text.find('\n');
+    if (end == std::string_view::npos) {
+        return false;
+    }
+    UpdateRequest read;
+    read.version = std::string(text.substr(kVersion.size(), end - kVersion.size()));
+    read.older = text.substr(end + 1).substr(0, 10) == "older=yes\n";
+    const std::size_t after = end + 1 + (read.older ? 10 : 0);
+    read.restore = text.substr(after) == "data=restore\n";
+    const std::string again = format_update_request(read);
+    if (again.empty() || again != text) {
+        return false;
+    }
+    out = std::move(read);
+    return true;
+}
+
+RequestOrder request_order(std::string_view running, std::string_view version, bool older) {
+    switch (compare_versions(version, running)) {
+    case VersionOrder::Newer:
+        return RequestOrder::Newer;
+    case VersionOrder::Older:
+        return older ? RequestOrder::OlderConfirmed : RequestOrder::OlderNotConfirmed;
+    default:
+        return RequestOrder::Same;
+    }
+}
+
+OlderData older_data_plan(std::uint32_t installed_format, std::uint32_t target_format,
+                          bool backup_ready) {
+    if (installed_format != 0 && target_format >= installed_format) {
+        return OlderData::Keep;
+    }
+    return backup_ready ? OlderData::Restore : OlderData::NoBackup;
 }
 
 std::string format_update_ready(std::string_view version) { return format_update_request(version); }

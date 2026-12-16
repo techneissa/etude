@@ -275,6 +275,9 @@ void TempoControls::popover(Kit& k, UiModel& model, SongPort& song, const Frame&
             if (bpm_pad_.draw(k, bpm_pad_box_, pad_full, bpm_text_, bpm_rules, true)) {
                 bpm_apply_ = true;
             }
+            if (bpm_pad_.take_hide()) {
+                bpm_keys_ = false;
+            }
         }
         ImGui::End();
     };
@@ -504,12 +507,13 @@ void TempoControls::popover(Kit& k, UiModel& model, SongPort& song, const Frame&
             label_at(k, dl, k.regular, k.s(tok::kBody),
                      {p.x + k.s(30.0f), p.y, p.x + k.s(46.0f), p.y + row_h}, LabelAlign::Left,
                      col::kText2, "=");
-            const float fw = k.s(96.0f);
+            const float fw = k.s(120.0f); // room for three digits and the clear button
             const float fx = p.x + k.s(46.0f);
             // The field: a hit tall, its face a little less. A tap on it takes the computer
             // keyboard's typing; a finger's raises the number pad too.
             ImGui::SetCursorScreenPos({fx, p.y});
-            const bool field_tapped = ImGui::InvisibleButton("##bpm", {fw, row_h});
+            const float clear_w = osk::clear_room(k, !bpm_text_.empty());
+            const bool field_tapped = ImGui::InvisibleButton("##bpm", {fw - clear_w, row_h});
             const bool field_hover = ImGui::IsItemHovered();
             const Box area{fx, p.y, fx + fw, p.y + row_h};
             const Box face{fx, p.y + (row_h - k.s(tok::kFace)) * 0.5f, fx + fw,
@@ -518,6 +522,8 @@ void TempoControls::popover(Kit& k, UiModel& model, SongPort& song, const Frame&
             fs.focus = fs.focus || bpm_focus_;
             draw_state(k, dl, "##bpm", face, area, fs, Idle::Fill);
             audit::note("##bpm", {face.x0, face.y0}, {face.x1, face.y1}, InkKind::Target);
+            bool clear_hover = false;
+            osk::field_clear(k, "##bpm-clear", area, bpm_text_, &clear_hover);
             if (field_tapped) {
                 if (!bpm_focus_) {
                     bpm_text_.clear();
@@ -525,7 +531,7 @@ void TempoControls::popover(Kit& k, UiModel& model, SongPort& song, const Frame&
                 bpm_focus_ = true;
                 bpm_keys_ = osk::by_touch();
                 bpm_pad_.reset();
-            } else if (bpm_focus_ && ImGui::IsMouseClicked(0) && !field_hover &&
+            } else if (bpm_focus_ && ImGui::IsMouseClicked(0) && !field_hover && !clear_hover &&
                        !(bpm_pad_box_.h() > 0.0f && ImGui::GetMousePos().y >= bpm_pad_box_.y0)) {
                 bpm_focus_ = false; // a press elsewhere leaves the field
                 bpm_keys_ = false;
@@ -537,8 +543,9 @@ void TempoControls::popover(Kit& k, UiModel& model, SongPort& song, const Frame&
             // it); a field not being typed in shows it as its value.
             const bool show_hint = bpm_focus_ && bpm_text_.empty();
             const std::string shown = bpm_focus_ || !bpm_text_.empty() ? bpm_text_ : current;
-            osk::field_text(k, dl, {fx + k.s(tok::kS3), face.y0, fx + fw - k.s(tok::kS3), face.y1},
-                            shown, show_hint ? current : nullptr, bpm_focus_);
+            osk::field_text(
+                k, dl, {fx + k.s(tok::kS3), face.y0, fx + fw - std::max(k.s(tok::kS3), clear_w), face.y1},
+                shown, show_hint ? current : nullptr, bpm_focus_);
             if (bpm_focus_) {
                 osk::want_text();
                 const osk::Typed typed = osk::feed_keyboard(bpm_text_, bpm_rules);

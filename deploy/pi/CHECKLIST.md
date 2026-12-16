@@ -113,6 +113,22 @@ fine for reading output. `display-spike` ends with `== Summary ==`, then `RESULT
   another arm64 Linux machine (`peak_kb`, `growth_kb_per_loop_after_2`). It draws with SDL's software
   renderer, so these are not the numbers with the Pi's GPU.
 
+## Desktop mode
+
+After `sudo deploy/pi/setup.sh --enable desktop` on Raspberry Pi OS with the desktop, and a reboot.
+
+- [ ] **Boot:** the Pi starts to the desktop, logs in, and Etude opens full screen. **Expect:** no
+  window frame; the panel is hidden behind it. Close Etude (Alt+F4 on a keyboard): the desktop is there.
+- [ ] **Menu:** the app menu has Etude (opens it) and "Etude: Open at Start On/Off". Run the second
+  one, reboot: **Expect:** Etude does not open by itself. Run it again, reboot: it does.
+- [ ] **Touch:** tap a text field. **Expect:** Etude's own keyboard opens, and the desktop's does not.
+  `grep touch ~/.config/labwc/rc.xml` shows `mouseEmulation="no"`.
+- [ ] **Crash screen:** `sudo systemctl kill -s SEGV etude-desktop.service`. **Expect:** the crash screen
+  opens full screen; Restart opens Etude again.
+- [ ] **Update:** About, Check for updates, Install (needs a newer release). **Expect:** Etude closes,
+  opens again on the new version, About says so. `systemctl status etude-update.service` and
+  `/opt/etude/update/status` say `ok`.
+
 ## Optional
 
 - [ ] **Two screens:** add the second monitor (HDMI 2), reboot or replug.

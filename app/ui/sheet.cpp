@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "sheet.hpp"
 
+#include "about_port.hpp"
+#include "close_confirm.hpp"
 #include "confirm_arm.hpp"
 
 #include "colours_layout.hpp"
@@ -100,16 +102,23 @@ void scroll_cue(const Kit& k) {
                                               width * 0.5f);
 }
 
+constexpr const char* kCloseTitle = "Close Etude";
+constexpr const char* kCloseCaption = "Close";
+constexpr const char* kCloseIcon = icon::kClose;
+
+// Whether the rail ends with Close Etude: on a desktop, not under the kiosk units.
+bool rail_has_close(const Kit& k) { return k.about != nullptr && k.about->can_close(); }
+
 // A wide rail row: the page's icon, then its name beside it in the row `a`..`b`.
-void rail_row_wide(const Kit& k, ImDrawList* rdl, Page p, bool on, ImVec2 a, ImVec2 b,
-                   ImVec4 ink) {
-    glyph(k, rdl, page_icon(p), {a.x + k.s(19.0f), (a.y + b.y) * 0.5f}, k.s(tok::kIcon), ink);
+void rail_row_wide(const Kit& k, ImDrawList* rdl, const char* glyph_icon, const char* title, bool on,
+                   ImVec2 a, ImVec2 b, ImVec4 icon_ink, ImVec4 words) {
+    glyph(k, rdl, glyph_icon, {a.x + k.s(19.0f), (a.y + b.y) * 0.5f}, k.s(tok::kIcon), icon_ink);
     // The rail is as wide as the longest name needs; a name that did not fit would break in two,
     // then get smaller.
     ImFont* const face = on ? k.bold : k.regular;
     const float text_x = a.x + k.s(39.0f);
     face_label(k, rdl, face, k.s(tok::kBody), {text_x, a.y, b.x, b.y}, LabelAlign::Left,
-               on ? col::kText : col::kText2, page_title(p));
+               on ? col::kText : words, title);
 }
 
 // A soft glow on the end of a scrolling rail that has more rows past it: a faint light strip over the
@@ -180,7 +189,8 @@ void SettingsSheet::measure(Kit& k, UiModel& model, const Frame& f, bool shown) 
         return;
     }
     const SheetFrame cap = sheet_frame(f.display.x, f.display.y, f.top, k.u);
-    const RailLayout rail = rail_layout(cap.w, cap.h, static_cast<int>(kRail.size()), k.u);
+    const RailLayout rail =
+        rail_layout(cap.w, cap.h, static_cast<int>(kRail.size()), k.u, rail_has_close(k));
     const PageArea area = page_area(cap, rail, k.u);
     // Laid out at the page's size just past the window's right edge: its clip is empty, so nothing
     // of it is drawn (nor the live preview rendered), and it takes no input.
@@ -243,13 +253,20 @@ bool SettingsSheet::back() {
 
 bool SettingsSheet::draw(Kit& k, UiModel& model, const Frame& f, float open) {
     nav_.update(k.dt);
+    // The sheet under the Close Etude card takes no taps: the audit leaves it out.
+    const bool was_quiet = audit::quiet();
+    audit::set_quiet(was_quiet || close_asked_);
     const SheetFrame cap_frame = sheet_frame(f.display.x, f.display.y, f.top, k.u);
     const SheetFrame frame =
-        fit_sheet_height(cap_frame, heights_.tallest(k.u), static_cast<int>(kRail.size()), k.u);
+        fit_sheet_height(cap_frame, heights_.tallest(k.u), static_cast<int>(kRail.size()), k.u,
+                         rail_has_close(k));
     // The body every page is measured in: the cap's, so a page that fills its body (Effects) is
     // measured the same open or off screen, and the sheet's own height does not feed back into it.
     const PageArea cap_area =
-        page_area(cap_frame, rail_layout(cap_frame.w, cap_frame.h, static_cast<int>(kRail.size()), k.u), k.u);
+        page_area(cap_frame,
+                  rail_layout(cap_frame.w, cap_frame.h, static_cast<int>(kRail.size()), k.u,
+                              rail_has_close(k)),
+                  k.u);
     const float w = frame.w;
     const float h = frame.h;
     const float x = frame.x;
@@ -272,7 +289,9 @@ bool SettingsSheet::draw(Kit& k, UiModel& model, const Frame& f, float open) {
         sheet_card(k, dl, {x, y}, {x + w, y + h}, k.s(tok::kRadiusSheet), col::kSurface);
         // The rail: names beside icons when there is room, captions under icons when not. Every
         // row keeps its full height; when they do not all fit, the rail scrolls (sheet_layout.hpp).
-        const RailLayout rail = rail_layout(w, h, static_cast<int>(kRail.size()), k.u);
+        const bool with_close = rail_has_close(k);
+        const RailLayout rail =
+            rail_layout(w, h, static_cast<int>(kRail.size()), k.u, with_close);
         const bool wide = rail.wide;
         const float rail_w = rail.w;
         const float pad = rail.pad;
@@ -294,10 +313,12 @@ bool SettingsSheet::draw(Kit& k, UiModel& model, const Frame& f, float open) {
         const float view_top = y + pad + rail.lead;
         const float view_bottom = view_top + rail.view_h;
         const bool revealed = reveal_rail_row_ && rail.scrolls; // ImGui applies it next frame
-        for (std::size_t i = 0; i < kRail.size(); ++i) {
-            const Page p = kRail[i];
-            const bool on = parent_of(nav_.page) == p;
-            const ImVec2 a{origin.x + pad, origin.y + row_h * static_cast<float>(i)};
+        for (std::size_t i = 0; i < kRail.size() + (with_close ? 1 : 0); ++i) {
+            const bool is_close = i == kRail.size();
+            const Page p = is_close ? Page::About : kRail[i];
+            const bool on = !is_close && parent_of(nav_.page) == p;
+            const ImVec2 a{origin.x + pad, origin.y + row_h * static_cast<float>(i) +
+                                               (is_close ? k.s(kDestructiveGap) : 0.0f)};
             if (on && reveal_rail_row_ && rail.scrolls) {
                 // The chosen page's row in the middle of the rail, as far as the ends allow.
                 ImGui::SetScrollY(rail_scroll_to(static_cast<int>(i), static_cast<int>(kRail.size()),
@@ -308,34 +329,42 @@ bool SettingsSheet::draw(Kit& k, UiModel& model, const Frame& f, float open) {
             ImGui::SetCursorScreenPos({a.x, a.y + rail_gap * 0.5f});
             ImGui::PushID(static_cast<int>(i));
             const bool pressed =
-                ImGui::InvisibleButton("##rail", {rail_w - 2.0f * pad, row_h - rail_gap});
+                ImGui::InvisibleButton(is_close ? "##rail-close" : "##rail", {rail_w - 2.0f * pad, row_h - rail_gap});
             const State st = item_state(k, on);
             ImGui::PopID();
+            const char* const title = is_close ? kCloseTitle : page_title(p);
             const ImVec2 b{a.x + rail_w - 2.0f * pad, a.y + row_h};
             const Box rail_hit{a.x, a.y + rail_gap * 0.5f, b.x, b.y - rail_gap * 0.5f};
             // The row's face, a little shorter than its hit so the selected rows do not touch.
-            draw_state(k, rdl, page_title(p),
+            draw_state(k, rdl, is_close ? "##rail-close" : title,
                        {rail_hit.x0, rail_hit.y0 + k.s(kRailFaceInset), rail_hit.x1,
                         rail_hit.y1 - k.s(kRailFaceInset)},
                        rail_hit, st);
-            const ImVec4 ink = state_ink(st, col::kText2);
+            const ImVec4 ink = state_ink(st, is_close ? col::kDanger : col::kText2);
+            if (is_close && wide) {
+                audit::note("##rail-close", {rail_hit.x0, rail_hit.y0}, {rail_hit.x1, rail_hit.y1},
+                            InkKind::Target);
+            }
             if (wide) {
-                rail_row_wide(k, rdl, p, on, a, b, ink);
+                rail_row_wide(k, rdl, is_close ? kCloseIcon : page_icon(p), title, on, a, b, ink,
+                              is_close ? col::kDanger : col::kText2);
             } else {
                 const RailCaption cap = rail_caption(a.y, row_h, k.u);
                 if (a.y >= view_top && b.y <= view_bottom) { // a row the rail cuts is not measured
-                    audit::note(page_title(p), a, b, InkKind::Centred,
+                    audit::note(is_close ? "##rail-close" : title, a, b, InkKind::Centred,
                                 false); // above a caption: x only
                 }
-                glyph(k, rdl, page_icon(p), {(a.x + b.x) * 0.5f, cap.icon_cy},
+                glyph(k, rdl, is_close ? kCloseIcon : page_icon(p), {(a.x + b.x) * 0.5f, cap.icon_cy},
                       k.s(tok::kIcon), ink);
-                const char* label = page_caption(p);
+                const char* label = is_close ? kCloseCaption : page_caption(p);
                 const float line_h = text_size(k.regular, cap.caption_size, label).y;
                 label_at(k, rdl, k.regular, cap.caption_size,
                          {a.x, cap.caption_y, b.x, cap.caption_y + line_h}, LabelAlign::Centre,
-                         on ? col::kText : col::kText3, label);
+                         is_close ? col::kDanger : (on ? col::kText : col::kText3), label);
             }
-            if (pressed && nav_.page != p) {
+            if (pressed && is_close) {
+                close_asked_ = true;
+            } else if (pressed && nav_.page != p) {
                 nav_.go(p, 0.0f);
                 last_ = p;
             }
@@ -409,7 +438,19 @@ bool SettingsSheet::draw(Kit& k, UiModel& model, const Frame& f, float open) {
     }
     ImGui::End();
     ImGui::PopStyleVar();
+    audit::set_quiet(was_quiet);
+    if (close_asked_) {
+        const bool playing = k.about != nullptr && k.about->update().busy;
+        const CloseChoice choice = close_confirm(k, playing);
+        if (choice != CloseChoice::None) {
+            close_asked_ = false;
+        }
+        if (choice == CloseChoice::Close && k.about != nullptr) {
+            k.about->close_app();
+        }
+    }
     if (close) {
+        close_asked_ = false;
         stop_input();
     }
     return close;

@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The crash screen of the desktop mode: started by OnFailure= of etude-desktop.service, a window of its own
+# on the desktop. Read the comment in etude-crash-screen.service: this is the same, run as the login
+# user on the desktop. Restart and Try again exit 0 and OnSuccess= starts the app again.
+# Installed to /etc/systemd/system/etude-desktop-crash-screen.service by deploy/pi/setup.sh; never enabled.
+[Unit]
+Description=etude (crash screen on the desktop)
+After=systemd-user-sessions.service systemd-logind.service sound.target
+Conflicts=etude-desktop.service
+OnSuccess=etude-desktop.service
+
+[Service]
+Type=simple
+User=@APP_USER@
+SupplementaryGroups=video render input audio
+Environment=SDL_VIDEO_DRIVER=wayland
+Environment=SDL_APP_ID=etude
+Environment=WAYLAND_DISPLAY=wayland-0
+Environment=XDG_RUNTIME_DIR=/run/user/@APP_UID@
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/@APP_UID@/bus
+# A start before the desktop's session exists (the boot-time resume of an update, a few seconds after boot)
+# waits here, at most 60 s (inside the helper's own wait for a start), and is counted only after it: a
+# start that was only too early is not a failed start of a new version.
+ExecStartPre=-/usr/bin/timeout 60 /bin/sh -c 'until [ -S /run/user/@APP_UID@/wayland-0 ]; do sleep 1; done'
+ExecCondition=+/usr/local/lib/etude/etude-update-helper sandboxed idle
+ExecStartPre=+/usr/local/lib/etude/etude-update-helper sandboxed crashed
+TimeoutStartSec=600
+ExecStart=@PREFIX@/current/bin/etude --crash-screen --fullscreen
+Restart=no
+NoNewPrivileges=yes
+StandardOutput=journal
+StandardError=journal

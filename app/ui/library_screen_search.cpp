@@ -38,11 +38,12 @@ namespace etude::app::ui {
 using namespace lib_shared;
 
 void LibraryScreen::draw_search(Kit& k, LibraryCatalogue& cat, const Box& box) {
-    const float hit = k.s(tok::kHit);
     const bool has_text = !query_.empty();
-    const float field_r = has_text ? box.x1 - hit - k.s(tok::kHitGap) : box.x1;
+    const float field_r = box.x1 - osk::clear_room(k, has_text);
     ImGui::SetCursorScreenPos({box.x0, box.y0});
     const bool pressed = ImGui::InvisibleButton("##library-search", {field_r - box.x0, box.h()});
+    const osk::FieldPress press = osk::field_press(k, pressed);
+    edits_.press(press.hold && edit_ == Edit::Search, box);
     const bool focus = edit_ == Edit::Search;
     State st = item_state(k, false);
     st.focus = st.focus || focus;
@@ -50,7 +51,7 @@ void LibraryScreen::draw_search(Kit& k, LibraryCatalogue& cat, const Box& box) {
     const Box face{box.x0, box.y0, box.x1, box.y1};
     draw_state(k, dl, "##library-search", face, face, st, Idle::Fill);
     note("##library-search", {box.x0, box.y0}, {field_r, box.y1}, InkKind::Target);
-    if (pressed) {
+    if (press.tap) {
         edit_ = Edit::Search;
         keys_ = by_touch();
         over_ = Over::None;
@@ -60,7 +61,7 @@ void LibraryScreen::draw_search(Kit& k, LibraryCatalogue& cat, const Box& box) {
     glyph(k, dl, lib_icon::kSearch, {icon_x, cy}, k.s(tok::kIcon),
           focus ? col::kAccent : col::kText2);
     const float tx = icon_x + k.s(tok::kIcon) * 0.5f + k.s(tok::kS3);
-    const float right = field_r - k.s(tok::kS3);
+    const float right = field_r - k.s(tok::kS2);
     FitText hint;
     if (joining_) {
         hint.assign("Search for the song it is the same piece as");
@@ -70,11 +71,7 @@ void LibraryScreen::draw_search(Kit& k, LibraryCatalogue& cat, const Box& box) {
         hint.assign("Search songs");
     }
     osk::field_text(k, dl, {tx, box.y0, right, box.y1}, query_, hint.c_str(), focus);
-    if (has_text) {
-        if (round_button(k, "##library-clear", icon::kClose, {box.x1 - hit * 0.5f, cy}, false)) {
-            query_.clear();
-        }
-    }
+    osk::field_clear(k, "##library-clear", box, query_);
 }
 
 void LibraryScreen::draw_chips(Kit& k, UiModel& model, LibraryCatalogue& cat, const Box& box) {

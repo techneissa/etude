@@ -46,6 +46,8 @@ class Service {
     // app crashed and was gone back from, and the player chooses what starts next.
     bool start_crash_screen(const std::string& app_unit) const;
     bool restart(const std::string& unit) const;
+    // The unit's file is installed (systemd's LoadState is "loaded").
+    bool installed(const std::string& unit) const;
     // XDG_DATA_HOME in the service's Environment.
     EnvLookup xdg_data_home(const std::string& unit) const;
 

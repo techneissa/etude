@@ -51,8 +51,12 @@ FailureText UpdateService::Shared::last_update_failure() const {
     }
     const UpdateStatus status = parse_update_status(
         read_file_start(options.update_dir / std::string(kUpdateStatusFile), kMaxStatusBytes));
-    // Only an update that did not happen: one for a version still ahead of the running one.
-    if (compare_versions(status.version, options.current_version) != VersionOrder::Newer) {
+    // Only an install that did not happen: one for a version still ahead of the running one, or the
+    // going back to an older one that was begun from this version.
+    const bool ahead = compare_versions(status.version, options.current_version) == VersionOrder::Newer;
+    const bool went_back_from_here = !status.version.empty() && status.from == options.current_version &&
+                                     status.version != options.current_version;
+    if (!ahead && !went_back_from_here) {
         return {};
     }
     return update_status_failure(status);
@@ -191,7 +195,7 @@ bool UpdateService::Shared::hand_over(const UpdateOffer& offer, ui::UpdateView& 
     std::error_code ec;
     fs::remove(status_file, ec);
     if (!write_file_atomic(options.update_dir / std::string(kUpdateRequestFile),
-                           format_update_request(version))) {
+                           format_update_request(UpdateRequest{version, offer.older, offer.restore}))) {
         remove_handoff(options.update_dir);
         fail_install(view, {"The update request could not be written", "Couldn't start the update"});
         return false;
@@ -212,7 +216,10 @@ bool UpdateService::Shared::hand_over(const UpdateOffer& offer, ui::UpdateView& 
             parse_update_status(read_file_start(status_file, kMaxStatusBytes));
         if (status.state == UpdateState::Failed || status.state == UpdateState::RolledBack) {
             remove_handoff(options.update_dir);
-            fail_install(view, update_status_failure(status));
+            // A helper from before going back existed does not know the request's extra lines.
+            const bool old_helper = offer.older && status.reason.find("the request is not") != std::string::npos;
+            fail_install(view, old_helper ? FailureText{"Going back needs the Pi's setup run again", "Setup needs running again"}
+                                          : update_status_failure(status));
             return false;
         }
         if (status.state == UpdateState::Ok) {
@@ -235,6 +242,14 @@ bool UpdateService::Shared::begin_install(UpdateOffer& offered, ui::UpdateView& 
     {
         std::lock_guard lock(mutex);
         offered = found;
+        if (!install_choice.empty()) { // picked in the list under Versions
+            offered = found.release.version == install_choice ? found : UpdateOffer{};
+            for (const UpdateOffer& choice : choices) {
+                if (choice.release.version == install_choice) {
+                    offered = choice;
+                }
+            }
+        }
     }
     if (!offered.valid || options.update_dir.empty()) {
         return false;
@@ -293,7 +308,9 @@ void UpdateService::Shared::run_install() {
         return;
     }
     tarball = std::string();
-    keep_notes(offered.feed);
+    if (!offered.older) { // the notes are for the "What's new" card of a newer version
+        keep_notes(offered.feed);
+    }
     if (!wait_until_idle(view)) {
         cancel_back();
         return;

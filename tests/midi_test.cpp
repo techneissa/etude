@@ -7,6 +7,7 @@
 #include "etude/midi_writer.hpp"
 #include "etude/recorder.hpp"
 #include "etude/song_builder.hpp"
+#include "etude/sound_sink.hpp"
 #include "smf_builder.hpp"
 
 #include <doctest/doctest.h>
@@ -303,7 +304,8 @@ TEST_CASE("a damaged file is refused or read up to the damage, never crashes") {
         REQUIRE(load(good).ok);
         // Cut at a few places and with garbage bytes in the middle: an error or well-formed notes.
         std::vector<Bytes> damaged;
-        for (const std::size_t len : {std::size_t{5}, std::size_t{14}, good.size() / 2, good.size() - 1}) {
+        for (const std::size_t len :
+             {std::size_t{5}, std::size_t{14}, good.size() / 2, good.size() - 1}) {
             damaged.emplace_back(good.begin(), good.begin() + static_cast<std::ptrdiff_t>(len));
         }
         Bytes noisy = good;
@@ -541,6 +543,38 @@ TEST_CASE("ports: the app's own and loopbacks are never a keyboard, a real or vi
         CAPTURE(p.port);
         CAPTURE(p.alsa);
         CHECK(may_be_keyboard_port(p.port, p.device, p.alsa) == p.keyboard);
+    }
+}
+
+TEST_CASE("piano output: a digital piano's port is the piano, a controller's never is") {
+    const KeyboardProfile* const sounding = find_profile("PSR-E383");
+    const KeyboardProfile* const controller = find_profile("MPK25 MIDI Keyboard");
+    REQUIRE(sounding != nullptr);
+    REQUIRE(controller != nullptr);
+    struct Port {
+        const char* output;
+        const char* input; // "" = no open input
+        const KeyboardProfile* input_profile;
+        bool piano;
+    };
+    for (const Port& p : {
+             Port{"PSR-E383 MIDI 1", "", nullptr, true},      // a keyboard that sounds
+             Port{"MPK25 MIDI Keyboard", "", nullptr, false}, // a controller
+             Port{"MPK25 MIDI Keyboard", "MPK25 MIDI Keyboard", controller, false},
+             Port{"USB MIDI Device", "USB MIDI Device", controller,
+                  false},                                                // controller found by id
+             Port{"USB MIDI Device", "USB MIDI Device", sounding, true}, // piano found by id
+             Port{"Unlisted Synth", "Unlisted Synth", nullptr, true},    // unknown: as before
+             Port{"Unlisted Synth", "", nullptr, false},
+             Port{"Midi Through Port-0", "", nullptr, false},
+         }) {
+        CAPTURE(p.output);
+        CAPTURE(p.input);
+        std::vector<OpenInput> inputs;
+        if (*p.input != '\0') {
+            inputs.push_back({p.input, p.input_profile});
+        }
+        CHECK(is_piano_output(p.output, inputs) == p.piano);
     }
 }
 

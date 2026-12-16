@@ -55,7 +55,8 @@ bool open_window(WindowOptions& opt, WindowHandles& handles) {
     if (!gfx::create_window_and_renderer(
             "Etude", exact ? size.width : 1280, exact ? size.height : 720,
             SDL_WINDOW_RESIZABLE | (exact ? 0 : SDL_WINDOW_HIGH_PIXEL_DENSITY) |
-                (opt.headless ? SDL_WINDOW_HIDDEN : 0),
+                (opt.headless ? SDL_WINDOW_HIDDEN : 0) |
+                (opt.fullscreen && !opt.headless ? SDL_WINDOW_FULLSCREEN : 0),
             renderer_for(opt), &window, &renderer, &path)) {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "window creation failed: %s", SDL_GetError());
         SDL_Quit();

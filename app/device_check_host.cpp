@@ -57,7 +57,9 @@ DeviceCheckHost::connected(std::span<const MidiInputInfo> inputs) const {
     // The MIDI inputs were narrowed to the pick by the app; the pretend ones are narrowed here, and
     // a real keyboard is never hidden.
     const std::string pick = port_key(pick_);
-    if (!pick.empty() && std::any_of(out.begin(), out.end(), [&](const Keyboard& kb) {
+    if (pick == kOnScreenKeysOnly) {
+        std::erase_if(out, [](const Keyboard& kb) { return kb.pretend; }); // none is held open
+    } else if (!pick.empty() && std::any_of(out.begin(), out.end(), [&](const Keyboard& kb) {
             return port_key(kb.port) == pick;
         })) {
         std::erase_if(out, [&](const Keyboard& kb) { return kb.pretend && port_key(kb.port) != pick; });
@@ -156,6 +158,18 @@ void DeviceCheckHost::update(std::span<const MidiInputInfo> inputs, bool ready, 
     now_ = std::move(next);
     if (want_ && !open_ && idle) {
         begin_run();
+    }
+}
+
+void DeviceCheckHost::set_range(std::optional<KeyRange> range) {
+    if (range) {
+        ranged_ = true;
+        check_.set_range(*range);
+    } else if (ranged_) {
+        ranged_ = false;
+        for (const Keyboard& kb : now_) {
+            check_.keyboard_connected(kb.info);
+        }
     }
 }
 

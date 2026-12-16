@@ -49,16 +49,20 @@ bool contains_ignoring_case(std::string_view text, std::string_view part) {
 
 } // namespace
 
-bool is_piano_output(std::string_view output_name, std::span<const std::string> open_input_names) {
+bool is_piano_output(std::string_view output_name, std::span<const OpenInput> open_inputs) {
     if (output_name.empty() || output_name.starts_with("etude") ||
         contains_ignoring_case(output_name, "Midi Through")) {
         return false;
     }
-    if (find_profile(output_name) != nullptr) {
-        return true;
+    // A keyboard that makes no sound (a controller) is never the piano, by its own name or by an
+    // open input of the same name whose profile (matched by USB id too) makes none.
+    if (const KeyboardProfile* profile = find_profile(output_name)) {
+        return profile->makes_sound;
     }
-    return std::any_of(open_input_names.begin(), open_input_names.end(),
-                       [&](const std::string& in) { return equal_ignoring_case(in, output_name); });
+    return std::any_of(open_inputs.begin(), open_inputs.end(), [&](const OpenInput& in) {
+        return equal_ignoring_case(in.name, output_name) &&
+               (in.profile == nullptr || in.profile->makes_sound);
+    });
 }
 
 } // namespace etude

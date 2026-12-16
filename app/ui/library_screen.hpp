@@ -374,6 +374,7 @@ class LibraryScreen {
     void take_model(const UiModel& model, const LibraryCatalogue& cat, bool listing);
     Edit edit_ = Edit::None;
     osk::Keyboard keyboard_;
+    osk::FieldEdits edits_; // Undo and Redo of the search or the name being typed
     bool keys_ = false; // the on-screen keyboard is wanted: the field was focused by a finger
     float keyboard_full_ = 0.0f; // the keyboard's height when all the way up
     float keyboard_h_ = 0.0f;    // and as it is drawn

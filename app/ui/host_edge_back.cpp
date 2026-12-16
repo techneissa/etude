@@ -110,7 +110,7 @@ bool Ui::Impl::fire_edge_back(DrawFrame& d, EdgeTarget target) {
     case EdgeTarget::Settings:
         if (sheet.back() ||
             (sheet.page() == Page::About && d.k.about != nullptr &&
-             song_sources_back(*d.k.about)) ||
+             (versions_back(*d.k.about) || song_sources_back(*d.k.about))) ||
             (sheet.page() == Page::AddSongs && d.k.sources != nullptr &&
              find_songs_back(*d.k.sources))) {
             return false;

@@ -20,19 +20,7 @@ namespace {
 // White keys below each pitch class within its octave (a black key counts those below it).
 constexpr std::array<int, 12> kWhitesBelow = {0, 1, 1, 2, 2, 3, 4, 4, 5, 5, 6, 6};
 
-// Only entries with a source go here (the maker's manual or MIDI implementation chart). A model
-// whose key range or names are not sourced is left to the setup wizard.
-constexpr std::array kProfiles = {
-    // 61 keys, 36..96: PSR-E383 Reference Manual, function 003. Yamaha's vendor id is 0499.
-    // The PSR-E383's USB product id isn't known yet ({0x0499, 0x????}); `midi-ports` prints it when
-    // run with the real keyboard. Until then it is matched by name only, and only if the name
-    // names the model.
-    KeyboardProfile{"Yamaha PSR-E383", kRange61, {}, {"PSR-E383"}},
-};
-
 } // namespace
-
-std::span<const KeyboardProfile> builtin_keyboard_profiles() { return kProfiles; }
 
 const KeyboardProfile* find_profile(std::string_view device_name) {
     KeyboardIdentity id;

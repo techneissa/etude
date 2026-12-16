@@ -294,6 +294,12 @@ ReleaseInfoResult parse_release_info(std::string_view json) {
     if (!size->is_number || info.size == 0 || info.size > kMaxReleaseBytes) {
         return fail(ReleaseInfoError::BadField, "size");
     }
+    if (const Value* format = find(members, "data_format"); format != nullptr) {
+        if (!format->is_number || format->number == 0 || format->number > kMaxDataFormat) {
+            return fail(ReleaseInfoError::BadField, "data_format");
+        }
+        info.data_format = static_cast<std::uint32_t>(format->number);
+    }
     if (!parse_release_version(info.version)) {
         return fail(ReleaseInfoError::BadField, "version");
     }

@@ -14,7 +14,7 @@
 #
 #   etude-<version>-macos-arm64.zip         one top folder, etude.app
 #   etude-<version>-macos-arm64.zip.sha256  the usual "<hash>  <file>" line
-#   release-macos.json                        version, os, arch, min_os, file, sha256, size
+#   release-macos.json                        version, os, arch, min_os, file, sha256, size, data_format
 #
 # The version is the one the built app reports (`etude --version`, X.Y.Z or X.Y.Z-beta.N);
 # --expect-version (a release tag without its "v") stops the run when they differ. --min-os is the oldest macOS the program runs
@@ -99,6 +99,11 @@ if [[ -n "$EXPECT_VERSION" && "$EXPECT_VERSION" != "$VERSION" ]]; then
     die "this build is version $VERSION but $EXPECT_VERSION was expected: change the project version in CMakeLists.txt, or tag the right commit"
 fi
 ok "version $VERSION"
+# The format of the player's data this build reads and writes (a whole number, from 1): release.json
+# states it, so going back to a version that cannot read today's data is told to the player.
+DATA_FORMAT="$("$PROGRAM" --data-format)"
+[[ "$DATA_FORMAT" =~ ^[1-9][0-9]{0,5}$ ]] || die "'etude --data-format' printed '$DATA_FORMAT', not a whole number from 1"
+ok "data format $DATA_FORMAT"
 
 if [[ -z "$MIN_OS" ]]; then
     MIN_OS="$(xcrun vtool -show-build "$PROGRAM" 2>/dev/null | awk '$1 == "minos" { print $2; exit }' || true)"
@@ -175,8 +180,8 @@ run ditto -c -k --keepParent "$APP" "$OUT_DIR/$NAME"
 HASH="$(shasum -a 256 "$OUT_DIR/$NAME" | cut -d' ' -f1)"
 SIZE="$(wc -c <"$OUT_DIR/$NAME" | tr -d ' ')"
 printf '%s  %s\n' "$HASH" "$NAME" >"$OUT_DIR/$NAME.sha256"
-printf '{\n  "version": "%s",\n  "os": "%s",\n  "arch": "%s",\n  "min_os": "%s",\n  "file": "%s",\n  "sha256": "%s",\n  "size": %s\n}\n' \
-    "$VERSION" "$OS_NAME" "$ARCH" "$MIN_OS" "$NAME" "$HASH" "$SIZE" >"$OUT_DIR/release-macos.json"
+printf '{\n  "version": "%s",\n  "os": "%s",\n  "arch": "%s",\n  "min_os": "%s",\n  "file": "%s",\n  "sha256": "%s",\n  "size": %s,\n  "data_format": %s\n}\n' \
+    "$VERSION" "$OS_NAME" "$ARCH" "$MIN_OS" "$NAME" "$HASH" "$SIZE" "$DATA_FORMAT" >"$OUT_DIR/release-macos.json"
 rm -rf "$STAGE"
 ok "$OUT_DIR/$NAME ($SIZE bytes, sha256 $HASH)"
 

@@ -23,6 +23,9 @@ struct EngraveOptions {
     // Wider spacing, fewer bars per system: room across for note names.
     float spacing_linear = 0.0f;
     float spacing_non_linear = 0.0f;
+    // The score must come out on one system: the worker engraves a wider page until it does, and
+    // the view draws it smaller to fit (the settings preview).
+    bool one_line = false;
     SheetBarNumbers bar_numbers = SheetBarNumbers::Off;
     SheetMarkingFilter markings;
 };

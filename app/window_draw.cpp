@@ -483,7 +483,7 @@ void WindowState::draw_ui(FrameCtx& ctx) {
     info.run = results_card ? nullptr : &shown_run();
     info.order_demo = opt.order_demo;
     info.device_check = device_check.open() ? &device_check.check() : nullptr;
-    info.octave_offset = model.look.octave_offset();
+    info.keyboard_setup = keyboard_setup_view();
     info.crash = crash.view();
     info.whats_new = whats_new_up ? &whats_new : nullptr;
     fill_replay_info(info);
@@ -499,6 +499,7 @@ void WindowState::draw_ui(FrameCtx& ctx) {
     }
     profile_choice(profile_pick);
     answer_device_check(ui.take_device_check_choice());
+    shift_keyboard(ui.take_keyboard_shift());
     crash.answer(ui.take_crash_choice(), [](const std::string& url) { return SDL_OpenURL(url.c_str()); });
     track_crash_state();
     if (ui.take_whats_new_closed()) {

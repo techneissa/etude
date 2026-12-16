@@ -439,6 +439,49 @@ const LatestRelease* release_to_offer(std::span<const LatestRelease> releases,
     return best;
 }
 
+const LatestRelease* release_to_leave_beta(std::span<const LatestRelease> releases,
+                                           std::string_view installed) {
+    const std::optional<SemVer> running = parse_release_version(installed);
+    if (!running || running->prerelease.empty()) {
+        return nullptr;
+    }
+    const LatestRelease* best = nullptr;
+    for (const LatestRelease& release : releases) {
+        const std::optional<SemVer> version = parse_release_version(release.version);
+        if (!version || !version->prerelease.empty() ||
+            compare_versions(release.version, installed) != VersionOrder::Older) {
+            continue;
+        }
+        if (best == nullptr || compare_versions(release.version, best->version) == VersionOrder::Newer) {
+            best = &release;
+        }
+    }
+    return best;
+}
+
+std::vector<const LatestRelease*> release_choices(std::span<const LatestRelease> releases,
+                                                  std::string_view installed, bool betas,
+                                                  std::size_t max) {
+    std::vector<const LatestRelease*> listed;
+    for (const LatestRelease& release : releases) {
+        const std::optional<SemVer> version = parse_release_version(release.version);
+        const bool running = release.version == installed;
+        const bool seen = std::any_of(listed.begin(), listed.end(), [&](const LatestRelease* l) {
+            return l->version == release.version;
+        });
+        if (version && !seen && (betas || version->prerelease.empty() || running)) {
+            listed.push_back(&release);
+        }
+    }
+    std::stable_sort(listed.begin(), listed.end(), [](const LatestRelease* a, const LatestRelease* b) {
+        return compare_versions(a->version, b->version) == VersionOrder::Newer;
+    });
+    if (listed.size() > max) {
+        listed.resize(max);
+    }
+    return listed;
+}
+
 std::vector<const LatestRelease*> releases_since(std::span<const LatestRelease> releases,
                                                  std::string_view last_run,
                                                  std::string_view current) {

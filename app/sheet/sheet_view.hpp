@@ -115,6 +115,11 @@ class SheetView {
                         bool reduced_effects);
     // True while the preview's engraving or visible system picture is still in flight.
     bool preview_pending() const;
+    // True while the engraving on screen is not the one now wanted (a setting or the size changed):
+    // its replacement is asked for or on its way.
+    bool preview_replacing() const;
+    // How many engravings have taken over from another: a change says the picture just swapped.
+    std::uint32_t engraving_swaps() const { return swaps_; }
     SDL_FColor paper() const;
     // Draws the paper, the systems and the cursor into `shown.sheet`.
     void draw(const SheetPlan& shown);
@@ -236,6 +241,8 @@ class SheetView {
     bool answered_ = false;
     bool offered_ = false;
     std::string reason_;
+    bool one_line_ = false;   // a preview: engraved on one system (EngraveOptions::one_line)
+    std::uint32_t swaps_ = 0;
     int failed_pictures_ = 0; // in a row: a picture not drawn or a texture not made
     Engraving front_; // on screen
     Engraving back_;  // being prepared

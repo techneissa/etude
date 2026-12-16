@@ -76,6 +76,7 @@ add_library(etude_core
   src/key_state.cpp
   src/keyboard.cpp
   src/keyboard_identity.cpp
+  src/keyboard_profiles.cpp
   src/keyboard_view.cpp
   src/latency_stats.cpp
   src/leaderboard.cpp

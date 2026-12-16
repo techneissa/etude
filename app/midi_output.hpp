@@ -20,10 +20,10 @@
 namespace etude::app {
 
 // A SoundSink that writes MIDI to the output port of the piano. Which port: the one whose name is
-// a known keyboard's or the name of an open MIDI input (is_piano_output). With no such port every
-// call does nothing, so it can sit in front of a silent sink. The frame thread uses it for the
-// player's notes and for update(); `play` may run on another thread (the song's MIDI sender), so
-// every call that writes to the port or the note memory takes one lock.
+// a known keyboard's that makes sound or the name of an open MIDI input (is_piano_output). With no
+// such port every call does nothing, so it can sit in front of a silent sink. The frame thread uses
+// it for the player's notes and for update(); `play` may run on another thread (the song's MIDI
+// sender), so every call that writes to the port or the note memory takes one lock.
 //
 // Finding and opening the port is the MIDI watcher thread's work (MidiInput::add_port_task with
 // port_task()): it lists the output ports after each scan of the inputs, opens the piano's, and
@@ -52,7 +52,7 @@ class MidiOutput final : public SoundSink {
     // `ports` the player's choice of output applies: a named port that is listed is the one opened,
     // whatever it is called; otherwise (Auto, or the name gone) the piano's, and the lists of
     // outputs are published for the settings page.
-    std::function<void(std::span<const std::string>)>
+    std::function<void(std::span<const OpenInput>)>
     port_task(std::shared_ptr<MidiPorts> ports = nullptr);
 
     bool connected() const { return out_ != nullptr; }
@@ -78,9 +78,9 @@ class MidiOutput final : public SoundSink {
     void play_locked(const PlaybackMessage& message);
     void reset_port_locked();
 
-    struct Port;    // an open libremidi output port (midi_output.cpp)
-    struct Link;    // what the watcher thread and this object share
-    class Scanner;  // the watcher thread's: its observer and the port it opened
+    struct Port;   // an open libremidi output port (midi_output.cpp)
+    struct Link;   // what the watcher thread and this object share
+    class Scanner; // the watcher thread's: its observer and the port it opened
 
     mutable std::mutex mutex_; // out_ (when it is reset or sent to), sounding_, pedal_, used_
     std::shared_ptr<Link> link_;

@@ -655,6 +655,10 @@ struct WindowState : WindowBase {
     void follow_midi_ports();
     void take_dev_keyboards();
     void answer_device_check(etude::app::ui::DeviceCheckChoice choice);
+    // The keyboard's range and octave shift for the card, the keyboard control and Settings > Input;
+    // and the octaves the player asked to shift it by (for this session, never saved).
+    etude::app::ui::KeyboardSetupView keyboard_setup_view() const;
+    void shift_keyboard(int octaves);
     void track_crash_state();
 
     // The frame: update (window_frame.cpp), then draw and present (window_draw.cpp).

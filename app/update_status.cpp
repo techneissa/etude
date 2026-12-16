@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "update_status.hpp"
 
+#include "etude/semver.hpp"
 #include "etude/update_feed.hpp"
 
 #include <algorithm>
+#include <ctime>
 
 namespace etude::app {
 
@@ -13,6 +15,8 @@ namespace {
 
 // A stored time this far ahead of the clock is not a time that happened.
 constexpr std::int64_t kClockSlackS = 60;
+
+bool is_beta(std::string_view version) { return version.find("-beta.") != std::string_view::npos; }
 
 } // namespace
 
@@ -27,9 +31,10 @@ std::string update_status_text(const ui::UpdateView& view) {
     case UpdatePhase::UpToDate:
         return "Up to date";
     case UpdatePhase::Available:
-        return "Version " + view.version + " available";
+        return view.going_back ? "Stable version " + view.version + " available"
+                               : (is_beta(view.version) ? "Beta version " : "Version ") + view.version + " available";
     case UpdatePhase::Downloading:
-        return "Downloading version " + view.version;
+        return "Downloading " + std::string(is_beta(view.version) ? "beta " : "") + "version " + view.version;
     case UpdatePhase::Installing:
         return "Installing…";
     case UpdatePhase::Failed:
@@ -148,9 +153,9 @@ FailureText space_failure_text(std::uint64_t needed_bytes) {
     return {"Not enough space: needs " + std::to_string(mb) + " MB", "Not enough space"};
 }
 
-FailureText helper_failure_text(std::string_view version, std::string_view reason) {
-    const std::string head = version.empty() ? std::string("Update failed")
-                                             : "Update to " + std::string(version) + " failed";
+FailureText helper_failure_text(std::string_view version, std::string_view reason, bool going_back) {
+    const std::string what = going_back ? "Going back" : "Update";
+    const std::string head = version.empty() ? what + " failed" : what + " to " + std::string(version) + " failed";
     FailureText out;
     out.full = reason.empty() ? head : head + ": " + std::string(reason);
     if (has(reason, "No space left")) {
@@ -173,7 +178,34 @@ FailureText update_status_failure(const UpdateStatus& status) {
     if (status.state != UpdateState::RolledBack && status.state != UpdateState::Failed) {
         return {};
     }
-    return helper_failure_text(status.version, status.reason);
+    return helper_failure_text(status.version, status.reason,
+                               compare_versions(status.version, status.from) == VersionOrder::Older);
+}
+
+std::string older_blocked_text(bool backups_kept) {
+    return backups_kept ? "Can't go back: no backup of your data from before the update. You can download it from GitHub."
+                        : "Can't go back: this version may not read your data. You can download it from GitHub.";
+}
+
+std::string backup_time_text(std::int64_t unix_s) {
+    const std::time_t t = static_cast<std::time_t>(unix_s);
+    std::tm local{};
+    ::localtime_r(&t, &local);
+    char text[32] = {};
+    std::strftime(text, sizeof text, "%d %b, %H:%M", &local);
+    return text;
+}
+
+std::string go_back_text(const ui::VersionChoice& choice, std::string_view running) {
+    const std::string version = choice.version;
+    const std::string safe = " If " + version + " does not start, Etude goes back to version " + std::string(running) +
+                             " with your data as it is now.";
+    if (choice.data == OlderData::Restore) {
+        return "Etude restarts on version " + version + ", with your runs, scores and settings as they were on " +
+               backup_time_text(choice.backup_s) + ", when you updated from it. Everything you practised since is lost." +
+               safe;
+    }
+    return "Etude restarts on version " + version + ". Your runs, scores and settings stay as they are." + safe;
 }
 
 bool auto_check_due(bool enabled, std::int64_t now_s, std::int64_t last_ok_s,

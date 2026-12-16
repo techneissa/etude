@@ -184,6 +184,56 @@ TEST_CASE("keyboard identity: a USB id first, a model name on word edges, never 
     REQUIRE(built_in.profile != nullptr);
     CHECK(built_in.profile->range.lowest == 36);
     CHECK(built_in.profile->range.highest == 96);
+    // The real PSR-E383 on USB: only a generic name, so its USB id picks the profile.
+    KeyboardIdentity usb;
+    usb.port_name = "Digital Keyboard MIDI 1";
+    usb.device_name = "Digital Keyboard";
+    usb.manufacturer = "Yamaha Corp.";
+    usb.usb_vendor = 0x0499;
+    usb.usb_product = 0x1710;
+    const auto by_id = match_keyboard(usb);
+    REQUIRE(by_id.profile != nullptr);
+    CHECK(by_id.profile->range.key_count() == 61);
+    usb.usb_product = 0x1744; // another Yamaha keyboard with the same generic name
+    CHECK(match_keyboard(usb).profile == nullptr);
+}
+
+TEST_CASE("keyboard table: real ports find their keyboard by USB id or name, never by a guess") {
+    struct Case {
+        const char* port;
+        std::uint16_t vendor;
+        std::uint16_t product;
+        KeyboardMatchReason reason; // UsbId or Name: found; anything else: unknown keyboard
+        int keys;
+    };
+    using R = KeyboardMatchReason;
+    const Case cases[] = {
+        {"Digital Keyboard MIDI 1", 0x0499, 0x1710, R::UsbId, 61}, // id, generic name
+        {"MPK25 MIDI Keyboard", 0x09e8, 0x0071, R::UsbId, 25},
+        {"Axiom 61", 0x0763, 0x202e, R::UsbId, 61}, // a second id
+        {"JUPITER-80", 0, 0, R::Name, 76},
+        {"MPK Mini Mk II MIDI Controller", 0, 0, R::Name, 25}, // not ambiguous with MPK Mini
+        {"Nord Stage 2", 0x0ffc, 0x0021, R::NoMatch, 0},       // id of 88, 76, 73 keys
+        {"Digital Keyboard MIDI 1", 0x0499, 0x1744, R::GenericName, 0}, // another Yamaha
+        {"USB MIDI Keyboard", 0, 0, R::GenericName, 0},
+    };
+    for (const Case& c : cases) {
+        KeyboardIdentity id;
+        id.port_name = c.port;
+        if (c.vendor != 0) {
+            id.usb_vendor = c.vendor;
+            id.usb_product = c.product;
+        }
+        const KeyboardMatch m = match_keyboard(id);
+        CAPTURE(c.port);
+        if (c.reason == R::UsbId || c.reason == R::Name) {
+            REQUIRE(m.profile != nullptr);
+            CHECK(m.reason == c.reason);
+            CHECK(m.profile->range.key_count() == c.keys);
+        } else {
+            CHECK(m.profile == nullptr);
+        }
+    }
 }
 
 // ---- The octave offer

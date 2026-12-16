@@ -64,7 +64,7 @@ void remove_request(int update_fd) {
     }
 }
 
-std::string take_request(const Context& c, int update_fd, std::string& error) {
+UpdateRequest take_request(const Context& c, int update_fd, std::string& error) {
     error.clear();
     PlainFile file = open_plain_file(update_fd, kRequestFile, app_file_limits(c, kMaxSmallFile));
     if (file.status == OpenStatus::Missing) {
@@ -83,15 +83,13 @@ std::string take_request(const Context& c, int update_fd, std::string& error) {
         error = "the request could not be read: " + why;
         return {};
     }
-    const std::string line = text.substr(0, text.find('\n'));
-    constexpr std::string_view kKey = "version=";
-    if (line.compare(0, kKey.size(), kKey) != 0 ||
-        format_update_request(line.substr(kKey.size())).empty() ||
-        text != format_update_request(line.substr(kKey.size()))) {
-        error = "the request is not `version=<release version>` and nothing else";
+    UpdateRequest request;
+    if (!parse_update_request(text, request)) {
+        error = "the request is not `version=<release version>` (with `older=yes` and `data=restore` only "
+                "for an older one) and nothing else";
         return {};
     }
-    return line.substr(kKey.size());
+    return request;
 }
 
 bool ready_for(const Context& c, int update_fd, const std::string& version) {

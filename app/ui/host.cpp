@@ -258,6 +258,7 @@ Ui::Ui(SDL_Window* window, SDL_Renderer* renderer) : impl_(std::make_unique<Impl
     io.LogFilename = nullptr;
     io.ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;
     ImGui_ImplSDL3_InitForSDLRenderer(window, renderer);
+    osk::guard_text_input();
     ImGui_ImplSDLRenderer3_Init(renderer);
 
     add_ui_fonts(impl_->kit);
@@ -339,6 +340,9 @@ bool Ui::process_event(const SDL_Event& event, std::int64_t now_ns) {
     switch (event.type) {
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
     case SDL_EVENT_FINGER_DOWN:
+        if (event.type == SDL_EVENT_FINGER_DOWN && is_screen_touch(event.tfinger.touchID)) {
+            osk::note_finger();
+        }
         impl_->last_touch = static_cast<double>(now_ns) * 1e-9;
         break;
     default:
@@ -373,7 +377,8 @@ bool Ui::owns_point(float nx, float ny) const {
 }
 
 bool Ui::blocks_key_presses() const {
-    return impl_->scale_pill.open() || impl_->celebration.up() || impl_->whats_new.up();
+    return impl_->scale_pill.open() || impl_->keyboard_control.open() || impl_->celebration.up() ||
+           impl_->whats_new.up();
 }
 
 bool Ui::panel_open() const {
@@ -482,6 +487,10 @@ bool Ui::close_band_overlay() {
         impl_->scale_pill.close();
         return true;
     }
+    if (impl_->keyboard_control.open()) {
+        impl_->keyboard_control.close();
+        return true;
+    }
     if (impl_->top_menu.open()) {
         impl_->top_menu.close();
         return true;
@@ -502,6 +511,12 @@ CardChoice Ui::take_results_choice() {
     const CardChoice c = impl_->results_choice;
     impl_->results_choice = {};
     return c;
+}
+
+int Ui::take_keyboard_shift() {
+    const int asked = impl_->kit.keyboard_shift_asked;
+    impl_->kit.keyboard_shift_asked = 0;
+    return asked;
 }
 
 DeviceCheckChoice Ui::take_device_check_choice() {

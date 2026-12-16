@@ -438,7 +438,8 @@ void ProfileUi::start_sheet(const Profile* edit, int goal_minutes) {
     goal_ = goal_minutes;
     focused_ = true;
     keys_ = osk::by_touch() && edit == nullptr; // an edit starts with the keyboard down: a tap on the name raises it
-    keyboard_.reset();
+    keyboard_.reset(true);
+    ++name_gen_;
     osk::set_field_open(osk::Owner::ProfileName, true);
     panel_ = false;
     editing_ = false;
@@ -519,7 +520,11 @@ void ProfileUi::draw_sheet_head(Kit& k, ImDrawList* dl, const ProfileSheetPlan& 
 // The name field: a tap raises the keyboard under a finger; a name another profile has says so.
 void ProfileUi::draw_name_field(Kit& k, ImDrawList* dl, const ProfileInfo& info,
                                 const ProfileSheetPlan& plan) {
-    const bool pressed = press_area(k, "##profile-name", plan.field);
+    const float clear_w = osk::clear_room(k, !name_.empty());
+    const bool pressed = press_area(
+        k, "##profile-name", {plan.field.x0, plan.field.y0, plan.field.x1 - clear_w, plan.field.y1});
+    const osk::FieldPress press = osk::field_press(k, pressed);
+    name_edits_.press(press.hold, plan.field);
     State st = item_state(k, false);
     st.focus = st.focus || focused_;
     draw_state(k, dl, "##profile-name", plan.field, plan.field, st, Idle::Fill);
@@ -530,17 +535,19 @@ void ProfileUi::draw_name_field(Kit& k, ImDrawList* dl, const ProfileInfo& info,
     const float inner = k.s(tok::kS3);
     const float note_w =
         taken ? label_width(k.regular, k.s(tok::kCaption), "Name in use") + inner : 0.0f;
-    osk::field_text(k, dl, {plan.field.x0 + inner, plan.field.y0, plan.field.x1 - inner - note_w, plan.field.y1},
+    const float right = plan.field.x1 - std::max(inner, clear_w);
+    osk::field_text(k, dl, {plan.field.x0 + inner, plan.field.y0, right - note_w, plan.field.y1},
                     name_, "Name", focused_, pt::kNameText);
     if (taken) {
         label_at(k, dl, k.regular, k.s(tok::kCaption),
-                 {plan.field.x1 - note_w - inner * 0.5f, plan.field.y0, plan.field.x1 - inner, plan.field.y1},
+                 {right - note_w - inner * 0.5f, plan.field.y0, right, plan.field.y1},
                  LabelAlign::Right, col::kWarning, "Name in use");
     }
-    if (tapped(pressed)) {
+    osk::field_clear(k, "##profile-name-clear", plan.field, name_);
+    if (press.tap) {
         focused_ = true;
         keys_ = osk::by_touch();
-        keyboard_.reset();
+        keyboard_.reset(true);
     }
 }
 
@@ -640,6 +647,8 @@ void ProfileUi::draw_sheet(Kit& k, const ProfileInfo& info, const Box& display, 
     if (typed.any) {
         keys_ = false; // a computer keyboard is in use: the on-screen one steps aside
     }
+    name_edits_.follow(true, name_gen_);
+    name_edits_.observe(name_);
     const float full = profile_keyboard_height(display.x1, display.y1, k.u, k.u_min);
     const float shown = full * keyboard_.step(k, keys_);
     const float keys_top = keys_ ? display.y1 - full : display.y1 - shown;
@@ -669,7 +678,11 @@ void ProfileUi::draw_sheet(Kit& k, const ProfileInfo& info, const Box& display, 
         const bool done = keyboard_.draw(k, {0.0f, display.y1 - shown, display.x1, display.y1}, full,
                                          name_, rules);
         save = save || (done && can_save);
+        if (keyboard_.take_hide()) {
+            keys_ = false;
+        }
     }
+    name_edits_.draw(k, name_, {display.x0, display.y0, display.x1, keys_top});
     save = save || (typed.done && can_save);
     if (save) {
         save_sheet(info, plan.goal);

@@ -45,19 +45,22 @@ std::string went_back_text(const PendingUpdate& s, const std::string& reason, co
     return text;
 }
 
-// The data of the old version, put back as the app's user. "" when it is, or when there was none.
-std::string restore_as_app(const Context& c, const Service& service, const PendingUpdate& s) {
-    if (!s.backed_up) {
-        return {};
-    }
-    const std::string folder = data_folder_for(c, service, s.unit);
+// The data of `version`, put back from its backup as the app's user. "" when it is.
+std::string restore_version_as_app(const Context& c, const Service& service, const std::string& unit,
+                                   const std::string& version) {
+    const std::string folder = data_folder_for(c, service, unit);
     if (folder.empty()) {
         return "the data folder could not be found";
     }
     std::string error;
-    return run_as_user(c.user, c.data_timeout_s, [&] { return restore_data(folder, s.from); }, error)
+    return run_as_user(c.user, c.data_timeout_s, [&] { return restore_data(folder, version); }, error)
                ? std::string()
                : error;
+}
+
+// The data of the old version, put back as the app's user. "" when it is, or when there was none.
+std::string restore_as_app(const Context& c, const Service& service, const PendingUpdate& s) {
+    return s.backed_up ? restore_version_as_app(c, service, s.unit, s.from) : std::string();
 }
 
 // The newest version folder older than `from` that is neither `from` nor `to` and has a program in
@@ -110,7 +113,8 @@ PendingUpdate recover_damaged_state(const Context& c, const Service& service) {
     s.previous = earlier_version(c, from, to);
     s.unit = service.active_unit(); // the kiosk's own unit: a labwc install is stopped, and its data found, as itself
     if (s.unit.empty()) {
-        s.unit = "etude.service";
+        // Nothing runs: the desktop's unit when this Pi has one (its login user's home), else the kiosk's.
+        s.unit = service.installed("etude-desktop.service") ? "etude-desktop.service" : "etude.service";
     }
     s.reason = "the record of the update could not be read, and " + to + " had not said ready";
     const std::string folder = data_folder_for(c, service, s.unit);
@@ -139,6 +143,7 @@ bool roll_back(const Context& c, const Service& service, PendingUpdate s, const 
                RollBackMode mode) {
     s.phase = UpdatePhase::RollingBack;
     s.reason = reason;
+    s.data_from.clear(); // the old version's data comes back now, whatever was meant for the new one
     save_or_note(c, s);
     std::string error;
     // A going back that cannot be done (the old version is gone, a link cannot be written) is a failed
@@ -355,8 +360,8 @@ int update_idle(const Context& c) {
         return 0;
     }
     const Service service(c);
-    for (const char* unit : {"etude.service", "etude-labwc.service"}) {
-        if (service.ended_by_stop(unit)) {
+    for (const std::string_view unit : kAppUnits) {
+        if (service.ended_by_stop(std::string(unit))) {
             return 1;
         }
     }
@@ -427,6 +432,17 @@ int count_start(const Context& c) {
     if (update.ok() && ready_for(c, update.get(), s.to)) {
         settle_ok(c, s);
         return 0;
+    }
+    // An older version on trial starts on its own data: the backup is put in here, before it runs, and
+    // again by the next start when this one was cut short. When it cannot be, the app does not start
+    // on the newer version's data; the trial is gone back from like a crash.
+    if (!s.data_from.empty()) {
+        const std::string why = restore_version_as_app(c, service, s.unit, s.data_from);
+        s.data_from.clear();
+        if (!why.empty() || !save_or_note(c, s)) {
+            note("the data of " + s.to + " could not be put back: " + (why.empty() ? "the state could not be saved" : why));
+            return kRestoreUnfinished;
+        }
     }
     ++s.starts;
     const bool counted = save_or_note(c, s);
@@ -575,7 +591,7 @@ int resume_boot(const Context& c) {
         if (s.phase == UpdatePhase::RollingBack) {
             // The data may only be put back while the app is not running; the start of the service
             // does it before the app starts (count), so here only when nothing runs.
-            if (!service.running("etude.service") && !service.running("etude-labwc.service")) {
+            if (service.active_unit().empty()) {
                 roll_back(c, service, s, s.reason);
             }
             return 0;

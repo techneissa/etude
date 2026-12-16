@@ -67,6 +67,7 @@ class SettingsSheet {
     int arm_frame_ = -10;
     bool reveal_rail_row_ = true; // scroll the rail to the chosen page on the next draw
     float rail_to_ = 0.0f;        // where the scrolling rail is heading: a row edge
+    bool close_asked_ = false;    // the Close Etude confirm is up
     bool rail_easing_ = false;    // it is on its way there
     bool raise_ = true;           // bring the scrim and the sheet to the front on the next draw
     // Each rail page's body content height (sheet_layout.hpp).

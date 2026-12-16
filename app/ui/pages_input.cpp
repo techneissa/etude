@@ -5,6 +5,7 @@
 #include "icons.hpp"
 #include "input_port.hpp"
 #include "item_probe.hpp"
+#include "keyboard_setup.hpp"
 #include "kit_buttons.hpp"
 #include "kit_colour.hpp"
 #include "kit_core.hpp"
@@ -36,56 +37,29 @@ namespace etude::app::ui {
 
 namespace {
 
-// The keyboard in use: Auto, a profile, or a key count by hand, as one row of choices.
+// The keyboard in use: a row that shows the choice (Auto, a model of the table, or Manual) and
+// opens the list of them under it, as the MIDI port rows do; a key count by hand follows Manual.
 void keyboard_rows(Kit& k, UiModel& model) {
     SessionState& s = model.session;
-    constexpr std::size_t kMaxProfiles = 6;
-    // The labels live as long as the app: the profiles are fixed.
-    static const struct Labels {
-        std::array<std::string, kMaxProfiles> text;
-        std::array<Seg, kMaxProfiles + 2> segs{};
-        std::size_t count = 0;
-        Labels() {
-            segs[count++] = {nullptr, "Auto"};
-            for (const KeyboardProfile& p : builtin_keyboard_profiles()) {
-                if (count > kMaxProfiles) {
-                    break;
-                }
-                std::string& t = text[count - 1];
-                t = p.name;
-                segs[count++] = {nullptr, t.c_str()};
-            }
-            segs[count++] = {nullptr, "Manual"};
-        }
-    } kLabels;
-    const std::span<const KeyboardProfile> profiles = builtin_keyboard_profiles();
-    const std::size_t shown_profiles = kLabels.count - 2;
-    // A saved profile this build does not list shows no choice, never a wrong one.
-    int current = s.keyboard == KeyboardChoice::Auto ? 0 : -1;
-    if (s.keyboard == KeyboardChoice::Manual) {
-        current = static_cast<int>(kLabels.count) - 1;
-    } else if (s.keyboard == KeyboardChoice::Profile) {
-        for (std::size_t i = 0; i < shown_profiles; ++i) {
-            if (profiles[i].name == s.keyboard_name) {
-                current = static_cast<int>(i) + 1;
-            }
-        }
-    }
     catalogue_sweep::drawn(Setting::KeyboardProfile);
-    if (segmented(k, "keyboard", nullptr, nullptr,
-                  std::span<const Seg>(kLabels.segs.data(), kLabels.count), &current)) {
-        if (current == 0) {
-            s.keyboard = KeyboardChoice::Auto;
-        } else if (static_cast<std::size_t>(current) == kLabels.count - 1) {
-            s.keyboard = KeyboardChoice::Manual;
-        } else {
-            const KeyboardProfile& p = profiles[static_cast<std::size_t>(current) - 1];
-            s.keyboard = KeyboardChoice::Profile;
-            s.keyboard_name = std::string(p.name);
-            s.keyboard_lowest = p.range.lowest;
-            s.keyboard_highest = p.range.highest;
-        }
+    // Open or shut, kept by ImGui.
+    ImGui::PushID("##keyboard-choice-row");
+    ImGuiStorage* store = ImGui::GetStateStorage();
+    const ImGuiID open_id = ImGui::GetID("##open");
+    bool open = store->GetBool(open_id, false);
+    const ImGuiID fresh_id = ImGui::GetID("##fresh");
+    if (nav_row(k, icon::kKeyboard, "Keyboard", keyboard_choice_words(s))) {
+        open = !open;
+        store->SetBool(fresh_id, open); // a list just opened scrolls to the current choice
     }
+    probe::add_rect("##sheet-keyboard-choice", ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+    const bool fresh = store->GetBool(fresh_id, false);
+    store->SetBool(fresh_id, false);
+    if (open && keyboard_choice_list(k, model, fresh)) {
+        open = false;
+    }
+    store->SetBool(open_id, open);
+    ImGui::PopID();
     if (s.keyboard == KeyboardChoice::Manual) {
         const KeyRange sizes[4] = {kRange88, kRange76, kRange61, kRange49};
         int size = -1;
@@ -101,6 +75,21 @@ void keyboard_rows(Kit& k, UiModel& model) {
             s.keyboard_highest = sizes[size].highest;
         }
     }
+}
+
+// The keyboard's own octave button, told to the app for this session: the screen keyboard and the
+// keys expected follow what the keyboard sends. Never saved.
+void octave_shift_rows(Kit& k) {
+    if (k.keyboard_setup == nullptr) {
+        return;
+    }
+    const KeyboardSetupView& v = *k.keyboard_setup;
+    char words[16];
+    octave_shift_words(v.shift_octaves, words, sizeof words);
+    const int step = stepper_text_row(k, icon::kKeyboard, "Octave shift", words, v.can_shift_down,
+                                      v.can_shift_up);
+    k.keyboard_shift_asked += step;
+    help_text(k, "For this session only: Etude does not save it.", col::kText3, 1);
 }
 
 // ---- Input
@@ -343,6 +332,7 @@ void page_input(Kit& k, UiModel& model, int columns, ImVec2 body) {
         latency_row(k, app);
         section(k, "Keyboard");
         keyboard_rows(k, model);
+        octave_shift_rows(k);
         port_and_check_rows(k, model);
         section(k, "ABC tunes");
         abc_row(k, app);
@@ -362,6 +352,7 @@ void page_input(Kit& k, UiModel& model, int columns, ImVec2 body) {
             source_row(k, app);
             section(k, "Keyboard");
             keyboard_rows(k, model);
+            octave_shift_rows(k);
             cols.next();
             port_and_check_rows(k, model);
             latency_row(k, app);

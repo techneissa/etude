@@ -14,6 +14,7 @@
 #pragma once
 
 #include "page_ids.hpp"
+#include "etude/editor_layout.hpp"
 #include "tokens.hpp"
 
 #include <algorithm>
@@ -68,21 +69,23 @@ struct RailLayout {
     bool scrolls = false; // the rows do not all fit in `view_h`
 };
 
-inline RailLayout rail_layout(float sheet_w, float sheet_h, int rows, float u) {
+// `close`: one more row after the pages, set apart by `kDestructiveGap` (Close Etude).
+inline RailLayout rail_layout(float sheet_w, float sheet_h, int rows, float u, bool close = false) {
     RailLayout r;
     r.wide = sheet_w >= kRailWideFrom * u;
     r.w = (r.wide ? kRailWideW : kRailNarrowW) * u;
     r.pad = tok::kS2 * u;
     r.row_h = (tok::kCell + (r.wide ? 0.0f : kRailCaptionExtra)) * u;
     const float room = std::max(0.0f, sheet_h - 2.0f * r.pad);
-    r.content_h = r.row_h * static_cast<float>(std::max(rows, 0));
+    rows = std::max(rows, 0) + (close ? 1 : 0);
+    r.content_h = r.row_h * static_cast<float>(rows) + (close ? kDestructiveGap * u : 0.0f);
     r.scrolls = r.content_h > room;
     if (r.scrolls) {
         r.rows_in_view = std::max(1, static_cast<int>(std::floor(room / r.row_h)));
         r.view_h = r.row_h * static_cast<float>(r.rows_in_view);
         r.lead = std::max(0.0f, std::floor((room - r.view_h) * 0.5f));
     } else {
-        r.rows_in_view = std::max(rows, 0);
+        r.rows_in_view = rows;
         r.view_h = room;
     }
     return r;
@@ -240,11 +243,12 @@ inline PageArea page_area(const SheetFrame& sheet, const RailLayout& rail, float
 // a mostly empty card, but never taller than `cap` (the 620 pt x u cap and the window) and never
 // so short that the rail would scroll where the cap would not. `tallest_body` 0 or less (not
 // measured yet) or not finite keeps `cap`. Whole points.
-inline SheetFrame fit_sheet_height(const SheetFrame& cap, float tallest_body, int rail_rows, float u) {
+inline SheetFrame fit_sheet_height(const SheetFrame& cap, float tallest_body, int rail_rows, float u,
+                                   bool close = false) {
     if (!std::isfinite(tallest_body) || tallest_body <= 0.0f) {
         return cap;
     }
-    const RailLayout rail = rail_layout(cap.w, cap.h, rail_rows, u);
+    const RailLayout rail = rail_layout(cap.w, cap.h, rail_rows, u, close);
     const PageArea area = page_area(cap, rail, u);
     const float rail_h = rail.content_h + 2.0f * rail.pad;
     const float want = std::max(area.body_y + tallest_body + tok::kS3 * u, rail_h);

@@ -26,6 +26,7 @@ SupplementaryGroups=video render input audio
 LimitRTPRIO=60
 Environment=LIBSEAT_BACKEND=logind
 Environment=SDL_VIDEO_DRIVER=wayland
+Environment=ETUDE_KIOSK=1
 # Counts this start for an app update on trial (etude-update-helper count): a new version that
 # is started twice without saying ready is rolled back, before the app starts, across reboots too.
 # `sandboxed` runs it as a transient service under the update service's sandbox (helper/sandbox.hpp), and its

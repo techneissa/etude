@@ -12,6 +12,8 @@
 #include <cstddef>
 #include <string>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 namespace etude::app::ui::osk {
 
@@ -120,5 +122,57 @@ inline void erase_last(std::string& text) {
         text.pop_back();
     }
 }
+
+// What a field was typed to since it opened, for its Undo and Redo: every state the text was seen
+// in, one step for each change `observe` is told of (a frame's typing is one step; Clear is one
+// too). `undo` and `redo` put the text back; the oldest steps drop past `kSteps`.
+class TextHistory {
+  public:
+    static constexpr std::size_t kSteps = 64;
+    // Starts again from `text`: nothing to undo or redo.
+    void start(std::string_view text) {
+        undo_.clear();
+        redo_.clear();
+        now_.assign(text);
+    }
+    // The text as it is now; a change from the last call is a step.
+    void observe(const std::string& text) {
+        if (text == now_) {
+            return;
+        }
+        if (undo_.size() == kSteps) {
+            undo_.erase(undo_.begin());
+        }
+        undo_.push_back(std::move(now_));
+        redo_.clear();
+        now_ = text;
+    }
+    const std::string& now() const { return now_; }
+    bool can_undo() const { return !undo_.empty(); }
+    bool can_redo() const { return !redo_.empty(); }
+    void undo(std::string& text) {
+        if (undo_.empty()) {
+            return;
+        }
+        redo_.push_back(std::move(now_));
+        now_ = std::move(undo_.back());
+        undo_.pop_back();
+        text = now_;
+    }
+    void redo(std::string& text) {
+        if (redo_.empty()) {
+            return;
+        }
+        undo_.push_back(std::move(now_));
+        now_ = std::move(redo_.back());
+        redo_.pop_back();
+        text = now_;
+    }
+
+  private:
+    std::vector<std::string> undo_;
+    std::vector<std::string> redo_;
+    std::string now_;
+};
 
 } // namespace etude::app::ui::osk

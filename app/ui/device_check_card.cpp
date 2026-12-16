@@ -14,6 +14,7 @@
 #include "kit_label_stack.hpp"
 #include "kit_motion.hpp"
 #include "kit_text.hpp"
+#include "keyboard_setup.hpp"
 #include "tokens.hpp"
 #include "tokens_popup.hpp"
 
@@ -122,8 +123,9 @@ void draw_words(Kit& k, ImDrawList* dl, const DeviceLines& l, const Box& slot) {
 
 } // namespace
 
-DeviceCheckChoice DeviceCheckCard::draw(Kit& k, const etude::DeviceCheck* check,
-                                        const RectF& area, int octave_offset, bool allowed) {
+DeviceCheckChoice DeviceCheckCard::draw(Kit& k, UiModel& model, const etude::DeviceCheck* check,
+                                        const RectF& area, const KeyboardSetupView& setup,
+                                        const RectF& keep_clear, bool allowed) {
     const bool want = device_check_wanted(check != nullptr && !check->finished(), !allowed, false);
     wanted_ = want;
     shown_p_ = approach(shown_p_, want ? 1.0f : 0.0f, k.dt, tok::kMove);
@@ -131,7 +133,7 @@ DeviceCheckChoice DeviceCheckCard::draw(Kit& k, const etude::DeviceCheck* check,
     if (shown_p_ <= 0.0f || check == nullptr) {
         return DeviceCheckChoice::None;
     }
-    const DeviceCheckWords words = device_check_words(*check, octave_offset);
+    const DeviceCheckWords words = device_check_words(*check, setup.octave_offset);
     const bool waiting = check->step() == DeviceCheckStep::WaitingForKeyboard;
     const bool can_finish = check->step() == DeviceCheckStep::NoteSeen;
     // The popup rule: a wider window gets a larger card, title, detail and buttons.
@@ -144,11 +146,23 @@ DeviceCheckChoice DeviceCheckCard::draw(Kit& k, const etude::DeviceCheck* check,
     done_o.on = true;
     const float done_w = std::max(chip_width(k, done_o.icon, "Done"), done_o.width);
     const float card_w = tok::popup_width(tok::kDeviceCheckW, step, ImGui::GetIO().DisplaySize.x / k.u);
-    const float w = std::min(k.s(card_w), std::max(area.w - k.s(tok::kS5), 0.0f));
+    float w = std::min(k.s(card_w), std::max(area.w - k.s(tok::kS5), 0.0f));
+    if (!keep_clear.empty()) {
+        // Centred in the area, so the card's right edge stops a dead gap short of the button.
+        const float reach = 2.0f * (keep_clear.x - k.s(tok::kHitGap) - (area.x + area.w * 0.5f));
+        w = std::min(w, std::max(reach, 0.0f));
+    }
     const float room = w - 2.0f * pad - 2.0f * (hit + gap) - (can_finish ? done_w + gap : 0.0f);
     const DeviceLines lines = device_lines(k, words, step, std::max(room, 0.0f));
     const float row_h = lines.height(hit);
-    const float h = row_h + 2.0f * pad;
+    // With a keyboard found the card also draws it and its setup rows, as many as the note area
+    // holds (the keys, then the octave shift, then the input).
+    const bool with_setup = check->keyboard() != nullptr;
+    const float head_h = row_h + 2.0f * pad;
+    const KeyboardSetupPlan setup_plan =
+        plan_keyboard_setup(k, with_setup ? area.h - k.s(tok::kS5) - head_h - gap : 0.0f);
+    const float setup_h = with_setup ? gap + keyboard_setup_height(k, setup_plan) : 0.0f;
+    const float h = head_h + setup_h;
     const float t = ease_out(shown_p_);
     const float x = area.x + (area.w - w) * 0.5f;
     const float rest_y = area.y + std::max(0.0f, (area.h - h) * 0.5f);
@@ -185,6 +199,13 @@ DeviceCheckChoice DeviceCheckCard::draw(Kit& k, const etude::DeviceCheck* check,
         }
         const float text_x = left + hit + gap;
         draw_words(k, dl, lines, {text_x, top, text_x + std::max(room, 0.0f), top + row_h});
+        if (with_setup) {
+            // The keyboard drawn is the one followed: its profile's range, or the player's pick.
+            KeyboardSetupView shown = setup;
+            shown.range = check->keyboard()->range;
+            keyboard_setup(k, model, shown, {left, top + row_h + gap}, right - left, setup_plan,
+                           "check");
+        }
 
         dl->ChannelsSetCurrent(0);
         const ImVec2 wp = ImGui::GetWindowPos();

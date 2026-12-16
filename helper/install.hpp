@@ -24,10 +24,16 @@ struct StageResult {
     std::string error; // for the player: "the download did not pass its signature check"
 };
 
+// "" when a request for `version` may run while `running` runs (newer, or older and `older`: the player
+// confirmed going back), else why not. `restore` (the data of that version put back) needs a confirmed
+// going back.
+std::string order_problem(const std::string& version, const std::string& running, bool older,
+                          bool restore = false);
+
 // `update_fd` is the app's folder, open. `version` is the request's; `running` the version that is
-// current (an update must be newer). On success versions/<version> is a root-owned tree, whole.
+// current (newer, or older when `older`). On success versions/<version> is a root-owned tree, whole.
 StageResult stage_release(const Context& c, int update_fd, const std::string& version,
-                          const std::string& running);
+                          const std::string& running, bool older = false);
 
 // Removes what a failed install left of `version` under versions/.
 void discard_version(const Context& c, const std::string& version);

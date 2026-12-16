@@ -10,13 +10,15 @@
 namespace etude::helper {
 
 // What an update needs once its files are in versions/<version>: the app's update folder (open), the
-// version, the one running and the one before it.
+// version, the one running and the one before it. `data_from` is set for an older version whose data
+// is put back from its backup (the version whose backup it is: `version`); "" leaves the data as it is.
 struct InstallJob {
     const Context& c;
     int update_fd;
     std::string version;
     std::string running;
     std::string previous;
+    std::string data_from = {};
 };
 
 // Stop the app, back its data up, switch the links, start the new version and watch it (see

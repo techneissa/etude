@@ -30,7 +30,8 @@ namespace {
 // what the trainer uses, and pushes; no allocation, lock, or logging. The one exception: when the
 // frame loop is idle waiting for an event, wake_loop() pushes one SDL event to wake it.
 template <class Stream>
-void feed_stream(Stream& stream, std::span<const std::uint8_t> bytes, libremidi::timestamp time_ns) {
+void feed_stream(Stream& stream, std::span<const std::uint8_t> bytes,
+                 libremidi::timestamp time_ns) {
     ensure_realtime_callback_priority(ThreadPriority::RealtimeMidi);
     stream.splitter.feed(bytes);
     ChannelMessage msg;
@@ -92,7 +93,8 @@ void set_fake_clock_ns(std::int64_t ns) { g_fake_clock_ns.store(ns, std::memory_
 // a hung CoreMIDI call (see PortWatcher) never touches freed memory.
 struct MidiInput::Shared {
     Handover<OpenPorts> ports;
-    std::shared_ptr<MidiPorts> choice = std::make_shared<MidiPorts>(); // the player's pick of ports and the lists back
+    std::shared_ptr<MidiPorts> choice =
+        std::make_shared<MidiPorts>(); // the player's pick of ports and the lists back
     std::mutex tasks_mutex;
     std::vector<MidiInput::PortTask> tasks;
 };
@@ -211,7 +213,8 @@ class MidiInput::Opener {
     }
 
     // With a named input that is listed, the handle of the first port of that name.
-    std::optional<std::uint64_t> pinned_port(const std::vector<libremidi::input_port>& ports) const {
+    std::optional<std::uint64_t>
+    pinned_port(const std::vector<libremidi::input_port>& ports) const {
         std::vector<std::string> keys;
         std::vector<std::uint64_t> handles;
         for (const auto& port : ports) {
@@ -220,7 +223,8 @@ class MidiInput::Opener {
                 handles.push_back(port.port);
             }
         }
-        const int at = pinned_index(port_key(shared_->choice->input_choice()), keys);
+        const std::string chosen = port_key(shared_->choice->input_choice());
+        const int at = pinned_index(chosen, keys);
         if (at < 0) {
             return std::nullopt;
         }
@@ -236,10 +240,10 @@ class MidiInput::Opener {
         if (tasks.empty()) {
             return;
         }
-        std::vector<std::string> names;
+        std::vector<OpenInput> names;
         for (const auto& slot : slots_) {
             if (slot.in) {
-                names.push_back(slot.view.name);
+                names.push_back({slot.view.name, slot.view.match.profile});
             }
         }
         for (const auto& task : tasks) {
@@ -260,7 +264,7 @@ class MidiInput::Opener {
     // any.
     bool close_stale(const std::vector<libremidi::input_port>& ports,
                      const std::vector<PortIdentity>& identities,
-                     const std::optional<std::uint64_t>& pin) {
+                     const std::optional<std::uint64_t>& pin, bool none) {
         bool changed = false;
         // Close inputs whose port is gone. Ports are matched by handle, name and USB instance: the
         // handle alone can be reused by a different device on some backends, and a replug between
@@ -284,7 +288,7 @@ class MidiInput::Opener {
                         slot.view.name.c_str());
                 close_slot(slot);
                 changed = true;
-            } else if (pin && slot.port != *pin) {
+            } else if (none || (pin && slot.port != *pin)) {
                 SDL_Log("MIDI input closed, another is chosen: %s", slot.view.name.c_str());
                 close_slot(slot);
                 changed = true;
@@ -299,7 +303,9 @@ class MidiInput::Opener {
         // A named input that is listed is the only one held open (the first port of that name);
         // with Auto, or a name that is gone, every input is.
         const std::optional<std::uint64_t> pin = pinned_port(ports);
-        bool changed = close_stale(ports, identities, pin);
+        // On-screen keys only holds no input open at all.
+        const bool none = shared_->choice->input_choice() == kOnScreenKeysOnly;
+        bool changed = close_stale(ports, identities, pin, none);
 
         // Forget failed opens whose port is no longer listed.
         std::erase_if(failed_, [&ports](const FailedOpen& failed) {
@@ -316,7 +322,7 @@ class MidiInput::Opener {
                 continue;
             }
             const std::string name = label(port);
-            if (pin && port.port != *pin) {
+            if (none || (pin && port.port != *pin)) {
                 continue;
             }
             bool open = false;

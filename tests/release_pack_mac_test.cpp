@@ -25,11 +25,11 @@ namespace {
 bool have(const std::string& tool) { return shell("command -v " + tool).status == 0; }
 
 // A build folder as the script reads one: a program that reports its version, the piano samples and
-// the sheet music fonts. The program is a one-line script, which is all `--version` needs.
+// the sheet music fonts. The program is a small script, which is all `--version` and `--data-format` need.
 fs::path fake_build(const fs::path& dir, const std::string& version) {
     const fs::path program = dir / "app/etude";
     fs::create_directories(program.parent_path());
-    write_file(program, "#!/bin/sh\necho 'etude " + version + "'\n");
+    write_file(program, "#!/bin/sh\nif [ \"$1\" = --data-format ]; then echo 18; else echo 'etude " + version + "'; fi\n");
     ::chmod(program.c_str(), 0755);
     write_file(dir / "app/etude-piano.sf2", "sf2");
     write_file(dir / "app/verovio-data/Bravura.xml", "<xml/>");
@@ -85,6 +85,7 @@ TEST_CASE("release pack mac: the zip, signed with a test key by release-sign.sh,
     const std::string signature = read_file(dir.path / "out" / (name + ".minisig"));
     const ReleaseInfoResult info = parse_release_info(read_file(dir.path / "out/release-macos.json"));
     REQUIRE(info.ok());
+    CHECK(info.info.data_format == 18); // the data format the program reports
     CHECK(release_trusted_comment(info.info) == "etude 1.2.3 macos arm64");
     const std::span<const std::uint8_t> data(reinterpret_cast<const std::uint8_t*>(bytes.data()), bytes.size());
 

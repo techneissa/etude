@@ -29,6 +29,7 @@ SupplementaryGroups=video render input audio
 # NoNewPrivileges=yes).
 LimitRTPRIO=60
 Environment=SDL_VIDEO_DRIVER=kmsdrm
+Environment=ETUDE_KIOSK=1
 # Hypothesis to test: the GLES renderer is picked on its own under KMSDRM. Force it if it is not.
 #Environment=SDL_RENDER_DRIVER=opengles2
 # Counts this start for an app update on trial (etude-update-helper count): a new version that

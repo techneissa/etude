@@ -17,7 +17,7 @@
 namespace etude::app::ui {
 
 // One key of the on-screen keyboard: where it is and what it does.
-enum class KeyKind : unsigned char { Letter, Backspace, Layer, Clear, Space, Done };
+enum class KeyKind : unsigned char { Letter, Backspace, Layer, Space, Done, Hide, Shift };
 struct KeySpec {
     const char* text; // the character it types (Letter); null for the others
     float units;      // its width in key units
@@ -43,10 +43,13 @@ inline std::span<const KeyRow> keyboard_rows(Layer layer) {
         {"a", 1, KeyKind::Letter}, {"s", 1, KeyKind::Letter}, {"d", 1, KeyKind::Letter},
         {"f", 1, KeyKind::Letter}, {"g", 1, KeyKind::Letter}, {"h", 1, KeyKind::Letter},
         {"j", 1, KeyKind::Letter}, {"k", 1, KeyKind::Letter}, {"l", 1, KeyKind::Letter}};
+    // Shift and Backspace are 1.1 units: with them the row is 10.2 units, the most that still
+    // leaves each letter a 12 mm hit on a 7 inch panel (800x480).
     static constexpr KeySpec kL3[] = {
-        {"z", 1, KeyKind::Letter}, {"x", 1, KeyKind::Letter}, {"c", 1, KeyKind::Letter},
-        {"v", 1, KeyKind::Letter}, {"b", 1, KeyKind::Letter}, {"n", 1, KeyKind::Letter},
-        {"m", 1, KeyKind::Letter}, {"'", 1, KeyKind::Letter}, {nullptr, 1.5f, KeyKind::Backspace}};
+        {nullptr, 1.1f, KeyKind::Shift}, {"z", 1, KeyKind::Letter}, {"x", 1, KeyKind::Letter},
+        {"c", 1, KeyKind::Letter},        {"v", 1, KeyKind::Letter}, {"b", 1, KeyKind::Letter},
+        {"n", 1, KeyKind::Letter},        {"m", 1, KeyKind::Letter}, {"'", 1, KeyKind::Letter},
+        {nullptr, 1.1f, KeyKind::Backspace}};
     static constexpr KeySpec kD1[] = {{"1", 1, KeyKind::Letter}, {"2", 1, KeyKind::Letter},
                                       {"3", 1, KeyKind::Letter}, {"4", 1, KeyKind::Letter},
                                       {"5", 1, KeyKind::Letter}, {"6", 1, KeyKind::Letter},
@@ -60,12 +63,13 @@ inline std::span<const KeyRow> keyboard_rows(Layer layer) {
         {"!", 1, KeyKind::Letter}, {"?", 1, KeyKind::Letter},  {"+", 1, KeyKind::Letter},
         {"=", 1, KeyKind::Letter}, {"\"", 1, KeyKind::Letter}, {";", 1, KeyKind::Letter},
         {"_", 1, KeyKind::Letter}, {"@", 1, KeyKind::Letter},  {nullptr, 1.5f, KeyKind::Backspace}};
-    static constexpr KeySpec kBottom[] = {{nullptr, 2.0f, KeyKind::Layer},
-                                          {nullptr, 1.5f, KeyKind::Clear},
-                                          {nullptr, 4.5f, KeyKind::Space},
+    // Hide is at the far left, away from Space and Done, so a tap for one never lands on it.
+    static constexpr KeySpec kBottom[] = {{nullptr, 1.5f, KeyKind::Hide},
+                                          {nullptr, 1.5f, KeyKind::Layer},
+                                          {nullptr, 5.0f, KeyKind::Space},
                                           {nullptr, 2.0f, KeyKind::Done}};
-    static constexpr KeySpec kPadBottom[] = {{nullptr, 3.0f, KeyKind::Backspace},
-                                             {nullptr, 3.0f, KeyKind::Clear},
+    static constexpr KeySpec kPadBottom[] = {{nullptr, 3.0f, KeyKind::Hide},
+                                             {nullptr, 3.0f, KeyKind::Backspace},
                                              {nullptr, 4.0f, KeyKind::Done}};
     static const std::array<KeyRow, osk_tok::kKeyRows> letters{{{kL1, std::size(kL1)},
                                                                 {kL2, std::size(kL2)},
@@ -137,9 +141,25 @@ inline Box keyboard_key_hit(const Box& cell, float gap) {
     return {cell.x0 + half, cell.y0 + half, cell.x1 - half, cell.y1 - half};
 }
 
+// A drag that began on the keyboard and now stands (`dx`, `dy`) from where it began (y grows
+// downward) lowers it: at least `min_drop` down, and more down than across (exactly at the drop
+// counts).
+inline bool slides_down(float dx, float dy, float min_drop) {
+    return dy >= min_drop && dy > std::fabs(dx);
+}
+
+// The Undo and Redo popover of a field: `w` by `h` points, under `field` and level with its left
+// end, kept inside `bounds`; above the field where there is no room below it before `bounds.y1`.
+inline Box edits_popover_box(const Box& field, const Box& bounds, float w, float h, float gap) {
+    const float x = std::clamp(field.x0, bounds.x0, std::max(bounds.x0, bounds.x1 - w));
+    const bool below = field.y1 + gap + h <= bounds.y1;
+    const float y = below ? field.y1 + gap : std::max(bounds.y0, field.y0 - gap - h);
+    return {x, y, x + w, y + h};
+}
+
 // What the keys' text and icons are drawn at for keys `pitch` tall: the least size at the least
-// pitch, growing with the key to the tallest. `letter` is a character, `word` ("Clear", "123"),
-// `icon` the backspace and enter glyphs.
+// pitch, growing with the key to the tallest. `letter` is a character, `word` ("123"),
+// `icon` the backspace, enter and hide glyphs.
 struct KeyInk {
     float letter = 0.0f;
     float word = 0.0f;
@@ -209,8 +229,8 @@ inline NameCardPlan plan_name_card(const Box& area, float u, float keys_top,
     const float margin = tok::kS4 * u;
     const float hit = tok::kHit * u;
     const float gap = tok::kS2 * u;
-    const float w = std::min(spec.width * u, area.w() - 2.0f * margin);
-    const float x = area.cx() - w * 0.5f;
+    float w = std::min(spec.width * u, area.w() - 2.0f * margin);
+    float x = area.cx() - w * 0.5f;
     const bool keys_up = keys_top < area.y1 - 0.5f;
     const float bottom = keys_top - (keys_up ? gap : 0.0f);
     const bool top = spec.top || keys_up;
@@ -270,6 +290,13 @@ inline NameCardPlan plan_name_card(const Box& area, float u, float keys_top,
         h = pad * 2.0f + hit;
         y = std::max(area.y0 - spec.above + gap, std::min(area.y0 + margin, bottom - h));
     }
+    // The one-row card's field also holds the clear button (a hit and its gaps): the card is that
+    // much wider, so the field's own hit area keeps its 12 mm.
+    const float clear_room = hit + (tok::kS1 + tok::kHitGap) * u;
+    if (p.compact) {
+        w = std::min(w + clear_room, area.w() - 2.0f * margin);
+        x = area.cx() - w * 0.5f;
+    }
     p.card = {x, y, x + w, y + h};
     p.chip_rows = p.quick ? rows : 0;
     p.chip_gap = sp.chip_gap;
@@ -281,7 +308,7 @@ inline NameCardPlan plan_name_card(const Box& area, float u, float keys_top,
         p.save = {x + w - pad - save_w, cy, x + w - pad, cy + hit};
         p.cancel = {p.save.x0 - gap - hit, cy, p.save.x0 - gap, cy + hit};
         p.field = {p.title.x1 + 2.0f * gap, cy, p.cancel.x0 - gap, cy + hit};
-        if (least_u > 0.0f && least_u < u && (p.card.y1 > keys_top || p.field.w() < 2.0f * hit)) {
+        if (least_u > 0.0f && least_u < u && (p.card.y1 > keys_top || p.field.w() < 2.0f * hit + clear_room)) {
             NameCardSpec small = spec;
             small.width = spec.width * u / least_u; // as wide as before, in points
             NameCardPlan q = plan_name_card(area, least_u, keys_top, small, title_w);

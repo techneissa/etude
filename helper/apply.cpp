@@ -54,6 +54,19 @@ class RestartGuard {
     bool armed_ = false;
 };
 
+// "" when `version`'s backup can be put back, else why not. Looked at before anything is stopped, as
+// the app's user.
+std::string restore_problem(const Context& c, const Service& service, const std::string& version) {
+    const std::string folder = data_folder_for(c, service, service.active_unit());
+    if (folder.empty()) {
+        return "the app's data folder could not be found";
+    }
+    std::string error;
+    return run_as_user(c.user, c.data_timeout_s, [&] { return backup_ready(folder, version); }, error)
+               ? std::string()
+               : error;
+}
+
 bool is_folder(const std::string& path) {
     struct stat st{};
     return ::stat(path.c_str(), &st) == 0 && S_ISDIR(st.st_mode);
@@ -61,14 +74,14 @@ bool is_folder(const std::string& path) {
 
 // Backs up the app's data as the app's user; `backed_up` says whether there was a data folder.
 bool back_up(const Context& c, const Service& service, const std::string& unit, const std::string& running,
-             bool& backed_up, std::string& error) {
+             const std::string& keep, bool& backed_up, std::string& error) {
     backed_up = false;
     const std::string folder = data_folder_for(c, service, unit);
     if (folder.empty()) {
         error = "the app's data folder could not be found";
         return false;
     }
-    if (!run_as_user(c.user, c.data_timeout_s, [&] { return backup_data(folder, running); }, error)) {
+    if (!run_as_user(c.user, c.data_timeout_s, [&] { return backup_data(folder, running, keep); }, error)) {
         return false;
     }
     backed_up = is_folder(folder);
@@ -185,7 +198,7 @@ int install_staged(const InstallJob& j) {
         return give_up("the update was interrupted before the data was backed up");
     }
     bool backed_up = false;
-    if (!back_up(c, service, unit.empty() ? "etude.service" : unit, j.running, backed_up, error)) {
+    if (!back_up(c, service, unit.empty() ? "etude.service" : unit, j.running, j.data_from, backed_up, error)) {
         return give_up("your data could not be backed up: " + error);
     }
     if (consume_interrupt()) {
@@ -198,6 +211,7 @@ int install_staged(const InstallJob& j) {
     trial.previous = j.previous;
     trial.unit = unit;
     trial.backed_up = backed_up;
+    trial.data_from = j.data_from; // put in by `count`, before the version starts
     switch (switch_links(c, trial, j.update_fd, error)) {
     case SwitchResult::Ok:
         break;
@@ -244,7 +258,8 @@ int apply_update(const Context& c) {
     }
     // The request is taken (and so removed) first: whatever follows, it cannot start another run, so
     // the path unit does not loop on a request that is refused.
-    const std::string version = take_request(c, update.get(), error);
+    const UpdateRequest request = take_request(c, update.get(), error);
+    const std::string& version = request.version;
     if (const std::string layout = check_layout(c); !layout.empty()) {
         note("refusing to work in " + c.conf.prefix + ": " + layout);
         return 1; // nothing is written under a prefix that cannot be trusted, the status included
@@ -258,29 +273,43 @@ int apply_update(const Context& c) {
         }
         return fail(c, "", running, error);
     }
-    note("request: update " + running + " to " + version);
+    note("request: " + std::string(request.older ? "go back from " : "update ") + running + " to " + version +
+         (request.restore ? " (the data of " + version + " put back)" : ""));
     if (running.empty() || !is_folder(c.version_dir(running))) {
         return fail(c, version, running, "this install has no versions/ layout (run setup.sh)");
+    }
+    if (const std::string why = order_problem(version, running, request.older, request.restore); !why.empty()) {
+        return fail(c, version, running, why);
     }
     if (const std::string in_the_way = earlier_update_in_the_way(c); !in_the_way.empty()) {
         return fail(c, version, running, in_the_way);
     }
-    const std::string previous = link_version(c, "previous");
-    if (version == running || version == previous) {
-        return fail(c, version, running, version + " is already installed");
+    // The version `previous` points at is the one the new one replaces when it is asked for again: the
+    // folder is made anew, so `previous` no longer says anything about it.
+    std::string previous = link_version(c, "previous");
+    if (previous == version) {
+        previous.clear();
     }
     // A new version is only ever tried under the app's own service, which counts its starts and goes back.
     // With none running (stopped, crashed, or the crash screen instead) there is no trial to run: the
     // switch would be final, so the update is refused.
-    if (Service(c).active_unit().empty()) {
+    const Service service(c);
+    if (service.active_unit().empty()) {
         return fail(c, version, running, kNoServiceToTry);
     }
+    // The data of an older version comes from its backup: with none, nothing is stopped or changed.
+    if (request.restore) {
+        if (const std::string why = restore_problem(c, service, version); !why.empty()) {
+            return fail(c, version, running, why);
+        }
+    }
     write_status(c, "applying", version, running, "");
-    const StageResult staged = stage_release(c, update.get(), version, running);
+    const StageResult staged = stage_release(c, update.get(), version, running, request.older);
     if (!staged.ok) {
         return fail(c, version, running, staged.error);
     }
-    return install_staged(InstallJob{c, update.get(), version, running, previous});
+    return install_staged(
+        InstallJob{c, update.get(), version, running, previous, request.restore ? version : std::string()});
 }
 
 } // namespace etude::helper

@@ -62,6 +62,10 @@ class DeviceCheck {
     // note from another connected keyboard moves the check to it, so it follows the one played.
     void note_on(const std::string& id, int pitch);
 
+    // The keys the app takes every connected keyboard to send now (the player picked a key count or
+    // shifted an octave): the last note is judged again against them. Cheap when nothing changed.
+    void set_range(KeyRange range);
+
     void finish(); // the player confirms the note: Done
     void skip();   // the player leaves: Skipped
 

@@ -47,7 +47,7 @@ bool same_geometry(const EngraveOptions& a, const EngraveOptions& b) {
 bool same_options(const EngraveOptions& a, const EngraveOptions& b) {
     return same_geometry(a, b) && a.spacing_linear == b.spacing_linear &&
            a.spacing_non_linear == b.spacing_non_linear && a.bar_numbers == b.bar_numbers &&
-           a.markings == b.markings;
+           a.markings == b.markings && a.one_line == b.one_line;
 }
 bool practised(HandFilter hands, const Note& n) {
     if (n.accompaniment || n.drum) {
@@ -154,6 +154,7 @@ void SheetView::request_engrave(const SheetPlan& engrave, std::int64_t now_ns) {
     want.width_px = std::round(engrave.system_width_px);
     want.staff_space_px = std::round(engrave.staff_space_px * 4.0f) / 4.0f;
     const SheetNameSpacing spacing = sheet_name_spacing(names_on_, helps_look_.sheet_naming);
+    want.one_line = one_line_;
     want.spacing_linear = spacing.linear;
     want.spacing_non_linear = spacing.non_linear;
     want.bar_numbers = helps_look_.sheet_bar_numbers;
@@ -186,6 +187,7 @@ void SheetView::request_engrave(const SheetPlan& engrave, std::int64_t now_ns) {
 }
 
 void SheetView::promote_back(int top, std::int64_t now_ns) {
+    ++swaps_;
     drop_pictures(front_);
     front_ = std::move(back_);
     back_ = Engraving{};
@@ -317,6 +319,7 @@ void SheetView::update(const SongController& songs, const SheetPlan& engrave,
 void SheetView::update_preview(const SheetPlan& plan, double position_s, std::int64_t now_ns,
                                bool reduced_effects) {
     step_clock(now_ns, reduced_effects);
+    one_line_ = true;
     take_results(now_ns);
     if (!has_song_ || song_ == nullptr) {
         return;
@@ -361,6 +364,13 @@ bool SheetView::preview_pending() const {
     }
     const int s = std::clamp(std::max(0, cursor_.system), 0, count - 1);
     return picture_of(front_, s) == nullptr;
+}
+
+bool SheetView::preview_replacing() const {
+    if (!has_song_ || !front_.ready || (answered_ && !offered_)) {
+        return false;
+    }
+    return back_.ready || front_.generation != asked_ || !same_options(want_options_, asked_options_);
 }
 
 void SheetView::draw_system(const Engraving& e, const Picture* pic, int system, float x, float y,

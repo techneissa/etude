@@ -36,6 +36,7 @@
 #include <cstring>
 #include <ctime>
 #include <functional>
+#include <map>
 #include <memory>
 #include <span>
 #include <string>
@@ -214,9 +215,11 @@ const std::string kTop = "etude-1.2.3";
 
 // A release.json for release `version` (the hash is a stand-in unless given).
 std::string release_json(const std::string& version, const std::string& os, const std::string& file, const std::string& min_os,
-                         const std::string& size, const std::string& hash = std::string(64, 'a')) {
+                         const std::string& size, const std::string& hash = std::string(64, 'a'),
+                         const std::string& data_format = "") {
     return "{\"version\": \"" + version + "\", \"os\": \"" + os + "\", \"arch\": \"arm64\", \"min_os\": \"" + min_os +
-           "\", \"file\": \"" + file + "\", \"sha256\": \"" + hash + "\", \"size\": " + size + "}";
+           "\", \"file\": \"" + file + "\", \"sha256\": \"" + hash + "\", \"size\": " + size +
+           (data_format.empty() ? "" : ", \"data_format\": " + data_format) + "}";
 }
 
 TarResult read(const Tar& t, const TarLimits& limits = {}) { return read_tar(t.done(), kTop, limits); }
@@ -813,6 +816,115 @@ TEST_CASE("release info: a release.json is read strictly, and fits only a machin
     CHECK_FALSE(release_fits_machine(mac.info, machine("debian", "13")));
 }
 
+TEST_CASE("data format: a release states it, and a release without the line reads as unknown") {
+    const std::string tar = "etude-1.2.3-trixie-arm64.tar.gz";
+    const auto read = [&](const std::string& format) {
+        return parse_release_info(release_json("1.2.3", "trixie", tar, "13", "100", std::string(64, 'a'), format));
+    };
+    CHECK(read("").info.data_format == 0); // every release made before the line existed
+    CHECK(read("18").info.data_format == 18);
+    for (const char* bad : {"0", "1000001", "\"18\""}) {
+        CAPTURE(bad);
+        CHECK(read(bad).field == "data_format");
+    }
+}
+
+TEST_CASE("older version: a request goes back only when the player confirmed it, and says what happens to the data") {
+    const struct {
+        const char* running;
+        const char* version;
+        bool older;
+        RequestOrder order;
+    } orders[] = {
+        {"1.1.0", "1.2.0", false, RequestOrder::Newer},
+        {"1.1.0", "1.0.0", false, RequestOrder::OlderNotConfirmed},
+        {"1.1.0", "1.0.0", true, RequestOrder::OlderConfirmed},
+        {"1.1.0", "1.1.0", true, RequestOrder::Same},
+        {"1.1.0", "1.1.0-beta.1", true, RequestOrder::OlderConfirmed},
+    };
+    for (const auto& o : orders) {
+        CAPTURE(o.running);
+        CAPTURE(o.version);
+        CHECK(request_order(o.running, o.version, o.older) == o.order);
+    }
+    // The helper reads exactly what the app writes, and nothing else: no data put back without a going back.
+    for (const bool older : {false, true}) {
+        for (const bool restore : {false, true}) {
+            const UpdateRequest sent{"1.0.0", older, restore};
+            UpdateRequest got;
+            const std::string text = format_update_request(sent);
+            CHECK(text.empty() == (restore && !older));
+            CHECK(parse_update_request(text, got) == !text.empty());
+            if (!text.empty()) {
+                CHECK(got.version == "1.0.0");
+                CHECK(got.older == older);
+                CHECK(got.restore == restore);
+            }
+        }
+    }
+    UpdateRequest ignored;
+    for (const char* bad : {"version=1.0.0\ndata=restore\n", "version=1.0.0\ndata=restore\nolder=yes\n",
+                            "version=1.0.0\nolder=yes\nolder=yes\n", "version=1.0.0\nolder=yes\ndata=keep\n",
+                            "version=1.0.0\nolder=no\n", "older=yes\nversion=1.0.0\n", "version=1.0.0\nolder=yes"}) {
+        CAPTURE(bad);
+        CHECK_FALSE(parse_update_request(bad, ignored));
+    }
+    // 0 is a format that is not known: the data may not open, so only a backup of its own will do.
+    const struct {
+        std::uint32_t installed;
+        std::uint32_t target;
+        bool backup;
+        OlderData plan;
+    } plans[] = {
+        {18, 18, false, OlderData::Keep}, {18, 19, false, OlderData::Keep}, {18, 17, true, OlderData::Restore},
+        {18, 17, false, OlderData::NoBackup}, {18, 0, true, OlderData::Restore}, {18, 0, false, OlderData::NoBackup},
+        {0, 18, true, OlderData::Restore},
+    };
+    for (const auto& p : plans) {
+        CAPTURE(p.installed);
+        CAPTURE(p.target);
+        CHECK(older_data_plan(p.installed, p.target, p.backup) == p.plan);
+    }
+}
+
+TEST_CASE("older version: a beta with Beta versions off is offered the newest stable release below it") {
+    const auto leaves = [](const std::string& installed, const std::vector<std::string>& versions) {
+        std::vector<LatestRelease> releases;
+        for (const std::string& v : versions) {
+            LatestRelease r;
+            r.version = v;
+            releases.push_back(r);
+        }
+        const LatestRelease* back = release_to_leave_beta(releases, installed);
+        return back == nullptr ? std::string() : back->version;
+    };
+    CHECK(leaves("0.3.0-beta.2", {"0.3.0-beta.3", "0.2.1", "0.2.0", "0.3.0-beta.1"}) == "0.2.1");
+    CHECK(leaves("0.3.0-beta.2", {"0.3.0-beta.1", "0.1.0"}) == "0.1.0");
+    CHECK(leaves("0.3.0-beta.2", {"0.3.0-beta.3"}).empty());   // no stable release below it
+    CHECK(leaves("0.3.0", {"0.2.0", "0.3.0-beta.1"}).empty()); // a stable version stays where it is
+}
+
+TEST_CASE("older version: the list is the newest stable releases and the installed one, each once") {
+    const auto release = [](const std::string& version) {
+        LatestRelease r;
+        r.version = version;
+        return r;
+    };
+    const std::vector<LatestRelease> all = {release("1.0.0"), release("1.2.0-beta.1"), release("1.1.0"), release("0.9.0"),
+                                            release("1.1.0"), release("1.2.0")};
+    const auto names = [&](const std::string& installed, bool betas, std::size_t max) {
+        std::string out;
+        for (const LatestRelease* r : release_choices(all, installed, betas, max)) {
+            out += r->version + " ";
+        }
+        return out;
+    };
+    CHECK(names("1.1.0", false, 10) == "1.2.0 1.1.0 1.0.0 0.9.0 ");
+    CHECK(names("1.1.0", true, 10) == "1.2.0 1.2.0-beta.1 1.1.0 1.0.0 0.9.0 ");
+    CHECK(names("1.2.0-beta.1", false, 2) == "1.2.0 1.2.0-beta.1 "); // the installed beta is listed, newest first
+    CHECK(names("1.1.0", false, 2) == "1.2.0 1.1.0 ");
+}
+
 TEST_CASE("update feed: a latest release is read, a withdrawn or odd one is refused") {
     const LatestReleaseResult r = parse_latest_release(feed(asset("release.json") + "," + files_of(kTar)));
     REQUIRE(r.ok());
@@ -917,11 +1029,18 @@ TEST_CASE("update state: the helper's record and the app's request are strict li
     s.starts = 2;
     s.backed_up = true;
     s.reason = "did not\nstart";
+    s.data_from = "1.0.0";
     const PendingParse r = parse_pending_update(format_pending_update(s));
     REQUIRE(r.ok);
+    CHECK(r.state.data_from == "1.0.0");
     CHECK(r.state.to == "1.2.0");
     CHECK(r.state.starts == 2);
     CHECK(r.state.reason == "did not start");
+    // The desktop mode's service is one of the app's: a record that names it is kept, and a crash on it
+    // shows its own crash screen.
+    s.unit = "etude-desktop.service";
+    CHECK(parse_pending_update(format_pending_update(s)).ok);
+    CHECK(crash_screen_unit("etude-desktop.service") == "etude-desktop-crash-screen.service");
     const std::string head = "phase=pending\nfrom=1.0.0\nto=1.1.0\n";
     CHECK(parse_pending_update(head).ok);
     for (const char* bad : {"", "phase=odd\n", "phase=pending\nfrom=1.0\nto=1.1.0\n", "phase=pending\nfrom=1.0.0\nto=../x\n",
@@ -1008,6 +1127,99 @@ TEST_CASE("update install: the signature is checked over the tarball's own bytes
     CHECK(rig.checked_bytes == std::vector<std::uint8_t>(sample_tar_gz().begin(), sample_tar_gz().end()));
     CHECK(rig.checked_comment == "etude 1.2.3 trixie arm64");
     CHECK(tree(rig.update_dir()) == "release.tar.gz\nrelease.tar.gz.minisig\nrequest\n"); // nothing unpacked
+}
+
+namespace {
+
+// A fetcher that answers from a table of address and text; any other address is a 404.
+class TableFetcher final : public Fetcher {
+  public:
+    std::map<std::string, std::string> files;
+
+    FetchResult fetch(std::string_view url, std::span<const std::string_view>, std::uint64_t, const FetchProgress&) override {
+        FetchResult r;
+        const auto at = files.find(std::string(url));
+        if (at == files.end()) {
+            r.status = 404;
+            return r;
+        }
+        r.ok = true;
+        r.status = 200;
+        r.body = at->second;
+        return r;
+    }
+};
+
+std::string tagged_release(const std::string& version) {
+    const std::string tag = "v" + version;
+    const std::string base = "https://github.com/techneissa/etude/releases/download/" + tag + "/";
+    const std::string file = "etude-" + version + "-trixie-arm64.tar.gz";
+    const auto entry = [&](const std::string& name) {
+        return "{\"name\": \"" + name + "\", \"size\": 100, \"browser_download_url\": \"" + base + name + "\"}";
+    };
+    return "{\"tag_name\": \"" + tag + "\", \"draft\": false, \"prerelease\": false, \"body\": \"Notes of " + version +
+           "\", \"assets\": [" + entry("release.json") + "," + entry(file) + "," + entry(file + ".minisig") + "]}";
+}
+
+} // namespace
+
+TEST_CASE("older version: Go Back sends a confirmed request with the data put back only where it cannot be kept") {
+    const std::vector<std::uint8_t> sample(sample_tar_gz().begin(), sample_tar_gz().end());
+    const struct {
+        const char* what;
+        const char* format; // the data format release.json of 1.2.3 states ("": none)
+        bool backup;
+        OlderData plan;
+        const char* request; // "" when nothing is sent
+    } cases[] = {
+        {"it reads today's data", "5", false, OlderData::Keep, "version=1.2.3\nolder=yes\n"},
+        {"it states none, and a backup is there", "", true, OlderData::Restore, "version=1.2.3\nolder=yes\ndata=restore\n"},
+        {"it reads an older format, and no backup is", "4", false, OlderData::NoBackup, ""},
+    };
+    for (const auto& c : cases) {
+        CAPTURE(c.what);
+        TempDir root;
+        auto fetcher = std::make_unique<TableFetcher>();
+        TableFetcher& table = *fetcher;
+        table.files[std::string(kReleaseListUrl)] = "[" + tagged_release("1.3.0") + "," + tagged_release("1.2.3") + "]";
+        const std::string base = "https://github.com/techneissa/etude/releases/download/";
+        table.files[base + "v1.3.0/release.json"] = release_json("1.3.0", "trixie", "etude-1.3.0-trixie-arm64.tar.gz", "13", "100",
+                                                                  std::string(64, 'a'), "5");
+        table.files[base + "v1.2.3/release.json"] =
+            release_json("1.2.3", "trixie", kTar, "13", std::to_string(sample.size()), std::string(64, 'a'), c.format);
+        table.files[base + "v1.2.3/" + kTar] = std::string(sample.begin(), sample.end());
+        table.files[base + "v1.2.3/" + kTar + ".minisig"] = "untrusted comment: a signature\nRUQ=\n";
+        UpdateOptions o = base_options(root.path, "debian", "13");
+        o.fetcher = std::move(fetcher);
+        o.current_version = "1.3.0";
+        o.data_format = 5;
+        o.backup_dir = root.path / "backups";
+        o.verify = [](std::span<const std::uint8_t>, std::string_view, std::string_view) { return SignatureCheck{}; };
+        o.pickup_wait_ms = 1500;
+        fs::create_directories(o.update_dir);
+        if (c.backup) {
+            write_file(o.backup_dir / "1.2.3" / ".complete", "version=1.2.3\n");
+        }
+        UpdateService s(std::move(o));
+        s.want_versions();
+        REQUIRE(wait_for(s, [](const ui::UpdateView& v) { return v.versions.state == ui::VersionsState::Ready; }));
+        const std::vector<ui::VersionChoice> items = s.update().versions.items;
+        REQUIRE(items.size() == 2);
+        CHECK(items[0].version == "1.3.0");
+        CHECK(items[0].kind == ui::VersionChoice::Kind::Installed);
+        CHECK(items[1].kind == ui::VersionChoice::Kind::Older);
+        CHECK(items[1].data == c.plan);
+        CHECK(items[1].blocked.empty() == (c.plan != OlderData::NoBackup));
+        s.install_version("1.3.0"); // the installed one is not installed again
+        s.install_version("1.2.3");
+        if (std::string(c.request).empty()) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+            CHECK_FALSE(fs::exists(root.path / "update" / "request"));
+            continue;
+        }
+        REQUIRE(wait_for_file(root.path / "update" / "request"));
+        CHECK(read_file(root.path / "update" / "request") == c.request);
+    }
 }
 
 TEST_CASE("update install: a bad signature, a wrong size or a hostile archive leaves nothing for the helper") {

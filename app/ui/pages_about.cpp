@@ -137,6 +137,7 @@ void on_page_visit(AboutPort& port) {
     if (frame - last_frame > 1) {
         if (visited) {
             port.set_link_sheet("");
+            port.versions_page = {};
         }
         if (!port.sources.asked) {
             port.sources = {};
@@ -224,6 +225,7 @@ struct AboutTexts {
 
 bool same_view(const UpdateView& a, const UpdateView& b) {
     return a.phase == b.phase && a.percent == b.percent && a.installable == b.installable &&
+           a.going_back == b.going_back &&
            a.busy == b.busy && a.cancellable == b.cancellable &&
            a.last_checked_s == b.last_checked_s && a.version == b.version &&
            a.failure == b.failure && a.failure_summary == b.failure_summary && a.detail == b.detail;
@@ -245,7 +247,7 @@ const AboutTexts& about_texts(const UpdateView& v) {
     t.summary = v.phase == UpdatePhase::Failed && !v.failure_summary.empty() ? v.failure_summary
                                                                               : t.status;
     t.detail = v.detail;
-    if (v.phase == UpdatePhase::Available && t.detail.empty() && !v.installable) {
+    if (v.phase == UpdatePhase::Available && t.detail.empty() && !v.installable && !v.going_back) {
         t.detail = "Update opens the release page";
     } else if (v.phase == UpdatePhase::Available && t.detail.empty() && v.busy) {
         t.detail = "Stop the song to update";
@@ -338,8 +340,17 @@ void draw_update(Kit& k, AboutPort& port, const UpdateView& v, ImVec2 origin,
     const Box button = box_at(origin, u.button);
     // Only from the idle screen: while a song plays or a run is on, the button waits.
     const bool enabled = !(v.installable && v.busy);
-    if (action_button(k, "##about_update", icon::kLoad, "Update", {button.x0, button.y0},
-                      {button.w(), button.h()}, enabled, true)) {
+    if (v.going_back) { // the way back from a beta: the confirm names the version first
+        if (v.installable &&
+            action_button(k, "##about_update", icon::kHistory, "Go Back", {button.x0, button.y0},
+                          {button.w(), button.h()}, enabled, true)) {
+            port.versions_page = {};
+            port.versions_page.open = true;
+            port.versions_page.confirm = v.version;
+            port.versions_page.from_update = true;
+        }
+    } else if (action_button(k, "##about_update", icon::kLoad, "Update", {button.x0, button.y0},
+                             {button.w(), button.h()}, enabled, true)) {
         port.update_now();
     }
 }
@@ -523,9 +534,14 @@ void page_about(Kit& k, UiModel& model, int columns, ImVec2 body) {
         page_song_sources(k, port, columns >= 2);
         return;
     }
+    if (port.versions_page.open) {
+        page_versions(k, port);
+        return;
+    }
     if (!page_is_split(k, model, Page::About, columns, body)) {
         about_header(k, model, port);
         song_sources_row(k, port);
+        versions_row(k, port);
         section(k, "Updates");
         about_updates(k, model, port, false);
         section(k, "Icon colour");
@@ -538,6 +554,7 @@ void page_about(Kit& k, UiModel& model, int columns, ImVec2 body) {
             about_updates(k, model, port, true);
         } else {
             song_sources_row(k, port);
+            versions_row(k, port);
             section(k, "Icon colour");
             about_icon_picker(k, model);
         }

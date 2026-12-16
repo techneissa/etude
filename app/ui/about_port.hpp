@@ -26,6 +26,31 @@ enum class UpdatePhase : std::uint8_t {
     Failed,      // `failure` says why
 };
 
+// One release in the list of versions the page offers to install.
+struct VersionChoice {
+    enum class Kind : std::uint8_t { Installed, Newer, Older };
+    std::string version;            // "1.2.3"
+    std::vector<std::string> notes; // the first lines of its release notes
+    Kind kind = Kind::Newer;
+    // An older version only: what becomes of the data (core OlderData) and, for Restore, when the
+    // backup it comes from was made (unix seconds), so the confirm can say which runs are lost.
+    etude::OlderData data = etude::OlderData::Keep;
+    std::int64_t backup_s = 0;
+    std::string blocked; // an older version that cannot be installed: why, a sentence for the player
+    bool beta = false;   // a beta (its number says so too); the list marks it
+    std::vector<etude::NoteBlock> all_notes = {}; // all of its release notes, for the notes page
+};
+
+enum class VersionsState : std::uint8_t { NotLoaded, Loading, Ready, Failed };
+
+// The releases for this machine, newest first, once the player asked for them.
+struct VersionsView {
+    bool offered = false; // this machine installs a chosen version (else the card is not drawn)
+    VersionsState state = VersionsState::NotLoaded;
+    std::vector<VersionChoice> items;
+    std::string failure; // while Failed: the whole reason
+};
+
 struct UpdateView {
     UpdatePhase phase = UpdatePhase::NotChecked;
     std::string version;            // the newer version, "1.2.3"
@@ -45,6 +70,12 @@ struct UpdateView {
     // A song is playing, counting in, or a run or recording is on: an install waits for the idle
     // screen, so Update is off until it ends.
     bool busy = false;
+    // A beta is running with "Beta versions" off: `version` is the newest stable release below it, offered
+    // as the way back to stable (installed behind the confirm of going back, with the data rule of an
+    // older version); `back` is that release as the list shows it. Never offered by anything newer.
+    bool going_back = false;
+    VersionChoice back;
+    VersionsView versions;
 };
 
 // One version's release notes, for the "What's new" card.
@@ -69,6 +100,15 @@ class AboutPort {
     virtual ~AboutPort() = default;
 
     SongSourcesView sources;
+    // The Versions page (a row on About opens it in the page's place) and the version whose "go back"
+    // confirm is open over it ("" for none): the page's own state, kept here like `sources`.
+    struct VersionsPage {
+        bool open = false;
+        std::string confirm;
+        std::string notes; // the version whose release notes are open ("" for none)
+        bool from_update = false; // the confirm was opened from the Updates card: Cancel closes the page
+    };
+    VersionsPage versions_page;
 
     // The latest view. The reference stays valid until the next call.
     virtual const UpdateView& update() = 0;
@@ -79,6 +119,11 @@ class AboutPort {
     virtual void update_now() = 0;
     // "Cancel" while downloading.
     virtual void cancel() = 0;
+    // Reads the releases for this machine (the list under Versions). Returns at once.
+    virtual void want_versions() {}
+    // Installs `version` from that list, the same way "Update" does; for an older one the page asked
+    // the player first. Returns at once.
+    virtual void install_version(const std::string& /*version*/) {}
     // Asks for the notes of the versions after `last_run` up to the running one: those kept when
     // the update was installed, else read from GitHub. Returns at once.
     virtual void want_notes_since(const std::string& /*last_run*/) {}
@@ -107,6 +152,12 @@ class AboutPort {
     // start with one open.
     virtual const std::string& link_sheet() const = 0;
     virtual void set_link_sheet(std::string url) = 0;
+
+    // Whether "Close Etude" is offered: on a desktop, not under the kiosk units (a service would
+    // start the app again).
+    virtual bool can_close() const { return false; }
+    // Closes the app the way the window's close does, so history and settings are saved.
+    virtual void close_app() {}
 };
 
 // A port with nothing behind it (the bench, the settings check): never checked, no browser.

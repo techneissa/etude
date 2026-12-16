@@ -24,7 +24,8 @@ inline constexpr int kRestoreUnfinished = 75;
 // version that is still on trial; confirms it if it already said ready; goes back to the old one
 // (the service is not running yet, so nothing is stopped) when it is out of starts, when the start
 // could not be counted or when the record of the update is damaged and the version is unproven;
-// finishes a going back that was cut short. 0 except `kRestoreUnfinished`: the helper's other
+// finishes a going back that was cut short; puts the older version's data in before it starts the first
+// time (`data_from`). 0 except `kRestoreUnfinished`: the helper's other
 // troubles never keep the app from starting. Every start that ends 75 is one the player asked for
 // ("Restart", "Try again"), so a restore is tried at each, with no limit.
 int count_start(const Context& c);

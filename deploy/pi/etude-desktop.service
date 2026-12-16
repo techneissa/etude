@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# etude on the Raspberry Pi OS desktop (setup.sh --enable desktop): one window, full screen, run as the
+# desktop's login user. Nothing enables it. The desktop starts it, through `etude-desktop` (the menu
+# entry and the open-at-start entry run that script, which asks systemd for this unit), so it still has
+# what the kiosk units have: the app update helper counts each start (a new version that is started
+# twice without saying ready is rolled back) and goes back from a crash, and the watchdog turns a hung
+# frame loop into a crash.
+# Installed to /etc/systemd/system/etude-desktop.service by deploy/pi/setup.sh, which fills in
+# @PREFIX@, @APP_USER@ (the login user) and @APP_UID@. The same terms as etude.service otherwise (keep the
+# two in step).
+[Unit]
+Description=etude (on the desktop)
+After=systemd-user-sessions.service systemd-logind.service sound.target
+Conflicts=etude-desktop-crash-screen.service
+# A crash, or the watchdog's kill, fails the unit and OnFailure= shows the crash screen, where the
+# player chooses Restart. The player's own starts are never refused: no start limit.
+StartLimitIntervalSec=0
+OnFailure=etude-desktop-crash-screen.service
+
+[Service]
+Type=simple
+User=@APP_USER@
+SupplementaryGroups=video render input audio
+LimitRTPRIO=60
+# The desktop's own Wayland session: labwc's socket and the login user's runtime folder (sound,
+# the session bus). SDL_APP_ID is the entry's name, so the panel shows Etude's icon.
+Environment=SDL_VIDEO_DRIVER=wayland
+Environment=SDL_APP_ID=etude
+Environment=WAYLAND_DISPLAY=wayland-0
+Environment=XDG_RUNTIME_DIR=/run/user/@APP_UID@
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/@APP_UID@/bus
+# A start before the desktop's session exists (the boot-time resume of an update, a few seconds after boot)
+# waits here, at most 60 s (inside the helper's own wait for a start), and is counted only after it: a
+# start that was only too early is not a failed start of a new version.
+ExecStartPre=-/usr/bin/timeout 60 /bin/sh -c 'until [ -S /run/user/@APP_UID@/wayland-0 ]; do sleep 1; done'
+# Counts this start for an app update on trial; read the comment in etude.service.
+ExecStartPre=+/usr/local/lib/etude/etude-update-helper sandboxed count
+TimeoutStartSec=600
+ExecStart=@PREFIX@/current/bin/etude --fullscreen
+Restart=no
+# Read the comment in etude.service.
+WatchdogSec=60
+NotifyAccess=main
+NoNewPrivileges=yes
+StandardOutput=journal
+StandardError=journal

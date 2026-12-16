@@ -26,7 +26,20 @@ struct UpdateOffer {
     ReleaseInfo info;
     AssetPick pick;
     std::string feed; // GitHub's answer it came from: one release, or the list of them
+    // An older version the player confirmed going back to, and whether its data is put back from the
+    // backup that was taken before the update from it.
+    bool older = false;
+    bool restore = false;
 };
+
+// When the backup the helper took before the update from `version` was made, unix seconds; 0 for none
+// (also where this system keeps none: `backup_dir` empty).
+std::int64_t backup_time(const std::filesystem::path& backup_dir, const std::string& version);
+
+// What installing `offer.release`, older than the running version, does to the data (core
+// older_data_plan, from the release's data format and the backup there is): the choice as the page
+// shows it, and the flags the request carries. An offer that cannot be installed is not valid.
+void plan_older(const UpdateOptions& options, ui::VersionChoice& choice, UpdateOffer& offer);
 
 struct UpdateService::Shared {
     explicit Shared(UpdateOptions o);
@@ -37,6 +50,11 @@ struct UpdateService::Shared {
     bool quit = false;
     bool check_wanted = false;
     bool install_wanted = false;
+    bool versions_wanted = false;
+    // The version picked in the list ("" for the offer of the last check); kept after the install so that
+    // Retry repeats it. Under the mutex.
+    std::string install_choice;
+    std::vector<UpdateOffer> choices; // what the list was made from, under the mutex
     bool cancel_wanted = false;
     bool ready_wanted = false; // the first frame is on screen: write the ready file
     bool auto_check = false;
@@ -67,8 +85,14 @@ struct UpdateService::Shared {
     void forget_answer();
     enum class Offer : std::uint8_t { Done, Cancelled, Failed };
     Offer attach_offer(const LatestRelease& release, const FetchProgress& wanted,
-                       ui::UpdateView& next, FailureText& why);
+                       ui::UpdateView& next, FailureText& why, bool going_back = false);
     void work();
+
+    // ---- update_versions.cpp
+    // Reads the releases and publishes the list under Versions.
+    void run_versions();
+    // Forgets the list (the "Beta versions" choice changed).
+    void forget_versions();
 
     // ---- update_notes.cpp
     // Keeps the notes of the versions the offered release brings, before it is handed over.

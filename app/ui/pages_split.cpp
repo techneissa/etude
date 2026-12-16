@@ -91,9 +91,10 @@ float whole_height(const Kit& k, const UiModel& model, Page p) {
     }
     case Page::Input:
         // A keyboard set by hand adds its key counts.
-        return model.session.keyboard == KeyboardChoice::Manual ? 594.0f : 515.0f;
+        return model.session.keyboard == KeyboardChoice::Manual ? 664.0f : 585.0f;
     case Page::About:
-        return 475.0f;
+        // The Versions row, where this machine has one, adds its height to the page.
+        return k.about != nullptr && k.about->update().versions.offered ? 540.0f : 475.0f;
     default:
         return 0.0f;
     }
@@ -118,7 +119,7 @@ void panes_sheet_opened() { g_shown = {}; }
 void split_pane_header(Kit& k, const UiModel& model, Page p, int columns, ImVec2 body) {
     // About's link sheet and Song Sources take the whole page.
     if (p == Page::About && k.about != nullptr &&
-        (k.about->sources.open || !k.about->link_sheet().empty())) {
+        (k.about->sources.open || k.about->versions_page.open || !k.about->link_sheet().empty())) {
         return;
     }
     if (!page_is_split(k, model, p, columns, body)) {

@@ -21,6 +21,12 @@
 // that starts reads them there for its "What's new" card, and reads GitHub's list of releases only
 // when they do not reach it (update_notes.cpp).
 //
+// The list under Versions: on request the worker reads the releases (the list, not only the latest), keeps
+// the newest few that hold files for this machine and says for each older one what becomes of the data
+// (core older_data_plan). "Install" on one goes through the same download, checks, trial and rollback as
+// "Update"; an older one is sent to the helper marked as confirmed, with its data put back when the
+// plan says so. The automatic check never looks at it and only ever offers the newest.
+//
 // "Update" on a machine that installs: the worker downloads the tarball and its .minisig, checks
 // the signature over the tarball's bytes against the key built into the app (release.json is only a
 // pointer) and looks into the tarball (core read_tar refuses anything an update has no business
@@ -68,6 +74,7 @@ struct MacInstallOptions {
 };
 
 struct UpdateOptions {
+    std::function<void()> close; // asks the app to quit as the window's close does; empty: none
     std::unique_ptr<Fetcher> fetcher;
     std::string current_version;  // app_version()
     MachineOsText machine;        // read once at start
@@ -83,6 +90,12 @@ struct UpdateOptions {
     // update folder). Empty: verify_release_digest.
     std::function<SignatureCheck(const Digest512&, std::string_view, std::string_view)> verify_digest;
     MacInstallOptions mac;
+    // The format of the data this build reads and writes (history_data_format()); 0: none, which makes
+    // every older version one the data may not fit.
+    std::uint32_t data_format = 0;
+    // The folder the root helper keeps the data backups of updates in (<data>/update-backup); empty where
+    // none is kept (a Mac). An older version whose data does not fit today's needs one of its own in it.
+    std::filesystem::path backup_dir;
     // How long a request waits for the helper to pick it up before the update is called failed.
     int pickup_wait_ms = 5 * 60 * 1000;
     bool opens_browser = false;   // this machine has a browser to open a link in
@@ -122,6 +135,8 @@ class UpdateService final : public ui::AboutPort {
     void check_now() override;
     void update_now() override;
     void cancel() override;
+    void want_versions() override;
+    void install_version(const std::string& version) override;
     void want_notes_since(const std::string& last_run) override;
     std::optional<std::vector<ui::VersionNotes>> take_notes() override;
     void set_auto_check(bool on) override;
@@ -132,6 +147,8 @@ class UpdateService final : public ui::AboutPort {
     const std::string& link_sheet() const override { return sheet_; }
     void set_link_sheet(std::string url) override { sheet_ = std::move(url); }
     bool opens_links() const override { return opens_browser_; }
+    bool can_close() const override;
+    void close_app() override;
 
   private:
     struct Shared;

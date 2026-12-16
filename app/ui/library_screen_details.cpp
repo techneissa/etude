@@ -783,6 +783,7 @@ void LibraryScreen::draw_name(Kit& k, LibraryPort& port, const Box& area, float 
         card.own_enabled = name_ != own;
     }
     card.can_save = song_field || !name_.empty();
+    card.edits = &edits_;
     const osk::NameDrawn drawn = osk::draw_name_card(k, area, keys_top, name_, card);
     if (drawn.field_tapped) {
         keys_ = by_touch();

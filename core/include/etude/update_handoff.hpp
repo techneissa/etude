@@ -6,7 +6,9 @@
 //   release.tar.gz, release.tar.gz.minisig
 //             the downloaded tarball and its signature, as the app checked them; the helper copies
 //             them and checks them again itself
-//   request   the app writes `version=<release version>` (one line) last, once both files are in place
+//   request   the app writes `version=<release version>` last, once both files are in place; an older
+//             version adds `older=yes` (the player confirmed going back) and, when the data of that
+//             version is to be put back, `data=restore` (UpdateRequest)
 //   ready     the new version writes `version=<release version>` when it has reached its first frame and its
 //             history has opened and migrated (ReadyGate)
 //   status    the helper writes how a run ended: state, version, from, reason, time (key=value lines)
@@ -28,8 +30,32 @@ inline constexpr std::string_view kUpdateRequestFile = "request";
 inline constexpr std::string_view kUpdateReadyFile = "ready";
 inline constexpr std::string_view kUpdateStatusFile = "status";
 
-// "version=1.2.3\n", or empty when `version` is not a release version (parse_release_version).
+struct UpdateRequest {
+    std::string version;
+    bool older = false;   // the player confirmed an install of a version older than the running one
+    bool restore = false; // and the backup taken before the update from it is put back first
+};
+
+// "version=1.2.3\n" (then "older=yes\n" and "data=restore\n" when set), or empty when `version` is
+// not a release version (parse_release_version) or `restore` is set without `older`.
+std::string format_update_request(const UpdateRequest& request);
 std::string format_update_request(std::string_view version);
+// The request as format_update_request writes it, and nothing else; false for any other text.
+bool parse_update_request(std::string_view text, UpdateRequest& out);
+
+// Whether a request for `version` may run while `running` runs: a newer one always; an older one only
+// when the player confirmed it (`older`); the same one never.
+enum class RequestOrder : std::uint8_t { Newer, OlderConfirmed, OlderNotConfirmed, Same };
+RequestOrder request_order(std::string_view running, std::string_view version, bool older);
+
+// What becomes of the player's data when an older version is installed. `installed_format` and
+// `target_format` are the data formats (release_info.hpp; 0 is unknown). A target that reads at least
+// the installed format opens today's data as it is. Any other (an older format, or none stated) may
+// not, so the backup taken before the update from it is put back, and the runs since are lost; with
+// no such backup the install is refused.
+enum class OlderData : std::uint8_t { Keep, Restore, NoBackup };
+OlderData older_data_plan(std::uint32_t installed_format, std::uint32_t target_format,
+                          bool backup_ready);
 // The same line: what the new version writes when its first frame is on screen.
 std::string format_update_ready(std::string_view version);
 

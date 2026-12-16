@@ -11,8 +11,9 @@
 // the keys grow with the window (osk_layout.hpp); the card or popover with the field is laid out
 // above it and never under it.
 // What the keys do. Letters and symbols type as the finger lands, Backspace repeats while held,
-// Clear empties the field, Done is Enter: the field's owner commits. Escape (or the card's Cancel)
-// leaves without committing.
+// Done is Enter: the field's owner commits. Hide, or a drag down on the keys, lowers them: the
+// field keeps its text and a tap on it raises them. Escape (or the card's Cancel) leaves without
+// committing.
 #pragma once
 
 #include "kit_colour.hpp"
@@ -20,6 +21,7 @@
 #include "osk_focus.hpp"
 #include "osk_layout.hpp"
 #include "osk_text.hpp"
+#include "tap.hpp"
 #include "tokens.hpp"
 #include "tokens_osk.hpp"
 
@@ -31,6 +33,14 @@ namespace etude::app::ui::osk {
 
 // The press being handled came from a finger.
 bool by_touch();
+
+// Call once after the platform backend starts: while a finger owns the open field, SDL text
+// input stays off, so the desktop's own on-screen keyboard does not open over this one. A
+// computer key or a mouse click lets text input start again (the key that does it is not typed).
+void guard_text_input();
+
+// A finger landed: the next field it takes is the finger's again.
+void note_finger();
 
 // Asks for the computer keyboard's text for this frame, and keeps the piano's typing keys out of
 // it. Call it every frame a field is open.
@@ -62,13 +72,81 @@ class Keyboard {
     // pressed.
     bool draw(Kit& k, const Box& box, float full, std::string& text, const FieldRules& rules,
               bool numbers = false);
-    // Back to the letters (a new field starts there).
-    void reset() { layer_ = Layer::Letters; }
+    // The Hide key was tapped or the keys were dragged down since the last call: true once. The
+    // owner then stops wanting the keyboard; the field keeps its text and its focus, and a tap on
+    // it raises the keys again.
+    bool take_hide();
+    // Whether the field in use is a name (an owner whose field changes, the library's, says so).
+    void names(bool is_name) { names_ = is_name; }
+    // Back to the letters (a new field starts there). `names`: the field is a name, which starts
+    // with Shift on (and again whenever it is empty); a search or a number does not.
+    void reset(bool names = false) {
+        layer_ = Layer::Letters;
+        names_ = names;
+        shift_ = Shift::Auto;
+    }
 
   private:
+    // Shift is one-shot: a tap makes the next letter a capital. Auto follows the field (a name
+    // starts with one); a tap while it is lit turns it off, while it is dark turns it on.
+    enum class Shift : unsigned char { Auto, On, Off };
     float p_ = 0.0f;
     Layer layer_ = Layer::Letters;
+    Shift shift_ = Shift::Auto;
+    bool names_ = false;
     double backspace_at_ = 0.0;
+    bool hide_ = false;
+};
+
+// The clear button at the right end of a text field: a small red cross, in a hit square, shown
+// only while the field has text. `clear_room` is the width it takes from the field's right end
+// (0 while it is not shown): the field's own press area and its text stop there. A tap empties
+// `text` and returns true; `hovered` says whether a mouse is over the button.
+float clear_room(const Kit& k, bool has_text);
+bool field_clear(Kit& k, const char* id, const Box& field, std::string& text,
+                 bool* hovered = nullptr);
+
+// What a press on a field's item was: a tap (released inside the touch slop, not held), and a long
+// press (held past `tok::kLongPress`, once per press, or a right click). A finger on a touch screen
+// is never quite still, so the long press reads ImGui's press time as the tooltips and the tempo
+// field's do, and lets the finger drift up to half a hit before it stops counting. Call right after
+// the field's item; `pressed` is what its button returned.
+struct FieldPress {
+    bool tap = false;
+    bool hold = false;
+};
+FieldPress field_press(const Kit& k, bool pressed);
+
+// Undo and Redo for a field's typing since it opened (Clear is one step), in a small popover that a
+// long press on the field opens. One per field, owned by whoever owns the field's text: `follow`
+// it every frame, `observe` the text every frame, `press` after the field's item, and `draw` last
+// in the window. The popover is a window of its own (a child of the card's), so a press on it never
+// reaches a control drawn under it.
+class FieldEdits {
+  public:
+    // A field open (and which one, `which`) starts its history on the first `observe`; a field that
+    // closed, or another one that opened, drops it and the popover.
+    void follow(bool open, int which = 0);
+    // `text` as it is this frame: a change not made by the popover closes it.
+    void observe(const std::string& text);
+    // The press on the field's item (`press_of`): a long press (or a right click) opens the popover
+    // under `field`. Call right after the item.
+    void press(bool hold, const Box& field);
+    // The popover, when open; Undo and Redo change `text`. `bounds` is where it may stand.
+    // `own_layer`: a window of the whole app, in front (a screen whose lists are windows draws it
+    // so); else a child of the window it is drawn in.
+    void draw(Kit& k, std::string& text, const Box& bounds, bool own_layer = false);
+    bool shown() const { return shown_; }
+
+  private:
+    TextHistory history_;
+    OutsideTap outside_;
+    Box field_;
+    float p_ = 0.0f;
+    int which_ = -1;
+    bool open_ = false;
+    bool started_ = false;
+    bool shown_ = false;
 };
 
 // A field's text in `slot` (the field's face is the caller's): scrolled to keep its end in view,
@@ -88,6 +166,7 @@ struct NameCard {
     bool top = false;    // stands at the top of its area
     float width = osk_tok::kCardW;
     float above = 0.0f; // see NameCardSpec
+    FieldEdits* edits = nullptr; // the field's Undo and Redo, or none
     ImVec4 fill = col::kSurface;
 };
 
@@ -133,8 +212,10 @@ class NameDialog {
     bool closing_ = false;
     bool focused_ = true;
     bool keys_ = false;
+    int generation_ = 0; // which opening this is, for the field's history
     std::string text_;
     Keyboard keyboard_;
+    FieldEdits edits_;
 };
 
 } // namespace etude::app::ui::osk

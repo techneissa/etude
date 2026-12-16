@@ -3,6 +3,7 @@
 
 #include "etude/semver.hpp"
 
+#include <algorithm>
 #include <charconv>
 
 namespace etude {
@@ -52,14 +53,17 @@ PendingParse bad(int line, const std::string& what) {
 } // namespace
 
 bool known_app_unit(std::string_view unit) {
-    return unit == "etude.service" || unit == "etude-labwc.service";
+    return std::find(kAppUnits.begin(), kAppUnits.end(), unit) != kAppUnits.end();
 }
 
 std::string crash_screen_unit(std::string_view app_unit) {
     if (app_unit == "etude.service") {
         return "etude-crash-screen.service";
     }
-    return app_unit == "etude-labwc.service" ? "etude-labwc-crash-screen.service" : std::string();
+    if (app_unit == "etude-labwc.service") {
+        return "etude-labwc-crash-screen.service";
+    }
+    return app_unit == "etude-desktop.service" ? "etude-desktop-crash-screen.service" : std::string();
 }
 
 std::string format_pending_update(const PendingUpdate& s) {
@@ -74,6 +78,9 @@ std::string format_pending_update(const PendingUpdate& s) {
     text += "starts=" + std::to_string(s.starts) + "\n";
     text += std::string("backup=") + (s.backed_up ? "yes" : "no") + "\n";
     text += "reason=" + one_line(s.reason) + "\n";
+    if (!s.data_from.empty()) {
+        text += "data_from=" + s.data_from + "\n";
+    }
     if (s.restores > 0) {
         text += "restores=" + std::to_string(s.restores) + "\n";
     }
@@ -114,11 +121,15 @@ PendingParse parse_pending_update(std::string_view text) {
                 return bad(number, "phase is not known");
             }
             saw_phase = true;
-        } else if (key == "from" || key == "to" || key == "previous") {
+        } else if (key == "from" || key == "to" || key == "previous" || key == "data_from") {
             if (!value.empty() && !parse_release_version(value)) {
                 return bad(number, std::string(key) + " is not a version");
             }
-            (key == "from" ? s.from : key == "to" ? s.to : s.previous).assign(value);
+            (key == "from"       ? s.from
+             : key == "to"       ? s.to
+             : key == "previous" ? s.previous
+                                 : s.data_from)
+                .assign(value);
         } else if (key == "unit") {
             if (!value.empty() && !known_app_unit(value)) {
                 return bad(number, "unit is not one of the app's services");

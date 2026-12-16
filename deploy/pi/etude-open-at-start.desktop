@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Etude: Open at Start On/Off
+Comment=Turns opening Etude when the desktop starts on or off
+Exec=/usr/local/bin/etude-open-at-start
+Icon=etude
+Terminal=false
+Categories=AudioVideo;Audio;Music;Education;

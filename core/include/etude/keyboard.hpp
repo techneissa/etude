@@ -23,6 +23,7 @@ inline constexpr KeyRange kRange88{21, 108};
 inline constexpr KeyRange kRange76{28, 103};
 inline constexpr KeyRange kRange61{36, 96};
 inline constexpr KeyRange kRange49{36, 84};
+inline constexpr KeyRange kRange25{48, 72};
 
 // A USB vendor and product id. Vendor 0 is not assigned to anyone, so {0, 0} means "none".
 struct UsbId {
@@ -33,8 +34,7 @@ struct UsbId {
 };
 
 // One known keyboard model. Matched by match_keyboard() in keyboard_identity.hpp: USB id first,
-// then a model-specific name. Every entry needs a source: the maker's manual or MIDI implementation
-// chart.
+// then a model-specific name. The rule for an entry is above the table in keyboard_profiles.cpp.
 struct KeyboardProfile {
     std::string_view name; // shown in the UI, e.g. "Yamaha PSR-E383"
     KeyRange range;
@@ -42,6 +42,9 @@ struct KeyboardProfile {
     // Substrings that name this model and no other, e.g. "PSR-E383". Matched case-insensitively
     // on word boundaries. Generic names ("Digital Piano") are never matched. Empty = unused.
     std::array<std::string_view, 2> name_patterns{};
+    // False for a controller: it makes no sound, so the app's own piano plays what the player presses
+    // on screen, never an output port of this keyboard.
+    bool makes_sound = true;
 };
 
 // The built-in profile table.

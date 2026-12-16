@@ -26,6 +26,9 @@ struct ReleaseInfo {
     std::string file;    // the archive's name: release_file_name(version, os, arch)
     std::string sha256;  // 64 lowercase hex digits of the tarball
     std::uint64_t size = 0; // bytes of the tarball
+    // The format of the player's data (the history database's schema version) this release reads and
+    // writes; 0 when release.json has no `data_format` line (every release made before it was added).
+    std::uint32_t data_format = 0;
 };
 
 enum class ReleaseInfoError : std::uint8_t {
@@ -45,10 +48,12 @@ struct ReleaseInfoResult {
 };
 
 inline constexpr std::size_t kMaxReleaseInfoBytes = 16 * 1024;
+inline constexpr std::uint32_t kMaxDataFormat = 1'000'000;
 inline constexpr std::uint64_t kMaxReleaseBytes = 1024ULL * 1024 * 1024; // the largest tarball size accepted
 
-// Keys: version, os, arch, min_os, file, sha256 (strings) and size (a whole number). Other keys with
-// string or whole-number values are ignored, so a later release can add some.
+// Keys: version, os, arch, min_os, file, sha256 (strings) and size (a whole number); `data_format`
+// (a whole number, 1 to kMaxDataFormat) may be left out. Other keys with string or whole-number
+// values are ignored, so a later release can add some.
 ReleaseInfoResult parse_release_info(std::string_view json);
 
 // "etude-1.2.3-trixie-arm64.tar.gz", and for the Mac "etude-1.2.3-macos-arm64.zip"

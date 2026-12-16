@@ -82,9 +82,9 @@ bool Service::running(const std::string& unit) const {
 }
 
 std::string Service::active_unit() const {
-    for (const char* unit : {"etude.service", "etude-labwc.service"}) {
-        if (running(unit)) {
-            return unit;
+    for (const std::string_view unit : kAppUnits) {
+        if (running(std::string(unit))) {
+            return std::string(unit);
         }
     }
     return {};
@@ -208,6 +208,12 @@ bool Service::restart(const std::string& unit) const {
     }
     forgive(unit);
     return systemctl({"restart", unit});
+}
+
+bool Service::installed(const std::string& unit) const {
+    std::string text;
+    return known_app_unit(unit) && systemctl({"show", "--property=LoadState", "--value", unit}, &text) &&
+           trimmed(text) == "loaded";
 }
 
 EnvLookup Service::xdg_data_home(const std::string& unit) const {

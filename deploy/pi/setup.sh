@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Sets up a Raspberry Pi OS Lite machine to build and run etude.
 #
-#   sudo deploy/pi/setup.sh [--dry-run] [--no-build] [--enable kmsdrm|labwc] [--prefix DIR]
+#   sudo deploy/pi/setup.sh [--dry-run] [--no-build] [--enable kmsdrm|labwc|desktop] [--prefix DIR]
 #                           [--share | --share-only] [--share-interface IF]... [--share-path DIR]
 #                           [--reset-share-password]
 #
@@ -10,6 +10,7 @@
 #   1. apt: installs the packages the build needs (the CI list plus KMSDRM and labwc extras).
 #   2. user: creates the `etude` user and adds it to video, render, input and audio.
 #      The login user that ran sudo is added to the same groups, so display-spike runs from it.
+#      With --enable desktop Etude runs as that login user and no `etude` user is made.
 #   3. build: Release build in <repo>/build/pi-release, as the login user (not root).
 #   4. install: etude, display-spike and midi-ports into <prefix>/versions/<version>/bin (default
 #      prefix /opt/etude), the piano samples and sheet music's fonts into
@@ -37,9 +38,16 @@
 #      printed once. No guest access; only the private-network interfaces (--share-interface IF
 #      names them instead of finding them); the share is a file of its own, which smb.conf includes.
 #      It is the "Network folder" tile of the app's Add songs page.
-# It removes nothing but the safe-mode units and marker of an install from before the crash screen, never
-# starts the service, and is safe to run again (step 7 starts and
-# enables Samba and Avahi, which is its job).
+#   6c. desktop mode (--enable desktop, and kept by every rerun): Etude opens on the Raspberry Pi OS
+#      desktop as the login user, through etude-desktop.service (and its crash screen), started by
+#      /usr/local/bin/etude-desktop from the menu entry or at login. The Pi boots to the desktop and logs
+#      in (raspi-config), the two kiosk units are disabled, a sudo rule lets the login user start the one
+#      service, and the menu gets "Etude: Open at Start On/Off". The update helper, the update folder,
+#      the network folder and the data are the login user's. --enable kmsdrm or labwc on such a Pi
+#      goes back to the kiosk and removes what desktop mode installed.
+# It removes nothing but the safe-mode units and marker of an install from before the crash screen (and
+# what desktop mode installed, when you switch back to a kiosk), never starts the service, and is safe to
+# run again (step 7 starts and enables Samba and Avahi, which is its job).
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -53,6 +61,9 @@ source "$SCRIPT_DIR/install-lib.sh"
 # The versions/ layout: migrate_old_layout, point_current, project_version.
 # shellcheck source=layout-lib.sh
 source "$SCRIPT_DIR/layout-lib.sh"
+# The desktop mode: desktop_install, desktop_remove.
+# shellcheck source=desktop-lib.sh
+source "$SCRIPT_DIR/desktop-lib.sh"
 
 APP_USER=etude
 APP_GROUPS=(video render input audio)
@@ -85,7 +96,7 @@ RUNTIME_PACKAGES=(libgl1-mesa-dri libegl1 libgles2 libgbm1 evtest alsa-utils kbd
 LABWC_PACKAGES=(labwc wlr-randr)
 
 usage() {
-    sed -n '3,26p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+    sed -n '3,50p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 while (($#)); do
@@ -94,7 +105,7 @@ while (($#)); do
     --no-build) DO_BUILD=0 ;;
     --enable)
         shift
-        [[ "${1:-}" == kmsdrm || "${1:-}" == labwc ]] || die "--enable needs kmsdrm or labwc"
+        [[ "${1:-}" == kmsdrm || "${1:-}" == labwc || "${1:-}" == desktop ]] || die "--enable needs kmsdrm, labwc or desktop"
         ENABLE="$1"
         ;;
     --prefix)
@@ -158,6 +169,39 @@ LOGIN_USER=""
 if [[ -n "${SUDO_USER:-}" && "${SUDO_USER}" != root ]]; then
     LOGIN_USER="$SUDO_USER"
 fi
+
+# The user Etude runs as, and whose Songs folder the network folder shares. A kiosk runs as `etude`;
+# desktop mode runs as the desktop's login user (the one who ran sudo). A rerun without --enable keeps
+# the mode the Pi is in: desktop mode is installed when its unit file is, and names its user.
+installed_desktop_user() {
+    { sed -n 's/^User=//p' "${SHARE_SANDBOX}${UNIT_DIR}/etude-desktop.service" 2>/dev/null || true; } | head -n 1
+}
+PREVIOUS_DESKTOP_USER="$(installed_desktop_user)"
+DESKTOP_WAS_INSTALLED=0
+[[ -n "$PREVIOUS_DESKTOP_USER" ]] && DESKTOP_WAS_INSTALLED=1
+DESKTOP=0
+case "$ENABLE" in
+desktop) DESKTOP=1 ;;
+"") DESKTOP="$DESKTOP_WAS_INSTALLED" ;;
+esac
+SWITCH_TO_KIOSK=0
+[[ "$ENABLE" == kmsdrm || "$ENABLE" == labwc ]] && ((DESKTOP_WAS_INSTALLED)) && SWITCH_TO_KIOSK=1
+if ((DESKTOP)); then
+    if [[ "$ENABLE" == desktop ]]; then
+        # A dry run without sudo plans for whoever runs it.
+        APP_USER="${LOGIN_USER:-$( ((DRY_RUN)) && id -un || true)}"
+        [[ -n "$APP_USER" ]] || die "--enable desktop runs Etude as the desktop's login user: run it with sudo from that user, not as root"
+    else
+        APP_USER="$PREVIOUS_DESKTOP_USER"
+    fi
+    [[ "$APP_USER" =~ ^[a-z_][a-z0-9_-]*$ && "$APP_USER" != root ]] || die "desktop mode cannot run Etude as the user '$APP_USER'"
+    if ! id "$APP_USER" >/dev/null 2>&1 && ((!DRY_RUN)) && [[ -z "$SHARE_SANDBOX" ]]; then
+        die "no user $APP_USER on this machine"
+    fi
+    ok "desktop mode: Etude runs as $APP_USER"
+fi
+APP_GROUP="$(id -gn "$APP_USER" 2>/dev/null || echo "$APP_USER")"
+APP_UID="$(id -u "$APP_USER" 2>/dev/null || echo 1000)"
 
 # --- 1. packages -------------------------------------------------------------------------------
 
@@ -527,7 +571,9 @@ ensure_groups() { # ensure_groups USER
 }
 
 step "2. User and groups"
-if id "$APP_USER" >/dev/null 2>&1; then
+if ((DESKTOP)); then
+    ok "desktop mode: Etude runs as $APP_USER, no kiosk user is made"
+elif id "$APP_USER" >/dev/null 2>&1; then
     ok "user $APP_USER exists"
 else
     change "creating user $APP_USER (no login shell, no password)"
@@ -591,7 +637,10 @@ for size in "${ICON_SIZES[@]}"; do
     ((CHANGED)) && ICONS_CHANGED=1
 done
 DESKTOP_TMP="$(mktemp)"
-sed "s|^Exec=.*|Exec=$PREFIX/current/bin/etude|" "$REPO/deploy/linux/etude.desktop" >"$DESKTOP_TMP"
+# Desktop mode opens Etude through etude-desktop (the service that runs it as the login user).
+ENTRY_EXEC="$PREFIX/current/bin/etude"
+((DESKTOP)) && ENTRY_EXEC="$DESKTOP_LAUNCHER"
+sed "s|^Exec=.*|Exec=$ENTRY_EXEC|" "$REPO/deploy/linux/etude.desktop" >"$DESKTOP_TMP"
 install_file "$DESKTOP_TMP" "$XDG_SHARE/applications/etude.desktop" 0644
 rm -f "$DESKTOP_TMP"
 if ((ICONS_CHANGED)); then
@@ -633,11 +682,12 @@ install_root_file() {
     run install -D -o root -g root -m "$mode" "$src" "$dest"
 }
 
-# render_unit SRC DEST: the unit with @PREFIX@, @DATA_DIR@ and @APP_HOME@ filled in.
+# render_unit SRC DEST: the unit with @PREFIX@, @DATA_DIR@, @APP_HOME@, @APP_USER@ and @APP_UID@ filled in.
 render_unit() {
     local tmp
     tmp="$(mktemp)"
-    sed -e "s|@PREFIX@|$PREFIX|g" -e "s|@DATA_DIR@|$DATA_DIR|g" -e "s|@APP_HOME@|$APP_HOME|g" "$1" >"$tmp"
+    sed -e "s|@PREFIX@|$PREFIX|g" -e "s|@DATA_DIR@|$DATA_DIR|g" -e "s|@APP_HOME@|$APP_HOME|g" \
+        -e "s|@APP_USER@|$APP_USER|g" -e "s|@APP_UID@|$APP_UID|g" "$1" >"$tmp"
     install_file "$tmp" "$2" 0644
     rm -f "$tmp"
 }
@@ -722,11 +772,11 @@ fi
 # The folder the app drops its downloaded update and request in: the app's user owns it, root owns
 # everything above it. The helper reads everything in it as hostile: it copies the files out by
 # descriptor, verifies the signature itself and unpacks into versions/ on its own.
-if [[ -d "$PREFIX/update" ]]; then
+if [[ -d "$PREFIX/update" && "$(stat -c %U "$PREFIX/update" 2>/dev/null)" == "$APP_USER" ]]; then
     ok "$PREFIX/update exists"
 else
-    change "making $PREFIX/update (owned by $APP_USER)"
-    run install -d -o "$APP_USER" -g "$APP_USER" -m 0755 "$PREFIX/update"
+    change "making $PREFIX/update (owned by $APP_USER), or giving it to $APP_USER"
+    run install -d -o "$APP_USER" -g "$APP_GROUP" -m 0755 "$PREFIX/update"
 fi
 # --- 6. systemd --------------------------------------------------------------------------------
 
@@ -752,13 +802,17 @@ else
     if ((UNITS_CHANGED)); then
         run systemctl daemon-reload
     fi
-    if ((!DRY_RUN)); then
+    # In desktop mode the kiosk units are installed but unused, and there may be no `etude` user for them.
+    if ((!DRY_RUN && !DESKTOP)); then
         systemd-analyze verify "$UNIT_DIR/etude.service" "$UNIT_DIR/etude-labwc.service" \
             "$UNIT_DIR/etude-crash-screen.service" "$UNIT_DIR/etude-labwc-crash-screen.service" ||
             warn "systemd-analyze verify reported the issues above; read them before enabling"
     fi
 
     case "$ENABLE" in
+    desktop)
+        ok "no kiosk unit enabled (desktop mode, step 6c)"
+        ;;
     kmsdrm | labwc)
         [[ "$ENABLE" == kmsdrm ]] && chosen=etude.service other=etude-labwc.service
         [[ "$ENABLE" == labwc ]] && chosen=etude-labwc.service other=etude.service
@@ -774,7 +828,11 @@ else
         fi
         ;;
     *)
-        ok "no unit enabled (pass --enable kmsdrm or --enable labwc once the checklist passes)"
+        if ((DESKTOP)); then
+            ok "desktop mode is kept: no kiosk unit enabled"
+        else
+            ok "no unit enabled (pass --enable kmsdrm, --enable labwc or --enable desktop once the checklist passes)"
+        fi
         ;;
     esac
 fi
@@ -812,12 +870,34 @@ else
     warn "no systemctl here; skipping the update units"
 fi
 
+step "6c. Desktop mode"
+if ((DESKTOP)); then
+    if command -v systemctl >/dev/null 2>&1; then
+        desktop_install
+    else
+        warn "no systemctl here; skipping desktop mode"
+    fi
+elif ((SWITCH_TO_KIOSK)); then
+    desktop_remove
+else
+    ok "not in use (pass --enable desktop for the Raspberry Pi OS desktop)"
+fi
+
 if ((DO_SHARE)); then
     step "7. Network folder (Samba)"
     share_step
 fi
 
 step "Done"
+if ((DESKTOP)); then
+    cat <<DONE
+Nothing was started. Next:
+  - Restart the Pi: it boots to the desktop and logs in as $APP_USER.
+  - Etude opens by itself at login (menu: Etude: Open at Start On/Off turns that off) and from the
+    menu entry Etude. Closing Etude leaves the desktop.
+DONE
+    exit 0
+fi
 cat <<EOF
 Nothing was started. Next:
   - Log in on the Pi's own console (tty1, not over SSH), then run the checks in

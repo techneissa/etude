@@ -91,9 +91,22 @@ struct ReleaseListResult {
 ReleaseListResult parse_release_list(std::string_view json);
 
 // The release to offer a player who runs `installed`: the newest of `releases` that is newer than it,
-// a beta only with `betas` on. Null when there is none, so turning betas off never goes back.
+// a beta only with `betas` on. Null when there is none; a player who turned betas off while running one
+// is offered the way back to a stable release by release_to_leave_beta.
 const LatestRelease* release_to_offer(std::span<const LatestRelease> releases,
                                       std::string_view installed, bool betas);
+
+// For a player who runs a beta with "Beta versions" off and has no newer stable release to move to: the
+// newest stable release older than the beta, the way back to stable. Null for a stable `installed`, or
+// when no stable release is older.
+const LatestRelease* release_to_leave_beta(std::span<const LatestRelease> releases,
+                                           std::string_view installed);
+
+// The releases to list for a player who runs `installed`, newest first, at most `max`: stable ones,
+// betas too with `betas` on, and the installed one whatever it is. A version is listed once.
+std::vector<const LatestRelease*> release_choices(std::span<const LatestRelease> releases,
+                                                  std::string_view installed, bool betas,
+                                                  std::size_t max);
 
 // The asset called `name`, or null.
 const ReleaseAsset* find_release_asset(const LatestRelease& release, std::string_view name);

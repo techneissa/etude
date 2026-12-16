@@ -25,6 +25,24 @@ int practised_notes(const Song& song) {
     return n;
 }
 
+// Engraves `options.one_line` jobs again at a wider page while the score needs more than one
+// system, up to kOneLineTries; `options.width_px` ends as the width that was engraved, which the
+// view scales to the screen. A score that still wraps keeps its last engraving.
+constexpr int kOneLineTries = 6;
+bool engrave_job(SheetEngraver& engraver, const std::string& musicxml, EngraveOptions& options,
+                 SheetLayout& layout, std::string& error) {
+    for (int tries = 0;; ++tries) {
+        if (!engraver.engrave(musicxml, options, layout, error)) {
+            return false;
+        }
+        if (!options.one_line || layout.systems.size() < 2 || tries >= kOneLineTries) {
+            return true;
+        }
+        // The last system holds what did not fit; the page grows by about that much.
+        options.width_px += std::max(0.05f * options.width_px, 0.85f * layout.systems.back().width);
+    }
+}
+
 // For a catch block: logs what stopped the job. A throw that left the thread would end the app.
 void log_thrown(const char* job) {
     try {
@@ -166,8 +184,8 @@ void SheetWorker::run() {
                         }
                         const auto t1 = std::chrono::steady_clock::now();
                         std::string error;
-                        if (!engraver->engrave(source.musicxml, job->options, ready.layout,
-                                               error)) {
+                        if (!engrave_job(*engraver, source.musicxml, ready.options, ready.layout,
+                                         error)) {
                             ready.reason = error;
                         } else {
                             ready.map = build_sheet_map(ready.layout, job->song->song);

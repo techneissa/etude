@@ -54,6 +54,12 @@ void draw_link_sheet(Kit& k, AboutPort& port, ImVec2 origin, float w, float body
 void song_sources_row(Kit& k, AboutPort& port);
 void page_song_sources(Kit& k, AboutPort& port, bool wide);
 bool song_sources_back(AboutPort& port);
+// Versions (pages_about_versions.cpp): the row on About that opens it (hidden where this machine
+// installs no other version), the page in About's place, and one step back from it (false when it
+// is not open).
+void versions_row(Kit& k, AboutPort& port);
+void page_versions(Kit& k, AboutPort& port);
+bool versions_back(AboutPort& port);
 // The row of icon colours under the About page's Updates (pages_about_icons.cpp).
 void about_icon_picker(Kit& k, UiModel& model);
 

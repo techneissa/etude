@@ -13,7 +13,7 @@
 #
 #   etude-<version>-<os>-<arch>.tar.gz   one top folder, etude-<version>/, holding the staging tree
 #   etude-<version>-<os>-<arch>.tar.gz.sha256   the usual "<hash>  <file>" line
-#   release.json                            version, os, arch, min_os, file, sha256, size
+#   release.json                            version, os, arch, min_os, file, sha256, size, data_format
 #
 # The version is the one the built app reports (`etude --version`: the project version and beta
 # suffix in CMakeLists.txt); --expect-version (a release tag without its "v") stops the run when
@@ -116,6 +116,11 @@ if [[ -n "$EXPECT_VERSION" && "$EXPECT_VERSION" != "$VERSION" ]]; then
     die "this build is version $VERSION but $EXPECT_VERSION was expected: change the project version in CMakeLists.txt, or tag the right commit"
 fi
 ok "version $VERSION"
+# The format of the player's data this build reads and writes (a whole number, from 1): release.json
+# states it, so going back to a version that cannot read today's data is told to the player.
+DATA_FORMAT="$("$BUILD_DIR/app/etude" --data-format)"
+[[ "$DATA_FORMAT" =~ ^[1-9][0-9]{0,5}$ ]] || die "'etude --data-format' printed '$DATA_FORMAT', not a whole number from 1"
+ok "data format $DATA_FORMAT"
 
 # --- 2. stage ----------------------------------------------------------------------------------
 
@@ -149,8 +154,8 @@ fi
 HASH="$(sha256_of "$OUT_DIR/$NAME")"
 SIZE="$(wc -c <"$OUT_DIR/$NAME" | tr -d ' ')"
 printf '%s  %s\n' "$HASH" "$NAME" >"$OUT_DIR/$NAME.sha256"
-printf '{\n  "version": "%s",\n  "os": "%s",\n  "arch": "%s",\n  "min_os": "%s",\n  "file": "%s",\n  "sha256": "%s",\n  "size": %s\n}\n' \
-    "$VERSION" "$OS_NAME" "$ARCH" "$MIN_OS" "$NAME" "$HASH" "$SIZE" >"$OUT_DIR/release.json"
+printf '{\n  "version": "%s",\n  "os": "%s",\n  "arch": "%s",\n  "min_os": "%s",\n  "file": "%s",\n  "sha256": "%s",\n  "size": %s,\n  "data_format": %s\n}\n' \
+    "$VERSION" "$OS_NAME" "$ARCH" "$MIN_OS" "$NAME" "$HASH" "$SIZE" "$DATA_FORMAT" >"$OUT_DIR/release.json"
 rm -rf "$STAGE"
 ok "$OUT_DIR/$NAME ($SIZE bytes, sha256 $HASH)"
 

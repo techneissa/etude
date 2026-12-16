@@ -119,7 +119,12 @@ void ProfileUi::draw_confirm_words(Kit& k, ImDrawList* dl, const Profile& who,
 // finger, as the sheet's name field does.
 void ProfileUi::draw_confirm_field(Kit& k, ImDrawList* dl, const Profile& who,
                                    const ProfileConfirmPlan& plan) {
-    const bool pressed = press_area(k, "##profile-delete-name", plan.field);
+    const float clear_w = osk::clear_room(k, !confirm_text_.empty());
+    const bool pressed = press_area(
+        k, "##profile-delete-name",
+        {plan.field.x0, plan.field.y0, plan.field.x1 - clear_w, plan.field.y1});
+    const osk::FieldPress press = osk::field_press(k, pressed);
+    confirm_edits_.press(press.hold, plan.field);
     State st = item_state(k, false);
     st.focus = st.focus || focused_;
     draw_state(k, dl, "##profile-delete-name", plan.field, plan.field, st, Idle::Fill);
@@ -136,12 +141,15 @@ void ProfileUi::draw_confirm_field(Kit& k, ImDrawList* dl, const Profile& who,
                                plan.field.w() - 2.0f * inner) > 2) {
         hint = "Type the name";
     }
-    osk::field_text(k, dl, {plan.field.x0 + inner, plan.field.y0, plan.field.x1 - inner, plan.field.y1},
+    osk::field_text(k, dl,
+                    {plan.field.x0 + inner, plan.field.y0, plan.field.x1 - std::max(inner, clear_w),
+                     plan.field.y1},
                     confirm_text_, hint.c_str(), focused_, pt::kNameText);
-    if (tapped(pressed)) {
+    osk::field_clear(k, "##profile-delete-clear", plan.field, confirm_text_);
+    if (press.tap) {
         focused_ = true;
         keys_ = osk::by_touch();
-        keyboard_.reset();
+        keyboard_.reset(true);
     }
 }
 
@@ -164,6 +172,8 @@ void ProfileUi::draw_confirm(Kit& k, const ProfileInfo& info, const Box& display
     if (typed.any) {
         keys_ = false; // a computer keyboard is in use: the on-screen one steps aside
     }
+    confirm_edits_.follow(true, confirm_gen_);
+    confirm_edits_.observe(confirm_text_);
     const float full = profile_keyboard_height(display.x1, display.y1, k.u, k.u_min);
     const float shown = full * keyboard_.step(k, keys_);
     const float keys_top = keys_ ? display.y1 - full : display.y1 - shown;
@@ -213,7 +223,11 @@ void ProfileUi::draw_confirm(Kit& k, const ProfileInfo& info, const Box& display
         const bool done = keyboard_.draw(k, {0.0f, display.y1 - shown, display.x1, display.y1}, full,
                                          confirm_text_, rules);
         remove = remove || (done && info.ready && confirms_profile_name(confirm_text_, who->name));
+        if (keyboard_.take_hide()) {
+            keys_ = false;
+        }
     }
+    confirm_edits_.draw(k, confirm_text_, {display.x0, display.y0, display.x1, keys_top});
     remove = remove || (typed.done && info.ready && confirms_profile_name(confirm_text_, who->name));
     if (cancel || typed.cancel) {
         confirming_ = false;
@@ -232,7 +246,8 @@ void ProfileUi::start_confirm() {
     last_match_ = false;
     focused_ = true;
     keys_ = osk::by_touch();
-    keyboard_.reset();
+    keyboard_.reset(true);
+    ++confirm_gen_;
 }
 
 // The developer's way to a shot: the sheet (or its confirm) for the household's last or first

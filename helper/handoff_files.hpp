@@ -24,10 +24,11 @@ inline constexpr const char* kStatusFile = "status";
 // The folder, by descriptor.
 Fd open_update_dir(const Context& c, std::string& error);
 
-// The request: `version=<release version>` and nothing else, taken out of the folder (it is removed whatever it
-// says, so it cannot start another run). "" with `error` when there is none (`error` empty), or it is
-// not a plain file of the app's own, or says anything else.
-std::string take_request(const Context& c, int update_fd, std::string& error);
+// The request (core UpdateRequest: `version=<release version>`, then `older=yes` and `data=restore` when the
+// player went back to an older version), taken out of the folder (it is removed whatever it says, so
+// it cannot start another run). An empty `version` with `error` set when it is not a plain file of the
+// app's own or says anything else; empty with `error` empty when there is none.
+UpdateRequest take_request(const Context& c, int update_fd, std::string& error);
 
 // Whether the app has written ready for `version`: a plain file of the app's, `version=<version>`.
 bool ready_for(const Context& c, int update_fd, const std::string& version);

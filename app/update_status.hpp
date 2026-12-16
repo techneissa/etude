@@ -44,12 +44,24 @@ FailureText space_failure_text(std::uint64_t needed_bytes);
 
 // The helper's own words for an update that did not happen (`reason` as its status file has it):
 // "Update to 1.2.0 failed: ..." in full, and a short form by what kind of trouble it names.
-FailureText helper_failure_text(std::string_view version, std::string_view reason);
+FailureText helper_failure_text(std::string_view version, std::string_view reason,
+                                bool going_back = false);
 
 // What the About page says of the helper's status file: its words for a failed or rolled-back update
 // (`helper_failure_text` of its version and reason), nothing for a status that needs none (none,
 // applying, ok).
 FailureText update_status_failure(const UpdateStatus& status);
+
+// Why an older version cannot be installed: its data may not open there and no copy from before the
+// update from it is kept (`backups_kept` false: this system keeps none); it points to GitHub.
+std::string older_blocked_text(bool backups_kept);
+
+// "12 Dec, 14:03": a moment in the machine's local time, for the confirm of going back.
+std::string backup_time_text(std::int64_t unix_s);
+
+// What the confirm of going back to `choice` says it does to the player's data, and that a version
+// that does not start is gone back from.
+std::string go_back_text(const ui::VersionChoice& choice, std::string_view running);
 
 // "Last checked 5 min ago"; empty when it never was; "Last checked: unknown" when the stored time
 // is in the future (the clock was wrong when it was written).

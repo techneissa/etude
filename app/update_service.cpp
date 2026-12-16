@@ -161,7 +161,7 @@ void UpdateService::Shared::load_state() {
 UpdateService::Shared::Offer UpdateService::Shared::attach_offer(const LatestRelease& release,
                                                                  const FetchProgress& wanted,
                                                                  ui::UpdateView& next,
-                                                                 FailureText& why) {
+                                                                 FailureText& why, bool going_back) {
     next.installable = false;
     next.detail = "The files for this system are not on the release yet";
     const ReleaseAsset* info_asset =
@@ -193,11 +193,18 @@ UpdateService::Shared::Offer UpdateService::Shared::attach_offer(const LatestRel
         if (!options.mac.blocked.empty()) {
             next.detail = "Can't install here: " + options.mac.blocked + ". Update opens the release page";
         }
+        UpdateOffer offer{true, release, info.info, pick, {}};
+        if (going_back) { // the way back from a beta: an older version, with the data rule of one
+            next.back.version = release.version;
+            plan_older(options, next.back, offer);
+            next.installable = next.installable && offer.valid;
+            next.detail = next.back.blocked.empty() ? "You run a beta. Go Back installs the stable version" : next.back.blocked;
+        }
         if (next.installable) {
             std::lock_guard lock(mutex);
             // "Beta versions" switched during this check: its offer is not kept.
             if (!choice_changed) {
-                found = UpdateOffer{true, release, info.info, pick, {}};
+                found = std::move(offer);
             }
         }
     }
@@ -243,8 +250,12 @@ void UpdateService::Shared::run_check() {
         return;
     }
     const LatestRelease* offered = release_to_offer(releases, options.current_version, with_betas);
+    // A beta that "Beta versions", turned off, no longer follows: the stable version below it is the way back.
+    const bool going_back = offered == nullptr && !with_betas &&
+                            (offered = release_to_leave_beta(releases, options.current_version)) != nullptr;
     const std::int64_t now = options.clock();
     next = ui::UpdateView{};
+    next.versions = before.versions;
     next.last_checked_s = now;
     {
         std::lock_guard lock(mutex);
@@ -262,9 +273,12 @@ void UpdateService::Shared::run_check() {
     next.phase = ui::UpdatePhase::Available;
     next.release_page = offered->page_url;
     next.version = offered->version;
-    next.notes = release_notes_lines(offered->notes, kNotesLines);
+    next.going_back = going_back;
+    if (!going_back) {
+        next.notes = release_notes_lines(offered->notes, kNotesLines);
+    }
     FailureText why;
-    switch (attach_offer(*offered, still_wanted, next, why)) {
+    switch (attach_offer(*offered, still_wanted, next, why, going_back)) {
     case Offer::Cancelled:
         publish(before);
         return;
@@ -302,15 +316,17 @@ void UpdateService::Shared::forget_answer() {
         (view.phase == ui::UpdatePhase::Failed && !view.retry_is_check)) {
         ui::UpdateView next;
         next.last_checked_s = view.last_checked_s;
+        next.versions = view.versions;
         publish(next);
     }
+    forget_versions();
 }
 
 void UpdateService::Shared::work() {
     std::unique_lock lock(mutex);
     const auto asked = [this] {
         return quit || choice_changed || check_wanted || install_wanted || ready_wanted ||
-               notes_since.has_value();
+               versions_wanted || notes_since.has_value();
     };
     cv.wait_for(lock, std::chrono::milliseconds(options.startup_delay_ms), asked);
     while (!quit) {
@@ -319,6 +335,7 @@ void UpdateService::Shared::work() {
             lock.unlock();
             forget_answer();
             lock.lock();
+            check_wanted = true; // the player turned it on or off: what it offers is looked for now
             continue;
         }
         if (ready_wanted) {
@@ -333,6 +350,13 @@ void UpdateService::Shared::work() {
             notes_since.reset();
             lock.unlock();
             gather_notes(last_run);
+            lock.lock();
+            continue;
+        }
+        if (versions_wanted) {
+            versions_wanted = false;
+            lock.unlock();
+            run_versions();
             lock.lock();
             continue;
         }
@@ -382,6 +406,8 @@ UpdateService::UpdateService(UpdateOptions options, LinkOpener opener)
         first.failure = std::move(failure.full);
         first.failure_summary = std::move(failure.summary);
     }
+    first.versions.offered = shared_->options.key_ready && shared_->options.installs &&
+                             !shared_->options.update_dir.empty() && shared_->options.mac.blocked.empty();
     shared_->latest = first;
     worker_ = spawn_thread([shared = shared_] { shared->work(); });
 }
@@ -425,7 +451,7 @@ void UpdateService::update_now() {
         return;
     }
     if (view.phase == ui::UpdatePhase::Available && !view.installable) {
-        if (!view.release_page.empty()) {
+        if (!view.release_page.empty() && !view.going_back) {
             open_link(view.release_page);
         }
         return;
@@ -433,9 +459,44 @@ void UpdateService::update_now() {
     {
         std::lock_guard lock(shared_->mutex);
         // Only from the idle screen, and only for what the last check offered.
-        if (!shared_->found.valid || shared_->busy) {
+        // (a Retry of an install picked in the list repeats that pick)
+        if ((!shared_->found.valid && !(retry && !shared_->install_choice.empty())) || shared_->busy) {
             return;
         }
+        if (!retry) {
+            shared_->install_choice.clear();
+        }
+        shared_->install_wanted = true;
+    }
+    shared_->cv.notify_all();
+}
+
+void UpdateService::want_versions() {
+    if (!shared_->options.key_ready) {
+        return;
+    }
+    {
+        std::lock_guard lock(shared_->mutex);
+        shared_->versions_wanted = true;
+    }
+    shared_->cv.notify_all();
+}
+
+void UpdateService::install_version(const std::string& version) {
+    const ui::UpdateView view = shared_->current();
+    const bool settled = view.phase != ui::UpdatePhase::Checking && view.phase != ui::UpdatePhase::Downloading &&
+                         view.phase != ui::UpdatePhase::Installing;
+    {
+        std::lock_guard lock(shared_->mutex);
+        // Only from the idle screen, only a version of the list that may be installed.
+        // The list's, or the way back from a beta that the Updates card offers.
+        const auto same = [&](const UpdateOffer& o) { return o.release.version == version; };
+        const auto at = std::find_if(shared_->choices.begin(), shared_->choices.end(), same);
+        const UpdateOffer* offer = at != shared_->choices.end() ? &*at : (same(shared_->found) ? &shared_->found : nullptr);
+        if (!settled || shared_->busy || shared_->install_wanted || offer == nullptr || !offer->valid) {
+            return;
+        }
+        shared_->install_choice = version;
         shared_->install_wanted = true;
     }
     shared_->cv.notify_all();
@@ -447,6 +508,18 @@ void UpdateService::cancel() {
         shared_->cancel_wanted = true;
     }
     shared_->cv.notify_all();
+}
+
+// The kiosk units set ETUDE_KIOSK=1: closing the app there only makes the service start it again.
+bool UpdateService::can_close() const {
+    static const bool kiosk = std::getenv("ETUDE_KIOSK") != nullptr;
+    return !kiosk && static_cast<bool>(shared_->options.close);
+}
+
+void UpdateService::close_app() {
+    if (shared_->options.close) {
+        shared_->options.close();
+    }
 }
 
 void UpdateService::set_busy(bool busy) {

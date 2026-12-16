@@ -4,6 +4,7 @@
 #include "process.hpp"
 #include "safe_io.hpp"
 #include "settle.hpp"
+#include "state_store.hpp"
 
 #include <fcntl.h>
 #include <unistd.h>
@@ -132,7 +133,7 @@ namespace {
 // The status the unit ends with, from the status of a run that started (it said so: the marker). The
 // statuses the helper ends with pass; anything else, a crash, a run ended at its limit or by the memory
 // limit (systemd-run ends 1 for those), is the helper's own trouble: 0, and it is not run again.
-int unit_status(const std::string& mode, int code) {
+int unit_status(const std::string& mode, int code, int otherwise) {
     if (code == 0) {
         return 0;
     }
@@ -145,7 +146,14 @@ int unit_status(const std::string& mode, int code) {
     }
     note(mode + ": the sandboxed run ended with " + std::to_string(code) +
          " (it crashed, ran out of time or memory, or is not a status it has); it is not run again");
-    return 0;
+    return otherwise;
+}
+
+// What a `count` that did not end with a status of its own ends with: 0, the helper's own trouble never
+// keeps the app from starting, except while an older version's data is still to be put in (`data_from`):
+// the app would then start on the newer version's data.
+int unfinished_status(const Context& c, const std::string& mode) {
+    return mode == "count" && !peek_pending(c).data_from.empty() ? kRestoreUnfinished : 0;
 }
 
 // `output` without the line that says the run started; whether it was there.
@@ -186,7 +194,7 @@ std::optional<int> run_sandboxed(const Context& c, const SandboxRun& run) {
         run_program({c.conf.systemctl, "stop", run.unit}, c.query_timeout_s(), false);
         note(run.mode + ": the sandboxed run " + (r.interrupted ? "was cut short" : "took too long") +
              " and was stopped");
-        return 0;
+        return unfinished_status(c, run.mode);
     }
     if (!started) {
         // systemd would not start the unit (an unknown property, a name that is taken, a mount that is
@@ -196,7 +204,7 @@ std::optional<int> run_sandboxed(const Context& c, const SandboxRun& run) {
         note(run.mode + ": the sandboxed run did not start (status " + std::to_string(r.exit_code) + ")");
         return std::nullopt;
     }
-    return unit_status(run.mode, r.exit_code);
+    return unit_status(run.mode, r.exit_code, unfinished_status(c, run.mode));
 }
 
 } // namespace etude::helper

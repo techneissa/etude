@@ -75,7 +75,8 @@ void Ui::Impl::decide_bar(DrawFrame& d) {
         (d.menu_button && box_has(d.menu_box, m)); // the chip, or the menu button
     const bool in_row = mouse_valid && m.y >= f.row_min.y && m.y < f.row_max.y + reach &&
                         m.x >= 0.0f && m.x < f.display.x && !on_gear && !on_library && !on_learn &&
-                        !on_profile && !im.scale_pill.contains(m);
+                        !on_profile && !im.scale_pill.contains(m) &&
+                        !im.keyboard_control.contains(m);
     const bool hovering = in_row && !k.touch;
     d.library_up = (im.library.is_open() && im.library_port != nullptr) || im.learn.is_open();
     const bool modal = d.modal = im.open || im.editor->is_open() || d.library_up ||

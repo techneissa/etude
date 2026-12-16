@@ -101,6 +101,19 @@ void DeviceCheck::note_on(const std::string& id, int pitch) {
     step_ = DeviceCheckStep::NoteSeen;
 }
 
+void DeviceCheck::set_range(KeyRange range) {
+    bool changed = false;
+    for (DeviceCheckKeyboard& kb : connected_) {
+        if (kb.range.lowest != range.lowest || kb.range.highest != range.highest) {
+            kb.range = range;
+            changed = true;
+        }
+    }
+    if (changed && note_.has_value() && !connected_.empty()) {
+        note_ = judge_check_note(connected_[followed_].range, note_->pitch);
+    }
+}
+
 void DeviceCheck::finish() {
     if (step_ == DeviceCheckStep::NoteSeen) {
         step_ = DeviceCheckStep::Done;

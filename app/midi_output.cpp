@@ -48,7 +48,7 @@ class MidiOutput::Scanner {
         : link_(std::move(link)), choice_(std::move(choice)) {}
 
     // Watcher thread, after each scan of the inputs.
-    void scan(std::span<const std::string> open_input_names) {
+    void scan(std::span<const OpenInput> open_inputs) {
         if (!observer_) {
             libremidi::observer_configuration conf;
             conf.track_hardware = true;
@@ -99,11 +99,11 @@ class MidiOutput::Scanner {
         }
         std::shared_ptr<Port> old = std::move(current_);
         current_.reset();
-        if (!open_matching(ports, want, open_input_names) && !want.empty()) {
+        if (!open_matching(ports, want, open_inputs) && !want.empty()) {
             failed_want_ = want;
             failed_report = want;
             SDL_Log("MIDI output %s would not open: using the piano's", want.c_str());
-            open_matching(ports, "", open_input_names);
+            open_matching(ports, "", open_inputs);
         }
         if (choice_ != nullptr) {
             choice_->publish_outputs(std::move(keys), std::move(failed_report));
@@ -121,11 +121,11 @@ class MidiOutput::Scanner {
     // Opens the first port that matches: the piano's when `want` is empty, else the port of that
     // key. True when one is open (current_).
     bool open_matching(const std::vector<libremidi::output_port>& ports, const std::string& want,
-                       std::span<const std::string> open_input_names) {
+                       std::span<const OpenInput> open_inputs) {
         for (const auto& port : ports) {
             const std::string name = label(port);
-            if (want.empty() ? !is_piano_output(name, open_input_names) &&
-                                   !is_piano_output(port.port_name, open_input_names)
+            if (want.empty() ? !is_piano_output(name, open_inputs) &&
+                                   !is_piano_output(port.port_name, open_inputs)
                              : port_key(name) != want) {
                 continue;
             }
@@ -174,10 +174,10 @@ MidiOutput::~MidiOutput() {
     out_.reset();
 }
 
-std::function<void(std::span<const std::string>)>
+std::function<void(std::span<const OpenInput>)>
 MidiOutput::port_task(std::shared_ptr<MidiPorts> ports) {
     auto scanner = std::make_shared<Scanner>(link_, std::move(ports));
-    return [scanner](std::span<const std::string> names) { scanner->scan(names); };
+    return [scanner](std::span<const OpenInput> inputs) { scanner->scan(inputs); };
 }
 
 void MidiOutput::update() {

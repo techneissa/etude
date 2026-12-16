@@ -94,6 +94,7 @@ add_library(etude_app_core STATIC
   update_notes.cpp
   update_service.cpp
   update_status.cpp
+  update_versions.cpp
   upload_api.cpp
   upload_connections.cpp
   upload_controller.cpp
@@ -266,6 +267,7 @@ add_executable(etude
   ui/brand_marks.cpp
   ui/card_kit.cpp
   ui/clef_icon.cpp
+  ui/close_confirm.cpp
   ui/colour_widgets.cpp
   ui/colour_widgets_effects.cpp
   ui/colour_widgets_menu.cpp
@@ -304,6 +306,7 @@ add_executable(etude
   ui/icon_audit_write.cpp
   ui/item_probe.cpp
   ui/key_ring_demo.cpp
+  ui/keyboard_setup.cpp
   ui/kit.cpp
   ui/kit_actions.cpp
   ui/kit_controls.cpp
@@ -356,6 +359,7 @@ add_executable(etude
   ui/pages_about.cpp
   ui/pages_about_icons.cpp
   ui/pages_about_link.cpp
+  ui/pages_about_versions.cpp
   ui/pages_add_songs.cpp
   ui/pages_add_songs_sources.cpp
   ui/pages_configs.cpp

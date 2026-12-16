@@ -10,6 +10,8 @@
 
 namespace etude {
 
+struct KeyboardProfile;
+
 // Where the notes the player plays without a piano go to be heard. A MIDI output to the piano
 // implements it today; the built-in piano sound will implement it later. All calls come from the
 // frame thread. Implementations never throw.
@@ -46,11 +48,20 @@ class SilentSoundSink final : public SoundSink {
 // events, and other controllers are not forwarded. Returns true when something was sent.
 bool forward_to_sink(SoundSink& sink, const MidiEvent& ev);
 
+// An open MIDI input as `is_piano_output` needs it: its name and the profile the app matched for it
+// by USB id or name (nullptr: unknown keyboard). `name` must outlive the call.
+struct OpenInput {
+    std::string_view name;
+    const KeyboardProfile* profile = nullptr;
+};
+
 // Whether a MIDI output port is the piano the player plays on, so virtual notes can be sent to it:
-// its name names a built-in keyboard profile (`find_profile`), or equals, ignoring case, the name
-// of one of the open MIDI inputs (the other half of the same device, which is how a piano shows
-// up on CoreMIDI and ALSA). Software ports (names starting with "etude", "Midi Through", the
-// app's own virtual ports) never match, and an empty name does not.
-bool is_piano_output(std::string_view output_name, std::span<const std::string> open_input_names);
+// its name names a built-in keyboard profile that makes its own sound (`find_profile`; a
+// controller's port never counts), or, when it names no profile, equals, ignoring case, the name
+// of an open MIDI input (the other half of the same device, which is how a piano shows up on
+// CoreMIDI and ALSA) whose matched profile makes sound or is unknown. Software ports (names
+// starting with "etude", "Midi Through", the app's own virtual ports) never match, and an empty
+// name does not.
+bool is_piano_output(std::string_view output_name, std::span<const OpenInput> open_inputs);
 
 } // namespace etude

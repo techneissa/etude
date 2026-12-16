@@ -32,6 +32,7 @@ struct ProfileInfo;
 namespace etude::app::ui {
 
 class LivePreview;
+struct KeyboardSetupView;
 class MedalAtlas;
 class InputPort;
 class SongPort;
@@ -154,6 +155,10 @@ struct Kit {
     bool open_editor = false;
     // Settings > Input's "Run the device check" was tapped; the host takes it as the card's answer.
     bool run_device_check = false;
+    // The keyboard's range and octave shift, for the setup rows (null: none to show); and the
+    // octaves the player asked to shift it by since the host last took them (it applies them).
+    const KeyboardSetupView* keyboard_setup = nullptr;
+    int keyboard_shift_asked = 0;
 
     // The live look preview (pages draw it; the host owns it) and what it needs to render.
     LivePreview* preview = nullptr;

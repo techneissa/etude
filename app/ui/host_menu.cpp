@@ -64,6 +64,7 @@ void Ui::Impl::draw_menu_button(DrawFrame& d) {
                 im.bar->close_popovers();
                 im.band.close_popovers();
                 im.scale_pill.close();
+                im.keyboard_control.close();
                 if (!im.profile.sheet_open()) {
                     im.profile.close_top();
                 }

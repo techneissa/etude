@@ -130,6 +130,10 @@ class ProfileUi {
     bool confirming_ = false; // the delete's confirm is in the sheet's place
     bool covers_top_ = false; // and its card reaches over the top row
     RectF panel_box_;
+    osk::FieldEdits name_edits_;    // Undo and Redo of the sheet's name
+    osk::FieldEdits confirm_edits_; // ... and of the confirm's field
+    int name_gen_ = 0;              // which opening each is, for its history
+    int confirm_gen_ = 0;
     std::string confirm_text_; // what was typed in it
     bool last_match_ = false;  // ... and it was the name when last drawn
     Demo demo_ = Demo::None;

@@ -5,6 +5,7 @@
 
 #include "cli_values.hpp"
 #include "crash_screen.hpp"
+#include "history_schema.hpp"
 #include "etude/note_style.hpp"
 #include "etude/results_card.hpp"
 #include "etude/session_state.hpp"
@@ -105,6 +106,9 @@ int take_run_option(int& i, int argc, char* argv[], CommandLine& cl) {
         return 0;
     } else if (std::strcmp(argv[i], "--version") == 0) {
         std::printf("%s\n", version_line().c_str());
+        return 0;
+    } else if (std::strcmp(argv[i], "--data-format") == 0) {
+        std::printf("%d\n", history_data_format());
         return 0;
     } else {
         return kNotTaken;
@@ -304,6 +308,8 @@ int take_view_option(int& i, int argc, char* argv[], CommandLine& cl) {
             print_usage();
             return 2;
         }
+    } else if (std::strcmp(argv[i], "--fullscreen") == 0) {
+        opt.fullscreen = true;
     } else if (std::strcmp(argv[i], "--window") == 0 && i + 1 < argc) {
         if (std::sscanf(argv[++i], "%dx%d", &opt.size.width, &opt.size.height) != 2 ||
             opt.size.width < 100 || opt.size.height < 100) {

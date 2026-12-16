@@ -142,11 +142,23 @@ Power each monitor from its own supply, not from the Pi's USB ports.
    sudo reboot
    ```
 
+### Or: Etude on the Raspberry Pi desktop
+
+If you flashed **Raspberry Pi OS with desktop** and want the desktop as well (other apps, screen sharing), use desktop mode in step 6:
+
+```
+sudo deploy/pi/setup.sh --enable desktop
+```
+
+Run it as the user you log in with, then reboot. The Pi starts to the desktop and logs in by itself, Etude opens full screen, and closing Etude leaves you on the desktop. Etude is in the app menu, and the menu entry **Etude: Open at Start On/Off** turns opening at start on or off. Etude runs as your own user, so its songs are in your home folder (`~/.local/share/io.github.techneissa.etude`), and updates and the network folder use that folder too. Run the same command again after an update of the code: it keeps desktop mode. `--enable kmsdrm` goes back to the kiosk.
+
+On the desktop, Etude turns off the touch screen's mouse emulation in `~/.config/labwc/rc.xml` (the Pi's first-login script turns it on). With it on, every finger is a mouse click: Etude's own keyboard does not open and touch gestures stop working.
+
 Hardware testing on the Pi is still going on. [deploy/pi/CHECKLIST.md](deploy/pi/CHECKLIST.md) lists the checks; if a step fails, please open an issue with its output.
 
 ## Using it
 
-Add songs from the library: Get songs (free catalogues), a USB stick, a network folder, or your phone over Wi-Fi. They are kept in the `Songs` folder of the settings folder (on the Pi, Etude runs as its own `etude` user: `/home/etude/.local/share/io.github.techneissa.etude`).
+Add songs from the library: Get songs (free catalogues), a USB stick, a network folder, or your phone over Wi-Fi. They are kept in the `Songs` folder of the settings folder (on the Pi, Etude runs as its own `etude` user: `/home/etude/.local/share/io.github.techneissa.etude`; in desktop mode it is the same folder in your own home).
 
 - **Top row:** the song library, Learn, the profile switcher and the settings (gear).
 - **Bar:** tap the handle at the top for play, skip, hands, tempo, the practice mode (Flow, Wait or Follow) and the song's sections.

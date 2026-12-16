@@ -239,7 +239,7 @@ int run_midi(const SongTimingOptions& options) {
     }
 
     MidiOutput piano_out;
-    const std::vector<std::string> names{kVirtualPort};
+    const std::vector<OpenInput> names{{kVirtualPort, nullptr}};
     // The app's watcher thread does this scan; a tool with no frame loop runs it itself.
     const auto scan = piano_out.port_task();
     for (int i = 0; i < 50 && !piano_out.connected(); ++i) {

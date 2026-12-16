@@ -11,6 +11,10 @@
 
 namespace etude::app {
 
+// The saved MIDI input that holds no keyboard open: the player plays on the on-screen keys. It is
+// never a port's name, so it is never listed and never counts as a port that went missing.
+inline constexpr std::string_view kOnScreenKeysOnly = "(on-screen keys only)";
+
 // The names the watcher thread last listed (ports the app never opens left out).
 struct PortLists {
     std::vector<std::string> inputs;  // by port_key, each name once
@@ -61,7 +65,8 @@ inline bool port_listed(const std::vector<std::string>& names, std::string_view 
 
 // A named choice that is not listed is not in force: the port is used as if the choice were Auto.
 inline bool port_missing(std::string_view saved, const PortLists& lists, bool input) {
-    return lists.known(input) && !saved.empty() && !port_listed(input ? lists.inputs : lists.outputs, saved);
+    return lists.known(input) && !saved.empty() && !(input && saved == kOnScreenKeysOnly) &&
+           !port_listed(input ? lists.inputs : lists.outputs, saved);
 }
 
 // With a named input that is listed, the first port of that name is the only one held open: its
@@ -88,7 +93,7 @@ inline PortChoices port_choices(std::string_view saved, const std::vector<std::s
     for (const std::string& name : listed) {
         out.names.push_back(name);
     }
-    if (!saved.empty()) {
+    if (!saved.empty() && saved != kOnScreenKeysOnly) {
         const auto at = std::find(out.names.begin() + 1, out.names.end(), saved);
         out.current = static_cast<int>(at - out.names.begin());
         if (at == out.names.end()) {

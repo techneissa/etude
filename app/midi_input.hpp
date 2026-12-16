@@ -9,6 +9,7 @@
 #include "etude/keyboard.hpp"
 #include "etude/keyboard_identity.hpp"
 #include "etude/midi_event.hpp"
+#include "etude/sound_sink.hpp"
 
 #include <array>
 #include <atomic>
@@ -93,10 +94,10 @@ class MidiInput {
     std::shared_ptr<MidiPorts> ports();
 
     // Work for the watcher thread to do after each scan of the inputs, given the names of the
-    // open ones: the piano's output port (MidiOutput::port_task). May be called from the frame
-    // thread at any time; the task runs on the watcher thread, so it must not touch the frame
-    // thread's data, and it lives as long as the watcher thread does.
-    using PortTask = std::function<void(std::span<const std::string> open_input_names)>;
+    // open ones with the profile each matched: the piano's output port (MidiOutput::port_task). May
+    // be called from the frame thread at any time; the task runs on the watcher thread, so it must
+    // not touch the frame thread's data, and it lives as long as the watcher thread does.
+    using PortTask = std::function<void(std::span<const OpenInput> open_inputs)>;
     void add_port_task(PortTask task);
 
     // Runs the main thread's run loop once without waiting. On macOS CoreMIDI updates the port list
@@ -151,8 +152,8 @@ class MidiInput {
     struct OpenPorts {
         std::array<OpenPort, kMaxPorts> slots;
     };
-    struct Shared;  // what the frame thread and the watcher thread share
-    class Opener;   // the watcher thread's: libremidi observers, the open ports, the retries
+    struct Shared; // what the frame thread and the watcher thread share
+    class Opener;  // the watcher thread's: libremidi observers, the open ports, the retries
 
     std::shared_ptr<Shared> shared_;
     std::shared_ptr<const OpenPorts> view_; // the set update() last took; frame thread only

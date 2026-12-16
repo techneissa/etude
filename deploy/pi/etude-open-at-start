@@ -1,0 +1,29 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Turns "open Etude when the desktop starts" on or off for the login user: `etude-open-at-start` flips
+# it, `on` and `off` set it. It adds or removes ~/.config/autostart/etude.desktop, which runs
+# etude-desktop. The menu entry "Etude: Open at Start On/Off" runs it.
+# Installed to /usr/local/bin/etude-open-at-start by deploy/pi/setup.sh --enable desktop.
+file="${XDG_CONFIG_HOME:-$HOME/.config}/autostart/etude.desktop"
+want="${1:-flip}"
+if [ "$want" = flip ]; then
+    if [ -e "$file" ]; then want=off; else want=on; fi
+fi
+if [ "$want" = on ]; then
+    mkdir -p "$(dirname "$file")"
+    cat >"$file" <<ENTRY
+[Desktop Entry]
+Type=Application
+Name=Etude
+Exec=/usr/local/bin/etude-desktop
+Icon=etude
+Terminal=false
+ENTRY
+    message="Etude opens when the desktop starts."
+else
+    rm -f "$file"
+    message="Etude no longer opens when the desktop starts."
+fi
+echo "$message"
+notify-send --icon=etude "Etude" "$message" >/dev/null 2>&1
+exit 0

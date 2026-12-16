@@ -369,9 +369,11 @@ void LibraryScreen::draw(Kit& k, UiModel& model, LibraryPort& port, const Frame&
 
     // The computer keyboard types into the field that is open (and plays no notes meanwhile); a
     // key typed on it puts the on-screen keyboard away.
+    edits_.follow(open_ && edit_ != Edit::None, static_cast<int>(edit_));
     if (open_ && edit_ != Edit::None) {
         osk::want_text();
         const osk::Typed typed = osk::feed_keyboard(text(), osk::FieldRules{});
+        edits_.observe(text());
         if (typed.any) {
             keys_ = false;
         }
@@ -503,9 +505,17 @@ void LibraryScreen::draw_browse(Kit& k, UiModel& model, LibraryPort& port, const
         draw_keyboard(k, lay.keyboard);
         ImGui::EndDisabled();
     }
+    // Last, so the search's Undo and Redo are over the rest and take the first tap.
+    if (edit_ == Edit::Search && !frozen) {
+        edits_.draw(k, query_,
+                    {lay.search.x0, lay.search.y0, lay.results.x1,
+                     lay.keyboard.h() > 0.0f ? lay.keyboard.y0 : lay.results.y1},
+                    true);
+    }
 }
 
 void LibraryScreen::draw_keyboard(Kit& k, const Box& box) {
+    keyboard_.names(edit_ != Edit::Search);
     if (keyboard_.draw(k, box, keyboard_full_, text(), osk::FieldRules{})) {
         if (over_ == Over::Name) {
             done_name_ = true;
@@ -513,6 +523,9 @@ void LibraryScreen::draw_keyboard(Kit& k, const Box& box) {
             edit_ = Edit::None;
             keyboard_.reset();
         }
+    }
+    if (keyboard_.take_hide()) {
+        keys_ = false;
     }
 }
 

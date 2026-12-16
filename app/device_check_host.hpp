@@ -60,6 +60,11 @@ class DeviceCheckHost {
     void set_input_pick(const std::string& name);
     const std::vector<std::string>& pretend_names() const { return pretend_; }
 
+    // The keys every connected keyboard is taken to send now, when the player picked a key count or
+    // shifted an octave (none: each keyboard's own, as its profile says): the last note is judged
+    // against them. Called every frame.
+    void set_range(std::optional<KeyRange> range);
+
     // The card's answer. Run opens the check again, at once.
     void answer(DeviceCheckChoice choice);
 
@@ -90,6 +95,7 @@ class DeviceCheckHost {
     bool quiet_ = false;
     bool open_ = false;
     bool want_ = false;      // an offer is waiting for the screen to be free
+    bool ranged_ = false;    // the player's range is in the check, not the profiles'
     bool scanned_ = false;   // the first scan of the ports was seen
     bool pretend_changed_ = false; // a pretend keyboard came or went since the last update
     std::vector<Keyboard> now_;               // plugged in at the last update

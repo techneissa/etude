@@ -54,12 +54,25 @@ class SheetSettingsPreview {
 
   private:
     void ensure_example();
+    // `held_` at the picture's size; false when it could not be made.
+    bool make_held(int w_px, int h_px);
 
     SDL_Renderer* renderer_;
     std::unique_ptr<SheetView> view_;
     SDL_Texture* target_ = nullptr;
     int target_w_ = 0;
     int target_h_ = 0;
+    // The picture before a new engraving took over, faded out over the new one so a change of
+    // names or sizes is not a jump. The old picture also stays up (frozen) while the new
+    // engraving is made, so the names and the sizes never change in two steps.
+    SDL_Texture* held_ = nullptr;
+    int held_w_ = 0;
+    int held_h_ = 0;
+    bool have_frame_ = false; // target_ holds a finished picture
+    bool fading_ = false;
+    std::int64_t fade_began_ns_ = 0;
+    std::int64_t replacing_since_ns_ = 0; // 0: the engraving shown is the one wanted
+    std::uint32_t swaps_seen_ = 0;
     std::shared_ptr<const LoadedSong> example_song_;
     SongSections example_sections_;
     std::uint32_t preview_serial_ = 0;

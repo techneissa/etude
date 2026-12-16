@@ -228,6 +228,13 @@ SCENARIOS=(
     "device-check|strip|true|--fake-keyboard 0:PSR-E383 --fake-note 5:PSR-E383:60:100000"
     "device-check-found|strip|true|--fake-keyboard 0:PSR-E383"
     "device-check-waiting|strip|true|--device-check 0"
+    # The keyboard control in the top row: its popover (the keyboard drawn, the keys, the octave shift
+    # and the input rows as the room allows), and with a tap on the octave shift's plus.
+    "keyboard-popover|strip|true|--audit-tap ##keyboard-control||keyboard = profile;keyboard_name = Yamaha PSR-E383|1920x1080 1366x768"
+    "keyboard-popover-shifted|strip|true|--audit-tap ##keyboard-control,##pop-octave-up||keyboard = profile;keyboard_name = Yamaha PSR-E383|1920x1080 1366x768"
+    # The keyboard models' list, opened from the popover's Model row (Auto, the models by maker,
+    # Manual); Settings > Input's Keyboard row opens the same list.
+    "keyboard-popover-list|strip|true|--audit-tap ##keyboard-control,##pop-model||keyboard = profile;keyboard_name = Yamaha PSR-E383|1920x1080 1366x768"
     "page-notes|strip|false|--panel notes"
     "page-sheet-music|strip|false|--panel sheet-music"
     "page-sheet-music-score|strip|false|--panel sheet-music --audit-tap ##sheet-pane-score|||1920x1080 1366x768"
@@ -296,6 +303,7 @@ SCENARIOS=(
     # update key; then the QR sheet a link opens where there is no browser (a fixed view of the
     # update check, no network), and the page scrolled to its end.
     "page-about|strip|false|--panel about --about-demo uptodate"
+    "page-close-confirm|strip|false|--panel about --about-demo uptodate --audit-tap ##rail-close|||1920x1080 1366x768"
     "page-about-available|strip|false|--panel about --about-demo available"
     "page-about-available-page|strip|false|--panel about --about-demo available-page"
     "page-about-available-blocked|strip|false|--panel about --about-demo available-blocked"
@@ -309,6 +317,17 @@ SCENARIOS=(
     "page-about-restarting|strip|false|--panel about --about-demo restarting"
     "page-about-waiting|strip|false|--panel about --about-demo waiting"
     "page-about-failed-install|strip|false|--panel about --about-demo failed-install"
+    # Versions: the row, the list (a newer beta, the installed one, an older one whose data is kept, one
+    # put back from its backup, one with no backup), the row tapped, the confirm of going back in both
+    # data cases, and the way back from a beta offered on the Updates card with its confirm.
+    "page-about-versions-row|strip|false|--panel about --about-demo versions-closed"
+    "page-about-versions|strip|false|--panel about --about-demo versions"
+    "page-about-versions-tapped|strip|false|--panel about --about-demo versions-closed --audit-tap if:##about-pane-icons,scroll:##about_versions"
+    "page-about-versions-confirm|strip|false|--panel about --about-demo versions-confirm"
+    "page-about-versions-notes|strip|false|--panel about --about-demo versions-notes"
+    "page-about-versions-keep|strip|false|--panel about --about-demo versions-keep"
+    "page-about-going-back|strip|false|--panel about --about-demo going-back"
+    "page-about-going-back-confirm|strip|false|--panel about --about-demo going-back-confirm"
     "about-link-github|strip|false|--panel about --about-demo uptodate --about-link github"
     "about-link-coffee|strip|false|--panel about --about-demo uptodate --about-link coffee"
     "about-link-release|strip|false|--panel about --about-demo available-page --about-link release"
@@ -426,6 +445,8 @@ SCENARIOS=(
     "library-grid|strip|false|--panel library"
     "library-search|strip|false|--panel library --audit-tap touch:##library-search"
     "library-search-results|strip|false|--panel library --library-query lantern --audit-tap touch:##library-search"
+    # A long press on the field (here the right button) opens Undo and Redo under it.
+    "library-search-undo|strip|false|--panel library --library-query lantern --audit-tap touch:##library-search,right:##library-search"
     "library-sort|strip|false|--panel library --audit-tap ##library-sort"
     "library-group|strip|false|--panel library --audit-tap ##library-group"
     "library-view|strip|false|--panel library --audit-tap ##library-view"
@@ -544,6 +565,7 @@ SCENARIOS=(
     "section-rename-keys|strip|false|--panel editor --audit-tap touch:##ed-band-name,touch:##name-field"
     "look-rename|strip|false|--panel presets --audit-tap ##config-1,scroll:touch:##config-1-rename"
     "look-rename-keys|strip|false|--panel presets --audit-tap ##config-1,scroll:touch:##config-1-rename,touch:##name-field"
+    "look-rename-undo|strip|false|--panel presets --audit-tap ##config-1,scroll:touch:##config-1-rename,right:##name-field"
     "tempo-bpm|strip|true|--audit-tap ##tempo,##set,touch:##bpm"
     # The profile switcher (#79): "Who's playing" with a household (a streak each), with its Edit mode
     # on, the sheet that adds a profile (the keyboard down, then up with a name typed). The chip in the

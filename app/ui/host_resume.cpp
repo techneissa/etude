@@ -3,39 +3,9 @@
 // (core resume_point.hpp lists the names).
 #include "host_impl.hpp"
 
-#include "page_ids.hpp"
-
 #include "etude/resume_point.hpp"
 
 namespace etude::app {
-
-namespace {
-
-const char* page_screen(ui::Page page) {
-    switch (page) {
-    case ui::Page::Notes:
-        return "notes";
-    case ui::Page::SheetMusic:
-        return "sheet-music";
-    case ui::Page::Colours:
-        return "effects";
-    case ui::Page::View:
-        return "view";
-    case ui::Page::Practice:
-        return "practice";
-    case ui::Page::Input:
-        return "input";
-    case ui::Page::Configs:
-        return "presets";
-    case ui::Page::AddSongs:
-        return "add-songs";
-    case ui::Page::About:
-        return "about";
-    }
-    return "play";
-}
-
-} // namespace
 
 const char* Ui::resume_screen() const {
     const Impl& im = *impl_;
@@ -45,9 +15,8 @@ const char* Ui::resume_screen() const {
     if (im.library.is_open()) {
         return "library";
     }
-    if (im.open) {
-        return page_screen(im.sheet.page());
-    }
+    // Settings is never reopened at a start: a run that ended there (Close Etude lives in it) starts
+    // on the screen under it.
     return "play"; // the practice screen (the section editor and the cards on it are not screens of their own)
 }
 
@@ -65,13 +34,8 @@ void Ui::open_resume_screen(std::string_view name) {
         if (parse_panel_tab(text.c_str(), &tab)) {
             open_learn_panel(tab);
         }
-        return;
     }
-    const std::string text(name);
-    PanelTab tab = PanelTab::Notes;
-    if (parse_panel_tab(text.c_str(), &tab)) {
-        open_panel(tab);
-    }
+    // A Settings page named by an older resume file opens nothing.
 }
 
 } // namespace etude::app

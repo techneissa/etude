@@ -78,7 +78,7 @@ void draw_wrapped_lines(ImDrawList* dl, ImFont* font, const WrappedStatus& w, fl
 // `pill_w` > 0 leaves room after the label for the scale pill (0: none); returns where the pill
 // goes (its left edge), or -1 when there is none.
 float draw_status_text(const DrawFrame& d, const std::string& label_text, std::string& notes_buf,
-                       float x, float right, float pill_w) {
+                       float x, float right, float pill_w, Box* label_box, bool* label_wrapped) {
     Kit& k = d.k;
     const Frame& f = d.f;
     const float status_size = d.status_size;
@@ -100,6 +100,7 @@ float draw_status_text(const DrawFrame& d, const std::string& label_text, std::s
         const ImVec2 ls = text_size(k.bold, status_size, label_text.c_str());
         const float ly = std::round(cy - ls.y * 0.5f);
         put_text(dl, k.bold, status_size, {x, ly}, label_col, label_text);
+        *label_box = {x, f.row_min.y, x + ls.x, f.row_max.y};
         if (pill_w > 0.0f) {
             pill_x = x + ls.x + gap;
         }
@@ -112,6 +113,8 @@ float draw_status_text(const DrawFrame& d, const std::string& label_text, std::s
         in.label_w = 0.0f;
         if (wl.lines != nullptr) {
             draw_wrapped_lines(dl, k.bold, wl, x, cy, label_col);
+            *label_box = {x, f.row_min.y, x + wl.widest, f.row_max.y};
+            *label_wrapped = true;
             if (pill_w > 0.0f) {
                 pill_x = x + wl.widest + gap;
             }
@@ -200,6 +203,11 @@ void Ui::Impl::measure_status(DrawFrame& d) {
     d.status_lead = d.library_button || d.learn_button || d.menu_button
                         ? std::max(0.0f, (buttons_right - lay.status_text.x) * scale + k.s(tok::kS2))
                         : 0.0f;
+    // The keyboard's name is a control: its pill needs room each side of the label, so the label
+    // starts after the pill's edge and a dead gap from what is before it.
+    d.keyboard_pad = lay.status_visible && !im.status_label_buf.empty() && status_in.label_w > 0.0f
+                         ? KeyboardControl::pad(k)
+                         : 0.0f;
     // The profile's chip follows the buttons, inside the same lead. A narrow row (one menu button)
     // has none: the menu holds the profile.
     d.profile_chip = (d.library_button || d.learn_button) && d.info.profiles != nullptr &&
@@ -215,6 +223,7 @@ void Ui::Impl::measure_status(DrawFrame& d) {
                          mid + row_h * kTopRowHitShare * 0.5f};
         d.status_lead = std::max(d.status_lead, d.profile_box.x1 - lay.status_text.x * scale + k.s(tok::kS2));
     }
+    d.status_lead += d.keyboard_pad;
     // What the status text would take with every note whole: the bar leaves it at most this much.
     float status_w = d.status_lead;
     if (lay.status_visible) {
@@ -281,9 +290,19 @@ void Ui::Impl::draw_status(DrawFrame& d) {
     const float pill_w = d.pill_w;
     const float room_end = indicator.visible() ? indicator.rect.x - k.s(tok::kS2) : status_right;
     float pill_x = status_x;
+    Box label_box;
+    bool label_wrapped = false;
     if (lay.status_visible && (!im.status_label_buf.empty() || !d.status_parts.empty())) {
         pill_x = draw_status_text(d, im.status_label_buf, im.status_notes_buf, status_x, room_end,
-                                  pill_w);
+                                  pill_w, &label_box, &label_wrapped);
+    }
+    // The label is the keyboard control: a tap opens the keyboard's setup. It waits behind whatever
+    // covers the screen; while the device check's card is up (it has the same rows) it takes no tap.
+    if (d.modal || label_box.w() <= 0.0f || !im.keyboard_control.control(k, f, label_box, !im.device_check.up(), label_wrapped)) {
+        im.keyboard_control.forget();
+        if (d.modal || im.device_check.up()) {
+            im.keyboard_control.close();
+        }
     }
     const float at = std::max(status_x, std::min(pill_x, room_end - pill_w));
     if (pill_w <= 0.0f || !im.scale_pill.pill(k, d.model, f, at, room_end - at, true)) {

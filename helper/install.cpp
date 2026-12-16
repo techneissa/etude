@@ -12,8 +12,8 @@
 
 #include "etude/machine_os.hpp"
 #include "etude/release_info.hpp"
-#include "etude/semver.hpp"
 #include "etude/tar_archive.hpp"
+#include "etude/update_handoff.hpp"
 #include "etude/update_key.hpp"
 
 #include <fcntl.h>
@@ -109,7 +109,7 @@ bool read_signature_copy(int incoming_fd, std::string& out, std::string& error) 
 // the kind minisign writes by default. The old kind signs the bytes themselves, which would need the
 // whole file in memory, so it is refused.
 std::string check_signature(int tarball_fd, const std::string& sig, const std::string& version,
-                            const std::string& running) {
+                            const std::string& running, bool older) {
     if (!update_key_ready()) {
         return signature_words(SignatureError::KeyNotSet);
     }
@@ -142,13 +142,26 @@ std::string check_signature(int tarball_fd, const std::string& sig, const std::s
     if (!signed_os_fits_machine(said.os, machine.view())) {
         return "the download is built for " + said.os + " or newer, which this system is not";
     }
-    if (compare_versions(version, running) != VersionOrder::Newer) {
-        return version + " is not newer than " + running;
-    }
-    return {};
+    return order_problem(version, running, older);
 }
 
 } // namespace
+
+std::string order_problem(const std::string& version, const std::string& running, bool older, bool restore) {
+    if (restore && request_order(running, version, older) != RequestOrder::OlderConfirmed) {
+        return "the data of a version is put back only when going back to it from a newer one";
+    }
+    switch (request_order(running, version, older)) {
+    case RequestOrder::Newer:
+    case RequestOrder::OlderConfirmed:
+        return {};
+    case RequestOrder::OlderNotConfirmed:
+        return version + " is older than " + running + ", and going back was not confirmed";
+    case RequestOrder::Same:
+        break;
+    }
+    return version + " is already installed";
+}
 
 void discard_version(const Context& c, const std::string& version) {
     // Never the version `current` or `previous` points at: it is the one in use, or the way back. Looked
@@ -196,7 +209,7 @@ constexpr const char* kUnpackedTar = "release.tar";
 // that file read and listed by `read_tar`. `mapped` holds the tar's bytes; they are pages of that file,
 // not memory the helper keeps.
 StageResult check_and_list(int incoming_fd, const std::string& version, const std::string& running,
-                           MappedFile& mapped, TarResult& listed) {
+                           bool older, MappedFile& mapped, TarResult& listed) {
     std::string error;
     std::string signature;
     if (!read_signature_copy(incoming_fd, signature, error)) {
@@ -208,7 +221,7 @@ StageResult check_and_list(int incoming_fd, const std::string& version, const st
     if (tarball.status != OpenStatus::Ok) {
         return {false, std::string("the copy of ") + kReleaseFile + " could not be read"};
     }
-    if (const std::string why = check_signature(tarball.fd.get(), signature, version, running);
+    if (const std::string why = check_signature(tarball.fd.get(), signature, version, running, older);
         !why.empty()) {
         return {false, consume_interrupt() ? "the update was interrupted while its signature was checked" : why};
     }
@@ -233,7 +246,7 @@ StageResult check_and_list(int incoming_fd, const std::string& version, const st
 } // namespace
 
 StageResult stage_release(const Context& c, int update_fd, const std::string& version,
-                          const std::string& running) {
+                          const std::string& running, bool older) {
     std::string error;
     const Fd state = open_state_dir(c, error);
     if (!state.ok()) {
@@ -257,7 +270,7 @@ StageResult stage_release(const Context& c, int update_fd, const std::string& ve
     }
     MappedFile tar;
     TarResult listed;
-    if (const StageResult checked = check_and_list(incoming.get(), version, running, tar, listed);
+    if (const StageResult checked = check_and_list(incoming.get(), version, running, older, tar, listed);
         !checked.ok) {
         return refuse(checked.error);
     }
@@ -266,7 +279,6 @@ StageResult stage_release(const Context& c, int update_fd, const std::string& ve
         return refuse(error);
     }
     remove_tree_at(versions.get(), version + ".new", error);
-    remove_tree_at(versions.get(), version, error);
     if (consume_interrupt()) {
         return refuse("the update was interrupted before it was unpacked");
     }
@@ -285,6 +297,9 @@ StageResult stage_release(const Context& c, int update_fd, const std::string& ve
         discard_version(c, version);
         return refuse("the unpacked folder was refused: " + why);
     }
+    // A folder of that name already there (the version `previous` points at, asked for again) goes only
+    // now, once the new copy is whole.
+    remove_tree_at(versions.get(), version, error);
     if (::rename(fresh.c_str(), c.version_dir(version).c_str()) != 0) {
         const std::string why = errno_text(errno);
         discard_version(c, version);

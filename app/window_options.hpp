@@ -43,6 +43,9 @@ struct WindowOptions {
     // same renderer and pixels as a visible window, with nothing on screen.
     bool headless = false;
     WindowSize size;
+    // --fullscreen: the window opens full screen (the Pi's desktop mode); closing the app leaves the
+    // desktop. Never in a headless run.
+    bool fullscreen = false;
     // --panel-mm=WxH: the display's physical size in millimetres (a panel that reports none, or a
     // headless run standing for one); else the system's report, else 96 dpi.
     std::optional<etude::PanelMm> panel_mm;

@@ -202,9 +202,9 @@ inline void config_tap(UiModel& model, int slot, ConfigToaster& toast) {
     if (!model.user_presets.is_used(slot)) {
         UiModel* live = &model;
         ConfigSaved saved = config_save_here(model, slot);
-        toast.say_undoable("Saved as " + saved.name, [live, before = std::move(saved.before)] {
-            config_undo_slots(*live, before);
-        });
+        toast.say_undoable(
+            "Saved current settings to " + saved.name,
+            [live, before = std::move(saved.before)] { config_undo_slots(*live, before); });
         return;
     }
     config_apply(model, slot);
@@ -226,7 +226,8 @@ inline bool config_button_act(UiModel& model, ConfigAction action, int slot, Con
     case ConfigAction::SaveHere: {
         ConfigSaved saved = config_save_here(model, slot);
         toast.say_undoable(
-            (used ? "Saved over " : "Saved as ") + saved.name,
+            (used ? "Replaced " + saved.name + " with current settings"
+                  : "Saved current settings to " + saved.name),
             [live, before = std::move(saved.before)] { config_undo_slots(*live, before); });
         break;
     }

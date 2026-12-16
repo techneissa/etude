@@ -157,6 +157,7 @@ float Ui::Impl::prepare_kit(UiModel& model, SongPort& song, SectionsPort& sectio
     Kit& k = im.kit;
     k.input = &input;
     k.midi_ports = im.midi_ports;
+    k.keyboard_setup = &info.keyboard_setup;
     k.song = &song;
     k.sections = &sections;
     k.profiles = info.profiles;

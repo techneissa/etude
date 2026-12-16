@@ -1,0 +1,65 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Opens Etude on the Raspberry Pi OS desktop (the menu entry and the open-at-start entry run it).
+# Installed to /usr/local/bin/etude-desktop by deploy/pi/setup.sh --enable desktop.
+#  - Etude runs as the system service etude-desktop.service (the update helper counts its starts and
+#    goes back from a crash); the sudo rule setup.sh wrote lets the login user start that one service.
+#  - Touch stays touch: the desktop's first-login script sets mouseEmulation="yes" for the touch screen
+#    in labwc's rc.xml, which turns every finger into a mouse and keeps Etude's own keyboard and its
+#    gestures from working. It is set to "no" and labwc reads the file again.
+#  - The desktop's on-screen keyboard (Squeekboard) is closed while Etude runs and started again after,
+#    since it opens beside Etude's own. Etude stops and starts again for an app update, and shows a crash
+#    screen after a crash: all of that counts as running.
+# Closing Etude ends this script and leaves the desktop as it was.
+unit=etude-desktop.service
+crash_unit=etude-desktop-crash-screen.service
+id_now="$(id -u)"
+
+if /usr/bin/systemctl is-active --quiet "$unit"; then
+    exit 0 # already open
+fi
+
+rc="${XDG_CONFIG_HOME:-$HOME/.config}/labwc/rc.xml"
+if [ -f "$rc" ] && grep -q 'mouseEmulation="yes"' "$rc"; then
+    sed -i '/<touch/,/\/>/ s/mouseEmulation="yes"/mouseEmulation="no"/' "$rc"
+    pkill -HUP -u "$id_now" -x labwc
+fi
+
+keyboard_was_open=0
+if pgrep -u "$id_now" -x squeekboard >/dev/null 2>&1; then
+    keyboard_was_open=1
+    pkill -u "$id_now" -x squeekboard
+fi
+reopen_keyboard() {
+    if [ "$keyboard_was_open" = 1 ] && ! pgrep -u "$id_now" -x squeekboard >/dev/null 2>&1; then
+        setsid squeekboard >/dev/null 2>&1 &
+    fi
+    keyboard_was_open=0
+}
+trap 'reopen_keyboard; exit 1' HUP INT TERM
+
+# Etude (or its crash screen, or an update in between) is still going.
+busy() {
+    /usr/bin/systemctl is-active --quiet "$unit" && return 0
+    /usr/bin/systemctl is-active --quiet "$crash_unit" && return 0
+    prefix="$(sed -n 's/^PREFIX="\(.*\)"$/\1/p' /etc/etude-update.conf 2>/dev/null)"
+    grep -qx 'state=applying' "${prefix:-/opt/etude}/update/status" 2>/dev/null
+}
+
+sudo -n /usr/bin/systemctl start "$unit"
+status=$?
+if [ "$status" != 0 ]; then
+    message="Etude could not start. Run the Pi setup again: sudo deploy/pi/setup.sh --enable desktop"
+    echo "$message" >&2
+    zenity --error --title="Etude" --text="$message" 2>/dev/null ||
+        notify-send --icon=etude "Etude" "$message" >/dev/null 2>&1
+fi
+if [ "$status" = 0 ]; then
+    quiet=0
+    while [ "$quiet" -lt 2 ]; do
+        sleep 2
+        if busy; then quiet=0; else quiet=$((quiet + 1)); fi
+    done
+fi
+reopen_keyboard
+exit "$status"

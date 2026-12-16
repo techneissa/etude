@@ -7,7 +7,10 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 
+#include "etude/semver.hpp"
+
 #include <cerrno>
+#include <optional>
 #include <vector>
 
 namespace etude::helper {
@@ -78,7 +81,8 @@ std::string copy_data_file(int from, int to, const std::string& name, const std:
 
 } // namespace
 
-std::string backup_data(const std::string& data_dir, const std::string& version) {
+std::string backup_data(const std::string& data_dir, const std::string& version,
+                        const std::string& keep) {
     std::string error;
     Fd data = open_directory(data_dir, error);
     if (!data.ok()) {
@@ -122,8 +126,21 @@ std::string backup_data(const std::string& data_dir, const std::string& version)
     if (::renameat(root.get(), fresh.c_str(), root.get(), version.c_str()) != 0) {
         return abandon("could not back up " + failure(version, errno_text(errno)));
     }
-    for (const std::string& other : names_in(root.get())) {
-        if (other != version) {
+    // Updating from a beta keeps the newest stable version's backup too, taken before the first beta: it is
+    // the way back to stable, with its data, once "Beta versions" is turned off.
+    const std::optional<SemVer> running = parse_release_version(version);
+    std::string stable;
+    const std::vector<std::string> names = names_in(root.get()); // read once: a second read of the folder starts at its end
+    if (running && !running->prerelease.empty()) {
+        for (const std::string& other : names) {
+            const std::optional<SemVer> v = parse_release_version(other);
+            if (v && v->prerelease.empty() && (stable.empty() || compare_versions(other, stable) == VersionOrder::Newer)) {
+                stable = other;
+            }
+        }
+    }
+    for (const std::string& other : names) {
+        if (other != version && other != keep && other != stable) {
             std::string ignore;
             remove_tree_at(root.get(), other, ignore);
         }
@@ -132,12 +149,11 @@ std::string backup_data(const std::string& data_dir, const std::string& version)
     return {};
 }
 
-std::string restore_data(const std::string& data_dir, const std::string& version) {
+namespace {
+
+// The complete backup of `version` in `data`'s backup folder, or the reason there is none.
+Fd open_complete_backup(const Fd& data, const std::string& version, std::string& problem) {
     std::string error;
-    Fd data = open_directory(data_dir, error);
-    if (!data.ok()) {
-        return "the data folder is not there: " + error;
-    }
     Fd root = open_directory_at(data.get(), std::string(kBackupFolder), error);
     Fd backup = root.ok() ? open_directory_at(root.get(), version, error) : Fd();
     if (!backup.ok() && root.ok()) {
@@ -146,11 +162,39 @@ std::string restore_data(const std::string& data_dir, const std::string& version
         backup = open_directory_at(root.get(), version + ".new", error);
     }
     if (!backup.ok()) {
-        return "no backup of " + version + " to restore from";
+        problem = "no backup of " + version + " to restore from";
+        return Fd();
     }
     PlainFile marker = open_plain_file(backup.get(), std::string(kBackupMarker), any_size());
     if (marker.status != OpenStatus::Ok) {
-        return "the backup of " + version + " is not complete";
+        problem = "the backup of " + version + " is not complete";
+        return Fd();
+    }
+    return backup;
+}
+
+} // namespace
+
+std::string backup_ready(const std::string& data_dir, const std::string& version) {
+    std::string error;
+    Fd data = open_directory(data_dir, error);
+    if (!data.ok()) {
+        return "the data folder is not there: " + error;
+    }
+    std::string problem;
+    return open_complete_backup(data, version, problem).ok() ? std::string() : problem;
+}
+
+std::string restore_data(const std::string& data_dir, const std::string& version) {
+    std::string error;
+    Fd data = open_directory(data_dir, error);
+    if (!data.ok()) {
+        return "the data folder is not there: " + error;
+    }
+    std::string problem;
+    Fd backup = open_complete_backup(data, version, problem);
+    if (!backup.ok()) {
+        return problem;
     }
     // 1. Every file the backup has, copied beside its place under a temporary name.
     std::vector<std::pair<std::string, bool>> plan; // name, whether the backup has it

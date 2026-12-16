@@ -182,6 +182,11 @@ inline void set_texture_blend(SDL_Texture* texture, SDL_BlendMode mode) {
     SDL_SetTextureBlendMode(texture, mode);
 }
 
+// A texture drawn with this opacity (0 to 255) over what is under it; needs a blend mode of Blend.
+inline void set_texture_alpha(SDL_Texture* texture, std::uint8_t alpha) {
+    SDL_SetTextureAlphaMod(texture, alpha);
+}
+
 inline void set_texture_linear(SDL_Texture* texture) {
     SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_LINEAR);
 }

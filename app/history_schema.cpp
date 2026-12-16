@@ -400,4 +400,6 @@ constexpr std::array<Migration, 18> kMigrations{{
 
 std::span<const Migration> history_migrations() { return kMigrations; }
 
+int history_data_format() { return kMigrations.back().version; }
+
 } // namespace etude::app

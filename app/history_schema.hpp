@@ -22,6 +22,11 @@ struct Migration {
 // one's version is the schema version a database must have to be used.
 std::span<const Migration> history_migrations();
 
+// The format of the player's data this build reads and writes: the schema version of the history
+// database. A release states it in release.json, so a player who goes back to an older version is
+// told when that version cannot read today's data.
+int history_data_format();
+
 // The profile every database starts with (core profile.hpp): the library's rows (favourites,
 // groups, versions, sources) always belong to it, and so does everything from before profiles.
 using etude::kDefaultProfileId;

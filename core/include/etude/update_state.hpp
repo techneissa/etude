@@ -7,6 +7,7 @@
 // that does not fit is an error, not a guess.
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -25,9 +26,13 @@ struct PendingUpdate {
     std::string from;     // the version that ran before: a release version
     std::string to;       // the version being installed
     std::string previous; // the version `previous` pointed at before this update ("" for none)
-    std::string unit;     // the service that was running: etude.service, etude-labwc.service, or ""
+    std::string unit;     // the service that was running: etude.service, etude-labwc.service, etude-desktop.service, or ""
     int starts = 0;       // starts of the new version counted since the switch
     bool backed_up = false; // the app's data was backed up before the switch, so a rollback restores it
+    // An older version on trial: the version whose backup is put back as the app's data before the
+    // version starts ("" for none). `count` does it and clears it, so a cut run is finished by the
+    // next start.
+    std::string data_from;
     std::string reason;   // for a rollback: why, one line
     int restores = 0;     // going back: attempts to put the data back that failed so far (for the journal)
     std::string data_error; // going back: why the last attempt failed, one line ("" for none)
@@ -47,11 +52,14 @@ std::string format_pending_update(const PendingUpdate& state);
 // with a valid value; a phase other than None needs `from` and `to`.
 PendingParse parse_pending_update(std::string_view text);
 
-// The services the helper may stop and start.
+// The services the helper may stop and start: the two kiosk ones and the desktop one.
+inline constexpr std::array<std::string_view, 3> kAppUnits{"etude.service", "etude-labwc.service",
+                                                           "etude-desktop.service"};
 bool known_app_unit(std::string_view unit);
 
 // The unit that shows the crash screen after `app_unit` failed (etude-crash-screen.service for
-// etude.service, etude-labwc-crash-screen.service for the labwc kiosk); "" for any other name.
+// etude.service, etude-labwc-crash-screen.service for the labwc kiosk,
+// etude-desktop-crash-screen.service for the desktop); "" for any other name.
 std::string crash_screen_unit(std::string_view app_unit);
 
 } // namespace etude

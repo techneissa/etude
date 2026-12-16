@@ -31,6 +31,11 @@ constexpr std::size_t kLoopBars = 4;
 constexpr float kFullSizeCardMm = 50.0f;
 // The last notes stay played this long before the loop starts again.
 constexpr double kLoopHoldS = 1.0;
+// The old picture fades out over this long once the new engraving is in.
+constexpr double kFadeS = 0.2;
+// The old picture stays up this long, at most, while its replacement is made; a slower engraving
+// goes on showing live pictures of the old one.
+constexpr std::int64_t kFreezeMaxNs = 500'000'000;
 
 // The loop's start and end in song seconds: kLoopBars whole bars from the bar of the first note at
 // or after `at_s`, moved back where the song ends sooner.
@@ -373,6 +378,9 @@ SheetSettingsPreview::~SheetSettingsPreview() {
     if (target_ != nullptr) {
         gfx::destroy_texture(target_);
     }
+    if (held_ != nullptr) {
+        gfx::destroy_texture(held_);
+    }
 }
 
 void SheetSettingsPreview::drop_renderer() {
@@ -380,6 +388,12 @@ void SheetSettingsPreview::drop_renderer() {
         gfx::destroy_texture(target_);
         target_ = nullptr;
     }
+    if (held_ != nullptr) {
+        gfx::destroy_texture(held_);
+        held_ = nullptr;
+    }
+    have_frame_ = false;
+    fading_ = false;
     target_w_ = 0;
     target_h_ = 0;
     if (view_) {
@@ -392,6 +406,23 @@ void SheetSettingsPreview::adopt_renderer(SDL_Renderer* renderer) {
     if (view_) {
         view_->adopt_renderer(renderer);
     }
+}
+
+bool SheetSettingsPreview::make_held(int w_px, int h_px) {
+    if (held_ != nullptr && (held_w_ != w_px || held_h_ != h_px)) {
+        gfx::destroy_texture(held_);
+        held_ = nullptr;
+    }
+    if (held_ == nullptr) {
+        held_ = gfx::create_texture(renderer_, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET,
+                                    w_px, h_px);
+        if (held_ != nullptr) {
+            gfx::set_texture_blend(held_, SDL_BLENDMODE_BLEND);
+        }
+        held_w_ = w_px;
+        held_h_ = h_px;
+    }
+    return held_ != nullptr;
 }
 
 void SheetSettingsPreview::ensure_example() {
@@ -486,6 +517,8 @@ void SheetSettingsPreview::draw(ui::Kit& k, const LookSettings& look, float widt
                                       w_px, h_px);
         target_w_ = w_px;
         target_h_ = h_px;
+        have_frame_ = false; // a new size starts from a blank picture: nothing to hold or fade
+        fading_ = false;
     }
     if (target_ == nullptr) {
         return;
@@ -496,13 +529,44 @@ void SheetSettingsPreview::draw(ui::Kit& k, const LookSettings& look, float widt
         view_->two_staves(), ppmm, 0.0f, view_->name_room(ppmm), true, look.sheet_size);
     view_->update_preview(plan, position_s, k.now_ns, look.reduced_effects);
 
-    SDL_Texture* previous = gfx::target(renderer_);
-    gfx::set_target(renderer_, target_);
-    const SDL_FColor paper = view_->paper();
-    const auto byte = [](float v) { return static_cast<std::uint8_t>(std::lround(v * 255.0f)); };
-    gfx::clear(renderer_, byte(paper.r), byte(paper.g), byte(paper.b), 255);
-    view_->draw(plan);
-    gfx::set_target(renderer_, previous);
+    const bool swapped = view_->engraving_swaps() != swaps_seen_;
+    swaps_seen_ = view_->engraving_swaps();
+    if (!view_->preview_replacing()) {
+        replacing_since_ns_ = 0;
+    } else if (replacing_since_ns_ == 0) {
+        replacing_since_ns_ = k.now_ns;
+    }
+    // While a new engraving is made the old picture stays as it was, so a change shows once.
+    const bool frozen = have_frame_ && !swapped && replacing_since_ns_ != 0 &&
+                        k.now_ns - replacing_since_ns_ < kFreezeMaxNs;
+    if (!frozen) {
+        SDL_Texture* previous = gfx::target(renderer_);
+        if (swapped && have_frame_ && make_held(w_px, h_px)) {
+            // The picture on screen now is what fades out.
+            gfx::set_target(renderer_, held_);
+            gfx::draw_texture(renderer_, target_, nullptr, nullptr);
+            fading_ = !look.reduced_effects;
+            fade_began_ns_ = k.now_ns;
+        }
+        gfx::set_target(renderer_, target_);
+        const SDL_FColor paper = view_->paper();
+        const auto byte = [](float v) {
+            return static_cast<std::uint8_t>(std::lround(v * 255.0f));
+        };
+        gfx::clear(renderer_, byte(paper.r), byte(paper.g), byte(paper.b), 255);
+        view_->draw(plan);
+        if (fading_) {
+            const double t = static_cast<double>(k.now_ns - fade_began_ns_) * 1e-9 / kFadeS;
+            if (t >= 1.0 || t < 0.0) {
+                fading_ = false;
+            } else {
+                gfx::set_texture_alpha(held_, static_cast<std::uint8_t>(std::lround((1.0 - t) * 255.0)));
+                gfx::draw_texture(renderer_, held_, nullptr, nullptr);
+            }
+        }
+        gfx::set_target(renderer_, previous);
+        have_frame_ = true;
+    }
 
     // The paper alone, with no frame round it.
     const ImTextureRef tex(

@@ -19,7 +19,11 @@ inline constexpr float kMenuW = 272.0f; // the accompaniment menu's card
 inline constexpr float kTransposeW = 288.0f; // the transposition card
 inline constexpr float kOfferW = 344.0f;     // the octave-shift offer's card
 inline constexpr float kWhatsNewW = 520.0f;  // the "What's new" card after an update
+inline constexpr float kCloseConfirmW = 360.0f; // the Close Etude confirm card
 inline constexpr float kDeviceCheckW = 480.0f; // the device check's card, centred in the note area
+inline constexpr float kSetupKeysH = 44.0f;  // the keyboard drawn on the setup rows, tall
+inline constexpr float kSetupKeysShortH = 28.0f; // the same on a short window
+inline constexpr float kSetupPopW = 440.0f;  // the top row keyboard control's popover
 inline constexpr float kStripKeys = 16.0f;   // the fit strip's keys, tall
 inline constexpr float kStripRow =
     14.0f; // one option's row under them: its label and bar of the song's range

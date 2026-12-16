@@ -311,6 +311,9 @@ void label_at(const Kit& k, ImDrawList* dl, ImFont* font, float size, const Box&
         }
         // The flat sign's bowl hangs a little below the baseline in the font (the sharp's does not).
         descenders = descenders || std::string_view(text).find(kFlatSign) != std::string_view::npos;
+        // A lone letter with a tail (a key's g): the rows hold no baseline to read, so only its
+        // sides are judged.
+        standing = standing && !(descenders && text[1] == '\0');
         audit::label(dl, text, {slot.x0, slot.y0}, {slot.x1, slot.y1}, {at.x - 1.0f, at.y},
                      {at.x + ts.x + 1.0f, at.y + ts.y}, {at.x + m.ink_left, at.y + m.cap_top},
                      {at.x + m.ink_right, at.y + m.baseline}, m.baseline - m.cap_top, align,

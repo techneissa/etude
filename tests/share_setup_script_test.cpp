@@ -72,6 +72,19 @@ TEST_CASE("share setup: the share's file, bound to the private interfaces, no gu
     CHECK(etude::smb_conf_has_share(conf, etude::kShareName));
 }
 
+TEST_CASE("share setup: on a desktop-mode Pi the share is the login user's, not etude's") {
+    TempDir pi;
+    write_file(pi.path / "etc/systemd/system/etude-desktop.service", "[Service]\nUser=pi\n");
+    const ShellRun run = setup(pi.path, "--share-interface eth0", "ETUDE_SHARE_PASSWORD=Secret123");
+    INFO(run.out);
+    REQUIRE(run.status == 0);
+    const std::string conf = read_file(pi.path / "etc/samba/etude-share.conf");
+    CHECK(has_line(conf, "   valid users = pi"));
+    CHECK(has_line(conf, "   path = " +
+                             (pi.path / "home/pi/.local/share/io.github.techneissa.etude/Songs/Inbox").string()));
+    CHECK(run.out.find("Sign in as pi") != std::string::npos);
+}
+
 TEST_CASE("share setup: running it again changes nothing and keeps the password") {
     TempDir pi;
     REQUIRE(setup(pi.path, "--share-interface eth0", "ETUDE_SHARE_PASSWORD=Secret123").status ==

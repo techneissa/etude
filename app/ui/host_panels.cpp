@@ -65,6 +65,7 @@ void Ui::Impl::draw_panels(DrawFrame& d) {
     im.key_ring_demo.draw(k, f);
     im.medal_demo.draw(k, f);
     im.scale_pill.popover(k, model, f);
+    im.keyboard_control.popover(k, model, f, d.info.keyboard_setup);
     // The sheet below, the bar and the gear above.
     im.sheet.measure(k, model, f, im.open_p > 0.0f);
     if (im.open_p > 0.0f) {
@@ -161,7 +162,8 @@ void Ui::Impl::draw_cards(DrawFrame& d) {
         const RectF area{lay.note_area.x * scale, lay.note_area.y * scale, lay.note_area.w * scale,
                          lay.note_area.h * scale};
         const DeviceCheckChoice tapped = im.device_check.draw(
-            k, info.device_check, area, info.octave_offset, clear && !d.view.playing);
+            k, d.model, info.device_check, area, info.keyboard_setup, d.f.side_button,
+            clear && !d.view.playing);
         if (tapped != DeviceCheckChoice::None) {
             im.device_check_choice = tapped;
         }
@@ -170,7 +172,7 @@ void Ui::Impl::draw_cards(DrawFrame& d) {
     // menu (they open at the same edge), the results card, a run's card or the device check is up,
     // and comes back after.
     im.shift_offer.draw(k, d.song, d.f, d.f.band_bottom + k.s(tok::kS2),
-                        clear && !im.device_check.shown());
+                        clear && !im.device_check.shown() && !im.keyboard_control.open());
 }
 
 // The one condition for the three side buttons (the sheet-music button and the two reading switches),

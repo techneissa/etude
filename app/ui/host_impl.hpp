@@ -24,6 +24,7 @@
 #include "replay_bar.hpp"
 #include "results_card.hpp"
 #include "run_card.hpp"
+#include "keyboard_setup.hpp"
 #include "scale_pill.hpp"
 #include "section_band.hpp"
 #include "sheet.hpp"
@@ -97,6 +98,7 @@ struct DrawFrame {
     Box menu_box;                // its hit area, in points
     TopMenuEntries menu_entries; // what its popover holds
     float pill_w = 0.0f;         // the scale pill's width, 0 when it is not shown
+    float keyboard_pad = 0.0f;   // the keyboard control's room each side of the label, 0: none
     // The bar's decisions (decide_bar, ease_bar).
     bool band_reserved = false; // the section band has a row of its own
     float hanging_band = 0.0f;  // the height of the band hanging under the revealed bar
@@ -146,6 +148,7 @@ struct Ui::Impl {
     KeyRingDemo key_ring_demo; // --panel key-ring
     MedalDemo medal_demo;      // --panel medal-sheet, medal-titles
     MedalCelebration celebration; // a medal tier just earned, over everything
+    KeyboardControl keyboard_control; // the keyboard's name in the top row and its setup popover
     ScalePill scale_pill;      // free play's scale overlay: the pill in the top row and its popover
     TopMenu top_menu;          // a narrow row's menu button's popover
     LibraryPort* library_port = nullptr;

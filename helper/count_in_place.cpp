@@ -72,6 +72,12 @@ int count_in_place(const Context& c) {
         settle_ok(c, s);
         return 0;
     }
+    if (!s.data_from.empty()) {
+        // An older version's data is put in by a sandboxed run; without one it would start on the newer
+        // version's data. The start is refused, and the failed unit has the trial gone back from.
+        note("the data of " + s.to + " is to be put back and the sandbox could not be started: the app is not started");
+        return kRestoreUnfinished;
+    }
     ++s.starts;
     const bool counted = save(c, s);
     note("start " + std::to_string(s.starts) + " of " + s.to + " without ready");
