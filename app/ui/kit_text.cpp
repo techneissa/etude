@@ -690,9 +690,14 @@ std::uint64_t lines_key(ImFont* font, float size, std::string_view text, float f
         key ^= v + 0x9e3779b97f4a7c15ULL + (key << 6) + (key >> 2);
     };
     mix_in(reinterpret_cast<std::uintptr_t>(font));
-    mix_in(static_cast<std::uint64_t>(size * 64.0f));
-    mix_in(static_cast<std::uint64_t>(first_w * 8.0f));
-    mix_in(static_cast<std::uint64_t>(rest_w * 8.0f));
+    // Through a signed integer: a width can be negative when a box has no room, and a negative
+    // float cast straight to an unsigned integer is undefined.
+    const auto bits = [](float v) {
+        return static_cast<std::uint64_t>(static_cast<std::int64_t>(v));
+    };
+    mix_in(bits(size * 64.0f));
+    mix_in(bits(first_w * 8.0f));
+    mix_in(bits(rest_w * 8.0f));
     return key;
 }
 
