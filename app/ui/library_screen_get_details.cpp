@@ -48,6 +48,10 @@ void LibraryScreen::draw_get_details(Kit& k, UiModel& model, LibraryPort& port, 
         over_ = Over::None;
         return;
     }
+    if (!previewing_) {
+        previewing_ = true;
+        port.request_catalogue_preview(get_entry_);
+    }
     const etude::CatalogueEntry& e = snap->entries[get_entry_];
     const CatalogueInfo& info = catalogue_info(e.source);
     // The card is the preview: large, growing with the window.
@@ -130,12 +134,12 @@ void LibraryScreen::draw_get_details(Kit& k, UiModel& model, LibraryPort& port, 
         } else if (port.preview_failed()) {
             waiting.assign("No notes to show");
         } else {
-            waiting.assign("Reading the opening\xE2\x80\xA6");
+            waiting.assign("Loading preview\xE2\x80\xA6");
         }
         centred(waiting.view(), col::kText2);
     } else {
         LivePreview& lp = *k.library_preview;
-        lp.set_opening(opening, port.preview_keys());
+        lp.set_opening(opening, port.preview_keys(), port.preview_serial());
         if (preview_sheet_ && k.library_sheet != nullptr) {
             const double t = lp.run_opening(k.now);
             SheetPreview& sheet = *k.library_sheet;

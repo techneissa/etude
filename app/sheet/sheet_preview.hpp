@@ -36,6 +36,9 @@ class SheetPreview {
     // Takes the worker's results and makes at most one texture. Each frame it is shown.
     void update();
     Status status() const { return status_; }
+    // True while the previous song's score is still held on screen waiting for a newly chosen
+    // song's first system to finish engraving and uploading.
+    bool holding() const { return !held_.pictures.empty(); }
     // Why there is no sheet music, when NoSheet.
     std::string_view reason() const { return reason_; }
     // Draws the paper over [a, b] and, while Ready, the systems from the cursor's on, as many as
@@ -56,10 +59,27 @@ class SheetPreview {
         int width = 0;
         int height = 0;
     };
+    struct Held {
+        std::shared_ptr<const LoadedSong> song;
+        EngraveOptions options;
+        SheetLayout layout;
+        SheetMap map;
+        double first_note_s = 0.0;
+        double opening_s = 0.0;
+        std::vector<Picture> pictures;
+    };
     static void destroy_textures(const Picture& p);
-    void drop_pictures(); // the one on its way too
+    void drop_active_pictures(); // active and pending only (leaves held_ intact)
+    void drop_held();
+    void drop_pictures(); // active, pending and held
     void upload_texture();
-    const Picture* picture_of(int system) const;
+    static const Picture* picture_in(const std::vector<Picture>& list, int system);
+    const Picture* picture_of(int system) const { return picture_in(pictures_, system); }
+    static void draw_score(ImDrawList* dl, ImVec2 a, ImVec2 b, const LoadedSong& song,
+                           const EngraveOptions& options, const SheetLayout& layout,
+                           const SheetMap& map, double first_note_s,
+                           const std::vector<Picture>& pictures, double opening_s, float scale,
+                           int* out_top);
 
     SDL_Renderer* renderer_;
     std::unique_ptr<SheetWorker> worker_;
@@ -84,6 +104,11 @@ class SheetPreview {
     std::vector<int> wanted_;
     int top_ = 0;      // the system drawn first
     int failures_ = 0; // pictures that came back empty, in a row
+    double last_opening_s_ = 0.0;
+    float last_height_ = 0.0f;
+    float last_scale_ = 1.0f;
+    int held_need_ = 1; // systems to have uploaded before swapping out `held_`
+    Held held_;
 };
 
 } // namespace etude::app

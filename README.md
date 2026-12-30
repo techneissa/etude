@@ -133,9 +133,7 @@ Power each monitor from its own supply, not from the Pi's USB ports.
    sudo deploy/pi/setup.sh --enable kmsdrm
    ```
 
-   It installs the packages, builds in Release (the first build takes a while), installs the app to `/opt/etude` and starts it on the screen at every boot. The first build also downloads the piano samples (148 MB).
-
-   Add `--share` to also share a song folder on your home network, for adding songs from a computer.
+   It installs the packages, builds in Release (the first build takes a while), installs the app to `/opt/etude`, shares the song folder on your home network (`--no-share` turns that off), and starts Etude on the screen at every boot. The first build also downloads the piano samples (148 MB).
 7. Reboot. Etude opens full screen; everything from here is by touch.
 
    ```

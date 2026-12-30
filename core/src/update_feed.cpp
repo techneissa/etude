@@ -424,15 +424,17 @@ ReleaseListResult parse_release_list(std::string_view json) {
 }
 
 const LatestRelease* release_to_offer(std::span<const LatestRelease> releases,
-                                      std::string_view installed, bool betas) {
+                                      std::string_view installed, bool betas, bool installed_dev) {
     const LatestRelease* best = nullptr;
     for (const LatestRelease& release : releases) {
         const std::optional<SemVer> version = parse_release_version(release.version);
         if (!version || (!betas && !version->prerelease.empty())) {
             continue;
         }
-        const std::string_view floor = best != nullptr ? std::string_view(best->version) : installed;
-        if (compare_versions(release.version, floor) == VersionOrder::Newer) {
+        const VersionOrder order =
+            best != nullptr ? compare_versions(release.version, best->version)
+                            : compare_versions(release.version, installed, installed_dev);
+        if (order == VersionOrder::Newer) {
             best = &release;
         }
     }
@@ -440,7 +442,10 @@ const LatestRelease* release_to_offer(std::span<const LatestRelease> releases,
 }
 
 const LatestRelease* release_to_leave_beta(std::span<const LatestRelease> releases,
-                                           std::string_view installed) {
+                                           std::string_view installed, bool installed_dev) {
+    if (installed_dev) {
+        return nullptr;
+    }
     const std::optional<SemVer> running = parse_release_version(installed);
     if (!running || running->prerelease.empty()) {
         return nullptr;
@@ -461,11 +466,11 @@ const LatestRelease* release_to_leave_beta(std::span<const LatestRelease> releas
 
 std::vector<const LatestRelease*> release_choices(std::span<const LatestRelease> releases,
                                                   std::string_view installed, bool betas,
-                                                  std::size_t max) {
+                                                  std::size_t max, bool installed_dev) {
     std::vector<const LatestRelease*> listed;
     for (const LatestRelease& release : releases) {
         const std::optional<SemVer> version = parse_release_version(release.version);
-        const bool running = release.version == installed;
+        const bool running = !installed_dev && release.version == installed;
         const bool seen = std::any_of(listed.begin(), listed.end(), [&](const LatestRelease* l) {
             return l->version == release.version;
         });

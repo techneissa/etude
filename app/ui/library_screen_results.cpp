@@ -44,7 +44,6 @@ void LibraryScreen::draw_results(Kit& k, UiModel& model, LibraryPort& port, cons
     if (!(box.h() >= 1.0f)) {
         return; // no room under the keyboard (a child window of no height would fill the screen)
     }
-    side_seen_ = false;
     compact_results_ = compact;
     if (compact) {
         draw_flat(k, model, port, box, BrowseView::List);
@@ -52,10 +51,6 @@ void LibraryScreen::draw_results(Kit& k, UiModel& model, LibraryPort& port, cons
         draw_shelves(k, model, port, box);
     } else {
         draw_flat(k, model, port, box, view_);
-    }
-    if (side_touch_ >= 0 && !side_seen_) {
-        side_drag_.cancel(); // its row went out of view
-        side_touch_ = -1;
     }
 }
 
@@ -151,14 +146,15 @@ void LibraryScreen::draw_flat(Kit& k, UiModel& model, LibraryPort& port, const B
     const float top_pad = compact ? 0.0f : tok::kS1 * k.u; // the strip is one row, no room to spare
     const float view_h = cards.h();
     const float rest_h = compact ? view_h : view_h + slide_y_;
-    const float scroll = keep_scroll(k, model, restore_waits(k, rest_h));
-    // The places (the Inbox, the collections, the groups, or the way back) above the songs.
-    const float places_h = compact ? 0.0f : places_height(k, cat, view); // none in the strip
-    if (places_h > 0.0f) {
-        draw_places(k, port, {origin.x, origin.y + top_pad - scroll}, cards.w());
+    const float scroll = keep_scroll(k, model, cat.view_stale() || restore_waits(k, rest_h));
+    // Subfolders inside the open folder sit at the top of that folder's content, keeping the top
+    // places bar and results frame fixed in place.
+    const float sub_h = compact ? 0.0f : sub_places_height(k, cat);
+    if (sub_h > 0.0f) {
+        draw_sub_places(k, port, {origin.x, origin.y + top_pad - scroll}, cards.w());
     }
     // A line over the cards when the list is empty, or says what the search found.
-    float lead = places_h > 0.0f ? top_pad + places_h : 0.0f;
+    float lead = sub_h > 0.0f ? top_pad + sub_h : 0.0f;
     const auto message = [&](const char* glyph_text, const char* line, const char* sub) {
         const float room = cards.w() - 2.0f * pad;
         if (compact) {
@@ -288,11 +284,9 @@ void LibraryScreen::draw_flat(Kit& k, UiModel& model, LibraryPort& port, const B
     const float get_top = grid_top + (order.empty() ? 0.0f : rows_.content_height());
     const float get_h =
         draw_get_songs(k, model, port, {origin.x, origin.y + get_top - scroll}, cards.w());
-    // A drag that starts on the places row may be its own, sideways.
     const ImVec2 press_at = ImGui::GetIO().MouseClickedPos[0];
-    const float places_y = origin.y + top_pad - scroll;
-    drag_scroll(k, places_h > 0.0f && press_at.y >= places_y &&
-                       press_at.y < places_y + k.s(tok::kHit));
+    const float sub_y = origin.y + top_pad - scroll;
+    drag_scroll(k, sub_h > 0.0f && press_at.y >= sub_y && press_at.y < sub_y + k.s(tok::kHit));
     // After the drag has moved the scroll, which what grew above the view moves further.
     sweep_rows(k, cat, order, grid_top);
     // The scroll range: everything above, then a pad under the last row.
@@ -460,14 +454,9 @@ void LibraryScreen::draw_shelves(Kit& k, UiModel& model, LibraryPort& port, cons
     }
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImVec2 origin = ImGui::GetWindowPos();
-    const float scroll = keep_scroll(k, model, restore_waits(k, box.h()));
+    const float scroll = keep_scroll(k, model, cat.view_stale() || restore_waits(k, box.h()));
     const float top_pad = tok::kS1 * k.u;
-    float top = top_pad;
-    const float places_h = places_height(k, cat, BrowseView::Shelves);
-    if (places_h > 0.0f) {
-        draw_places(k, port, {origin.x, origin.y + top - scroll}, box.w());
-        top += places_h;
-    }
+    const float top = top_pad;
     if (shelves.empty()) {
         const char* line = cat.size() > 0   ? "No songs here"
                            : port.listing() ? "Reading your songs\xE2\x80\xA6"
@@ -545,7 +534,7 @@ void LibraryScreen::draw_shelves(Kit& k, UiModel& model, LibraryPort& port, cons
                     to.kind = LibraryScope::Kind::Inbox;
                 }
                 ImGui::PopID();
-                set_scope(cat, to);
+                navigate_to(cat, to, k.u);
                 opened = true;
                 break; // the shelves change under it
             }
@@ -599,6 +588,8 @@ void LibraryScreen::song_input(Kit& k, LibraryPort& port, std::size_t song, bool
             } else {
                 switch (port.join_versions(from, song)) {
                 case LibraryPort::JoinOutcome::Joined:
+                    await_versions_ = true;
+                    await_versions_serial_ = port.catalogue().versions_serial();
                     k.say_free("Joined as versions of one piece");
                     break;
                 case LibraryPort::JoinOutcome::Full:

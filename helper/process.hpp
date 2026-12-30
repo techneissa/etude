@@ -8,6 +8,7 @@
 
 #include <functional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace etude::helper {
@@ -20,11 +21,12 @@ struct ProgramResult {
     std::string output;     // its output, at most 16 KiB
 };
 
-// Runs `argv` (argv[0] an absolute path) with no shell, no input and PATH only in its environment;
-// kills it after `timeout_s` seconds. With `interruptible` a SIGTERM to the helper (interrupt.hpp)
-// kills it early; a call that is part of the clean-up after one (start the app, ask its state) is not,
-// so the clean-up is not cut short by the signal it answers.
-ProgramResult run_program(const std::vector<std::string>& argv, double timeout_s, bool interruptible = true);
+// Runs `argv` (argv[0] an absolute path) with no shell, optional `stdin_data` (else /dev/null) and
+// PATH only in its environment; kills it after `timeout_s` seconds. With `interruptible` a SIGTERM
+// to the helper (interrupt.hpp) kills it early; a call that is part of the clean-up after one
+// (start the app, ask its state) is not, so the clean-up is not cut short by the signal it answers.
+ProgramResult run_program(const std::vector<std::string>& argv, double timeout_s,
+                          bool interruptible = true, std::string_view stdin_data = {});
 
 struct AppUser {
     std::string name;

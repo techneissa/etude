@@ -1,11 +1,17 @@
 cmake_minimum_required(VERSION 3.25)
-project(etude VERSION 0.2.2 LANGUAGES C CXX)
+# Always the next release's version: bumped right after a release (or on the first change after it),
+# so every build tested before a release shows the same number the release tag gets.
+project(etude VERSION 0.3.0 LANGUAGES C CXX)
 # "" for a stable release, "-beta.N" (N from 1) for a beta. The app's version, and the release tag
 # after its "v", is the project version followed by this.
 set(ETUDE_VERSION_SUFFIX "")
 if(NOT ETUDE_VERSION_SUFFIX MATCHES "^(-beta\\.[1-9][0-9]*)?$")
   message(FATAL_ERROR "ETUDE_VERSION_SUFFIX is \"${ETUDE_VERSION_SUFFIX}\": it must be empty or -beta.N")
 endif()
+# OFF for builds between releases (marked "(dev)" in About and --version, and treated as older than
+# the finished release of the same number); ON only when packing a tagged release
+# (`scripts/release-pack*.sh --expect-version`).
+option(ETUDE_RELEASE_BUILD "Mark this build as a tagged release" OFF)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

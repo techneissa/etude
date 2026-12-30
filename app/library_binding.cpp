@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "library_binding.hpp"
 
+#include "etude/abc.hpp"
 #include "log_ring.hpp"
 
 #include <algorithm>
@@ -129,27 +130,41 @@ void LibraryBinding::update_with_budget(bool library_changed, std::int64_t now_u
     record_links(library_changed);
     // The preview's song, read.
     if (std::optional<SongOpener::Opened> o = preview_opener_.take()) {
+        preview_loading_ = false;
         if (o->load.ok) {
-            preview_ = song_opening(o->load.song.song, kPreviewS);
-            preview_failed_ = preview_->notes.empty();
-            preview_song_ = std::make_shared<const LoadedSong>(std::move(o->load.song));
-            // The song's whole range, C to C, once (for a player who lets each song choose).
-            int lo = 127;
-            int hi = 0;
-            for (const Note& n : preview_song_->song.notes) {
-                if (!n.drum) {
-                    lo = std::min<int>(lo, n.pitch);
-                    hi = std::max<int>(hi, n.pitch);
-                }
-            }
-            if (lo <= hi) {
-                const int low = std::max(0, lo - lo % 12);
-                const int high = std::min(127, std::max(low + 24, hi + (12 - hi % 12) % 12));
-                preview_song_keys_ = KeyRange{low, high};
+            SongOpening opened = song_opening(o->load.song.song, kPreviewS);
+            if (opened.notes.empty()) {
+                preview_.reset();
+                preview_song_.reset();
+                preview_failed_ = true;
             } else {
-                preview_song_keys_ = preview_->keys;
+                preview_ = std::move(opened);
+                preview_failed_ = false;
+                // Where the song lives, as playing it sets, so the sheet can read a score's own
+                // file.
+                o->load.song.absolute_path = etude::join_abc_location(o->place.absolute, o->tune);
+                preview_song_ = std::make_shared<const LoadedSong>(std::move(o->load.song));
+                // The song's whole range, C to C, once (for a player who lets each song choose).
+                int lo = 127;
+                int hi = 0;
+                for (const Note& n : preview_song_->song.notes) {
+                    if (!n.drum) {
+                        lo = std::min<int>(lo, n.pitch);
+                        hi = std::max<int>(hi, n.pitch);
+                    }
+                }
+                if (lo <= hi) {
+                    const int low = std::max(0, lo - lo % 12);
+                    const int high = std::min(127, std::max(low + 24, hi + (12 - hi % 12) % 12));
+                    preview_song_keys_ = KeyRange{low, high};
+                } else {
+                    preview_song_keys_ = preview_->keys;
+                }
+                ++preview_serial_;
             }
         } else {
+            preview_.reset();
+            preview_song_.reset();
             preview_failed_ = true;
         }
     }
@@ -571,7 +586,9 @@ std::vector<std::string> LibraryBinding::folders() const {
             }
         }
     }
-    return {found.begin(), found.end()};
+    std::vector<std::string> out(found.begin(), found.end());
+    sort_folder_paths(out);
+    return out;
 }
 
 std::vector<std::size_t> LibraryBinding::movable_files(std::span<const std::size_t> songs,
@@ -675,10 +692,11 @@ void LibraryBinding::request_preview(std::size_t i) {
     }
     release_preview_keys();
     preview_relative_ = catalogue_.song(i).relative;
-    preview_.reset();
-    preview_song_.reset();
+    // Keep any loaded preview and song until the new one arrives, so switching versions holds the
+    // previous frame instead of flashing a loading placeholder.
     preview_entry_key_ = 0;
     preview_failed_ = false;
+    preview_loading_ = true;
     SongLoadOptions o;
     o.tune = library_.tune_at(i);
     o.abc_chords = library_.abc_chords();
@@ -693,6 +711,7 @@ void LibraryBinding::stop_preview() {
     preview_entry_key_ = 0;
     preview_.reset();
     preview_failed_ = false;
+    preview_loading_ = false;
     release_preview_keys();
 }
 

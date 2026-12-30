@@ -106,7 +106,8 @@ void print_developer_options() {
         "                 taps that button a moment after the screen opens\n"
         "  --crash-test segv|bus|ill|fpe|abort|throw  developer: crashes on purpose once started\n"
         "  --fake-volume DIR  developer: DIR is the only USB stick, while the folder exists\n"
-        "  --fake-share running|none  developer: the network folder tile shows this answer\n"
+        "  --fake-share running|running-password|none|setting-up|failed|unavailable  developer: "
+        "network folder state\n"
         "  --sources-open network|usb|web  developer: the Add songs page starts with that view "
         "open\n"
         "  --watch-log DIR  developer: print what the folder watcher sees in DIR, until Ctrl-C\n");

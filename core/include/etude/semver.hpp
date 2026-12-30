@@ -34,6 +34,9 @@ int compare_semver(const SemVer& a, const SemVer& b);
 enum class VersionOrder : std::uint8_t { Newer, Same, Older, Malformed };
 
 // Malformed when either text is not a semantic version: an update is never offered on a guess.
-VersionOrder compare_versions(std::string_view offered, std::string_view installed);
+// When `installed_dev` is true, `installed` is an unreleased build of that version: a release of
+// the same version counts as Newer (not Same), while older versions stay Older.
+VersionOrder compare_versions(std::string_view offered, std::string_view installed,
+                              bool installed_dev = false);
 
 } // namespace etude

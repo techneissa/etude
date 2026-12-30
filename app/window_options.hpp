@@ -187,7 +187,7 @@ struct WindowOptions {
     std::string crash_demo;
     std::string crash_test;
     // Developer: --fake-volume DIR makes DIR the only USB stick (listed while the folder exists);
-    // --fake-share running|none gives the network folder tile that answer; --sources-open
+    // --fake-share gives the network folder tile that answer; --sources-open
     // network|usb|web starts the Add songs page with that view open (for the shots).
     std::string fake_volume;
     std::string fake_share;

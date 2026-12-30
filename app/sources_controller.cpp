@@ -291,7 +291,7 @@ SourcesController::~SourcesController() {
 }
 
 const ui::NetworkView& SourcesController::network() {
-    network_shown_.state = share_.state();
+    share_.sync_view(network_shown_, network_shown_version_);
     return network_shown_;
 }
 
@@ -312,6 +312,12 @@ void SourcesController::recheck() {
     }
     shared_->cv.notify_all();
 }
+
+void SourcesController::setup_network_share() { share_.request(ShareAction::Setup); }
+
+void SourcesController::reset_network_password() { share_.request(ShareAction::ResetPassword); }
+
+void SourcesController::clear_network_password() { share_.clear_password(); }
 
 std::optional<std::string> SourcesController::take_notice() {
     const std::lock_guard<std::mutex> lock(shared_->mutex);

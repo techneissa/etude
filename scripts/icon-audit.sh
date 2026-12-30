@@ -296,7 +296,10 @@ SCENARIOS=(
     "page-find-songs-session|strip|false|--panel add-songs --upload-demo off --fake-share none --fake-volume tests/no-stick --sources-open web --audit-tap scroll:##find_session"
     "page-add-songs-usb|strip|false|--panel add-songs --upload-demo off --fake-share none --fake-volume tests/data --sources-open usb"
     "page-add-songs-network|strip|false|--panel add-songs --upload-demo off --fake-share none --fake-volume tests/no-stick --sources-open network"
+    "page-add-songs-network-setting-up|strip|false|--panel add-songs --upload-demo off --fake-share setting-up --fake-volume tests/no-stick --sources-open network"
+    "page-add-songs-network-failed|strip|false|--panel add-songs --upload-demo off --fake-share failed --fake-volume tests/no-stick --sources-open network"
     "page-add-songs-shared|strip|false|--panel add-songs --upload-demo off --fake-share running --fake-volume tests/no-stick --sources-open network"
+    "page-add-songs-shared-password|strip|false|--panel add-songs --upload-demo off --fake-share running-password --fake-volume tests/no-stick --sources-open network"
     # The About page: up to date, an update that installs and one that opens the release page, a
     # check running, a download with its Cancel, an install and one that waits for the idle screen,
     # a failed check or install with its Retry, and a build with no

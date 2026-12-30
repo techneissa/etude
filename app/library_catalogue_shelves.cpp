@@ -7,9 +7,8 @@ void LibraryCatalogue::build_shelves() {
     const std::vector<std::uint32_t>& offsets = view_groups_cards_ ? view_offsets_ : group_offsets_;
     const std::vector<std::uint32_t>& members = view_groups_cards_ ? view_songs_ : group_songs_;
     compute_library_shelves(browser_.order(), browser_.sections(), facts_, inbox_flags_,
-                            in_here_flags_, song_collection_, collections_.size(),
-                            inbox_folder_of(collections_), offsets, members, order_, scope_,
-                            searching_, shelves_, shelf_order_, shelf_scratch_);
+                            in_here_flags_, song_collection_, collections_.size(), offsets, members,
+                            order_, scope_, searching_, shelves_, shelf_order_, shelf_scratch_);
 }
 
 std::string_view LibraryCatalogue::shelf_label(const LibraryShelf& shelf) const {
@@ -36,7 +35,7 @@ std::string_view LibraryCatalogue::shelf_label(const LibraryShelf& shelf) const 
     case LibraryShelf::Kind::Here:
         switch (shown_scope_.kind) {
         case LibraryScope::Kind::All:
-            return "Songs";
+            return "My songs";
         case LibraryScope::Kind::Folder: {
             const std::size_t slash = shown_scope_.path.rfind('/');
             return slash == std::string_view::npos

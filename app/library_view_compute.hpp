@@ -131,7 +131,6 @@ struct LibraryViewData {
     std::vector<std::uint8_t> in_here;
     std::vector<std::uint32_t> song_collection;
     std::size_t collection_count = 0;
-    std::uint32_t inbox_folder = kNoLibraryCollection; // which collection is Songs/Inbox
     std::vector<std::uint32_t> group_offsets;
     std::vector<std::uint32_t> group_songs;
     std::vector<std::uint64_t> group_ids;
@@ -162,6 +161,7 @@ struct LibraryViewResult {
     std::vector<std::uint32_t> genre_rank;
     std::vector<std::string> composer_names;
     std::vector<std::string> genre_names;
+    std::vector<Collection> root_collections;
     std::vector<Collection> collections;
     std::vector<std::uint32_t> song_collection;
     std::vector<std::uint32_t> order;
@@ -197,11 +197,9 @@ void compute_library_ranks(std::span<const std::shared_ptr<const LibraryRankKey>
                            std::vector<std::string>& genre_names);
 
 void compute_library_collections(std::span<const std::shared_ptr<const LibraryRankKey>> keys,
-                                 std::string_view parent, std::vector<Collection>& collections,
+                                 std::string_view parent, std::vector<Collection>& root_collections,
+                                 std::vector<Collection>& collections,
                                  std::vector<std::uint32_t>& song_collection);
-
-// Which of `collections` is Songs/Inbox, where uploads go (kNoLibraryCollection: none).
-std::uint32_t inbox_folder_of(std::span<const Collection> collections);
 
 void compute_alpha_from_slots(std::span<const std::uint32_t> order,
                               std::span<const std::uint8_t> slots, AlphaIndex& out);
@@ -213,17 +211,14 @@ struct ShelfScratch {
     std::vector<std::uint32_t> place;
 };
 
-void compute_library_shelves(std::span<const std::uint32_t> shown,
-                             std::span<const BrowseSection> sections,
-                             std::span<const BrowseSong> facts, std::span<const std::uint8_t> inbox,
-                             std::span<const std::uint8_t> in_here,
-                             std::span<const std::uint32_t> song_collection,
-                             std::size_t collection_count, std::uint32_t inbox_folder,
-                             std::span<const std::uint32_t> group_offsets,
-                             std::span<const std::uint32_t> group_songs, const BrowseOrder& order,
-                             const LibraryScope& scope, bool searching,
-                             std::vector<LibraryShelf>& shelves,
-                             std::vector<std::uint32_t>& shelf_order, ShelfScratch& scratch);
+void compute_library_shelves(
+    std::span<const std::uint32_t> shown, std::span<const BrowseSection> sections,
+    std::span<const BrowseSong> facts, std::span<const std::uint8_t> inbox,
+    std::span<const std::uint8_t> in_here, std::span<const std::uint32_t> song_collection,
+    std::size_t collection_count, std::span<const std::uint32_t> group_offsets,
+    std::span<const std::uint32_t> group_songs, const BrowseOrder& order, const LibraryScope& scope,
+    bool searching, std::vector<LibraryShelf>& shelves, std::vector<std::uint32_t>& shelf_order,
+    ShelfScratch& scratch);
 
 LibraryViewResult compute_library_view(LibraryViewJob job, LibrarySearch& search);
 

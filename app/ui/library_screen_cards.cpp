@@ -98,6 +98,7 @@ std::optional<std::size_t> LibraryScreen::draw_version_chips(Kit& k, LibraryPort
     }
     if (tapped) {
         port.choose_version(*tapped);
+        refresh_next_ = true;
     }
     return tapped;
 }
@@ -472,6 +473,7 @@ void LibraryScreen::draw_row(Kit& k, LibraryPort& port, std::size_t song, ImVec2
                 at = versions[i] == song ? i : at;
             }
             port.choose_version(versions[(at + 1) % versions.size()]);
+            refresh_next_ = true;
         }
         if (word) {
             long_press_tip(k, "Version: tap for the next");

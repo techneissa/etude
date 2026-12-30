@@ -76,6 +76,7 @@ struct UpdateService::Shared {
     std::optional<std::vector<ui::VersionNotes>> notes;
 
     // ---- update_service.cpp
+    std::string state_version() const;
     void publish(ui::UpdateView next);
     ui::UpdateView current();
     bool stopping();

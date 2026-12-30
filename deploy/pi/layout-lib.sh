@@ -47,6 +47,7 @@ old_version() {
         said="$(runuser -u "$who" -- timeout 20 "$bin" --version 2>/dev/null || true)"
     fi
     said="$(printf '%s\n' "$said" | sed -n 's/^etude //p' | head -n 1)"
+    said="${said% (dev)}"
     is_release_version "$said" || said=0.0.0
     printf '%s' "$said"
 }

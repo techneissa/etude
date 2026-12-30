@@ -17,7 +17,9 @@
 #   release-macos.json                        version, os, arch, min_os, file, sha256, size, data_format
 #
 # The version is the one the built app reports (`etude --version`, X.Y.Z or X.Y.Z-beta.N);
-# --expect-version (a release tag without its "v") stops the run when they differ. --min-os is the oldest macOS the program runs
+# --expect-version (a release tag without its "v") builds with ETUDE_RELEASE_BUILD=ON and stops when
+# the version differs or is marked dev. Without --expect-version, a local pack builds with
+# ETUDE_RELEASE_BUILD=OFF (marked "(dev)" in the app) and packs under the same version number. --min-os is the oldest macOS the program runs
 # on, by default the one the binary was built for (its LC_BUILD_VERSION), else this Mac's major version.
 #
 # It does not sign the zip: scripts/release-sign.sh does that with minisign, in the job that holds the
@@ -79,8 +81,11 @@ put() {
 step "1. Build (Release, arm64)"
 if ((DO_BUILD)); then
     change "configuring and building in $BUILD_DIR"
+    release_build=OFF
+    [[ -z "$EXPECT_VERSION" ]] || release_build=ON
     cmake -S "$REPO" -B "$BUILD_DIR" -G Ninja -DCMAKE_BUILD_TYPE=Release -DETUDE_BUILD_TESTS=OFF \
-        -DCMAKE_OSX_ARCHITECTURES=arm64 ${CMAKE_ARGS[@]+"${CMAKE_ARGS[@]}"}
+        "-DETUDE_RELEASE_BUILD=$release_build" -DCMAKE_OSX_ARCHITECTURES=arm64 \
+        ${CMAKE_ARGS[@]+"${CMAKE_ARGS[@]}"}
     cmake --build "$BUILD_DIR" --parallel "$JOBS" --target etude
 else
     ok "skipped (--no-build)"
@@ -90,10 +95,16 @@ PROGRAM="$BUILD_DIR/app/etude"
 
 VERSION_LINE="$("$PROGRAM" --version)"
 VERSION="${VERSION_LINE#etude }"
+# A tagged release (--expect-version) requires a release build (no " (dev)" note); a local pack
+# without --expect-version may pack a dev build under the same version number.
+if [[ -z "$EXPECT_VERSION" ]]; then
+    VERSION="${VERSION% (dev)}"
+fi
 # No leading zeros, N from 1, at most 32 characters, as the app reads it (which also refuses a number
 # past 32 bits).
 release_pattern='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-beta\.[1-9][0-9]*)?$'
-[[ "$VERSION_LINE" == "etude $VERSION" && "$VERSION" =~ $release_pattern && ${#VERSION} -le 32 ]] ||
+[[ "$VERSION_LINE" == "etude $VERSION" || ( -z "$EXPECT_VERSION" && "$VERSION_LINE" == "etude $VERSION (dev)" ) ]] &&
+    [[ "$VERSION" =~ $release_pattern && ${#VERSION} -le 32 ]] ||
     die "'etude --version' printed '$VERSION_LINE', not 'etude X.Y.Z' or 'etude X.Y.Z-beta.N'"
 if [[ -n "$EXPECT_VERSION" && "$EXPECT_VERSION" != "$VERSION" ]]; then
     die "this build is version $VERSION but $EXPECT_VERSION was expected: change the project version in CMakeLists.txt, or tag the right commit"

@@ -109,8 +109,8 @@ void UpdateService::Shared::run_versions() {
     }
     std::vector<UpdateOffer> offers;
     const std::string_view info_name = release_info_asset_for(options.machine.view());
-    for (const LatestRelease* release :
-         release_choices(list.releases, options.current_version, with_betas, kCandidates)) {
+    for (const LatestRelease* release : release_choices(
+             list.releases, options.current_version, with_betas, kCandidates, options.dev_build)) {
         if (offers.size() >= kListed) {
             break;
         }
@@ -142,7 +142,7 @@ void UpdateService::Shared::run_versions() {
         choice.all_notes = release_notes_blocks(release->notes);
         choice.beta = release->version.find('-') != std::string::npos;
         UpdateOffer offer{view.versions.offered, *release, info.info, pick, {}, false, false};
-        switch (compare_versions(release->version, options.current_version)) {
+        switch (compare_versions(release->version, options.current_version, options.dev_build)) {
         case VersionOrder::Same:
             choice.kind = ui::VersionChoice::Kind::Installed;
             offer.valid = false;
@@ -152,7 +152,14 @@ void UpdateService::Shared::run_versions() {
             break;
         default:
             choice.kind = ui::VersionChoice::Kind::Newer;
-            offer.feed = feed.body;
+            if (options.dev_build && options.mac.bundle.empty() &&
+                release->version == options.current_version) {
+                offer.valid = false;
+                choice.blocked = "Can't install over a development build in the same version "
+                                 "folder. You can download it from GitHub.";
+            } else {
+                offer.feed = feed.body;
+            }
             break;
         }
         view.versions.items.push_back(std::move(choice));

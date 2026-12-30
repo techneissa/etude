@@ -53,7 +53,8 @@ FailureText UpdateService::Shared::last_update_failure() const {
         read_file_start(options.update_dir / std::string(kUpdateStatusFile), kMaxStatusBytes));
     // Only an install that did not happen: one for a version still ahead of the running one, or the
     // going back to an older one that was begun from this version.
-    const bool ahead = compare_versions(status.version, options.current_version) == VersionOrder::Newer;
+    const bool ahead = compare_versions(status.version, options.current_version,
+                                        options.dev_build) == VersionOrder::Newer;
     const bool went_back_from_here = !status.version.empty() && status.from == options.current_version &&
                                      status.version != options.current_version;
     if (!ahead && !went_back_from_here) {

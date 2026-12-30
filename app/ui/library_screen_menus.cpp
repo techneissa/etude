@@ -274,10 +274,12 @@ void LibraryScreen::draw_menu(Kit& k, UiModel& model, LibraryPort& port, const B
         if (menu_row(k, "##gm-up", lib_icon::kUp, "Move earlier", nullptr, next(), rw, false,
                      !first)) {
             port.move_group(menu_group_, -1);
+            refresh_next_ = true;
         }
         if (menu_row(k, "##gm-down", lib_icon::kDown, "Move later", nullptr, next(), rw, false,
                      !last)) {
             port.move_group(menu_group_, 1);
+            refresh_next_ = true;
         }
         if (menu_row(k, "##gm-delete", icon::kClear, "Delete the group", nullptr, next(), rw,
                      false)) {
@@ -593,7 +595,7 @@ void LibraryScreen::draw_list_popover(Kit& k, LibraryPort& port, const Box& area
     const float mark_w = groups ? k.s(tok::kIconSm) + k.s(tok::kS2) : 0.0f;
     const auto name_of = [&](std::size_t r) {
         return groups                ? all.groups()[r].name.c_str()
-               : folders_[r].empty() ? "Songs (the top)"
+               : folders_[r].empty() ? "My songs (the top)"
                                      : folders_[r].c_str();
     };
     const LibraryCatalogue& cat = port.catalogue();
@@ -655,6 +657,7 @@ void LibraryScreen::draw_list_popover(Kit& k, LibraryPort& port, const Box& area
             if (menu_row(k, "##group-row", lib_icon::kGroup, g.name.c_str(), nullptr, at, pop.w,
                          every, true, mark_w)) {
                 port.set_in_group(g.id, versions, !every);
+                refresh_next_ = true;
                 FitText line;
                 songs_text(line, songs.size());
                 line.append(every ? " out of \xE2\x80\x9C" : " in \xE2\x80\x9C");
@@ -765,6 +768,7 @@ void LibraryScreen::draw_confirm(Kit& k, LibraryPort& port, const Box& area) {
     } else if (tap == ConfirmTap::Delete) {
         if (confirm_group_) {
             port.remove_group(menu_group_);
+            refresh_next_ = true;
         } else {
             port.remove_songs(targets(port));
             if (many_) {

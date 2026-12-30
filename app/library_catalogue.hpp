@@ -139,10 +139,20 @@ class LibraryCatalogue {
     // day for the Recent filter, `now_s` any steady clock in seconds. True when the shown list
     // changed.
     bool update_view(std::int32_t today, double now_s);
+    // Holds the visible list order steady while background scans or downloads finish: player
+    // actions (changing sort, filter, scope, query, or refresh_order) still apply at once.
+    void set_order_frozen(bool frozen) { order_frozen_ = frozen; }
+    bool order_frozen() const { return order_frozen_; }
+    void refresh_order() {
+        user_view_dirty_ = true;
+        view_changed();
+    }
     // The shown list must be worked out again before it is read: the query, the order or the list
     // of songs changed. (Songs that only filled in can wait: the screen holds the cards still
     // under a finger.)
-    bool view_stale() const { return view_dirty_ || view_pending_; }
+    bool view_stale() const {
+        return user_view_dirty_ || view_pending_ || (!order_frozen_ && view_dirty_);
+    }
     // The songs to show, in order, and their sections. While searching, one section in the
     // search's ranked order.
     const std::vector<std::uint32_t>& shown() const { return browser_.order(); }
@@ -177,6 +187,8 @@ class LibraryCatalogue {
     std::optional<std::size_t> group_index(std::uint64_t id) const;
     // The wall clock, for the Inbox.
     void set_now(std::int64_t utc_s);
+    // Top-level folders (excluding Inbox, which has its own fixed place), always in fixed order.
+    const std::vector<Collection>& root_collections() const { return root_collections_; }
     // The collections inside the scope's folder (the top ones for All), and the Inbox's songs.
     const std::vector<Collection>& collections() const { return collections_; }
     std::size_t inbox_count() const { return inbox_count_; }
@@ -347,6 +359,7 @@ class LibraryCatalogue {
     bool collections_dirty_ = true;
     std::uint64_t collections_serial_ = 0;
     std::int64_t now_utc_s_ = 0;
+    std::vector<Collection> root_collections_;
     std::vector<Collection> collections_;
     std::size_t inbox_count_ = 0;
     std::vector<LibraryShelf> shelves_;
@@ -403,7 +416,9 @@ class LibraryCatalogue {
     std::vector<std::uint64_t> shown_group_ids_;
     std::vector<std::string> shown_group_names_;
     bool searching_ = false;
-    bool view_dirty_ = true;  // the query or the order changed
+    bool order_frozen_ = false;
+    bool user_view_dirty_ = true; // a player-initiated query, sort, filter or scope change
+    bool view_dirty_ = true;      // the query, the order or the listing changed
     bool songs_dirty_ = true; // a song's facts changed since the last browse
     bool ranks_dirty_ = true; // a name, composer or genre changed since the last ranking
     double ranked_at_s_ = -1e9;

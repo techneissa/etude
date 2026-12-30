@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "library_view_compute.hpp"
 
-#include "upload_service.hpp"
-
 #include "etude/library.hpp"
 
 #include <algorithm>
@@ -221,16 +219,36 @@ void compute_library_ranks(std::span<const std::shared_ptr<const LibraryRankKey>
 }
 
 void compute_library_collections(std::span<const std::shared_ptr<const LibraryRankKey>> keys,
-                                 std::string_view parent, std::vector<Collection>& collections,
+                                 std::string_view parent, std::vector<Collection>& root_collections,
+                                 std::vector<Collection>& collections,
                                  std::vector<std::uint32_t>& song_collection) {
+    root_collections.clear();
     collections.clear();
+    std::unordered_map<std::string_view, std::uint32_t> root_by_name;
     std::unordered_map<std::string_view, std::uint32_t> by_name;
     for (const std::shared_ptr<const LibraryRankKey>& k : keys) {
         const std::string_view f = key_folder(k);
-        if (!in_collection(f, parent) || f.size() == parent.size()) {
+        if (f.empty()) {
             continue;
         }
-        const std::string_view rest = f.substr(parent.empty() ? 0 : parent.size() + 1);
+        // Top-level folders: Inbox owns its own fixed place, so it never mixes into the folder
+        // list.
+        const std::string_view top = f.substr(0, f.find('/'));
+        if (!top.empty() && top != kInboxFolderName) {
+            const auto [it, added] =
+                root_by_name.try_emplace(top, static_cast<std::uint32_t>(root_collections.size()));
+            if (added) {
+                Collection c;
+                c.name.assign(top);
+                c.path = c.name;
+                root_collections.push_back(std::move(c));
+            }
+            ++root_collections[it->second].songs;
+        }
+        if (parent.empty() || !in_collection(f, parent) || f.size() == parent.size()) {
+            continue;
+        }
+        const std::string_view rest = f.substr(parent.size() + 1);
         const std::string_view name = rest.substr(0, rest.find('/'));
         if (name.empty()) {
             continue;
@@ -240,16 +258,17 @@ void compute_library_collections(std::span<const std::shared_ptr<const LibraryRa
         if (added) {
             Collection c;
             c.name.assign(name);
-            c.path = parent.empty() ? c.name : std::string(parent) + "/" + c.name;
+            c.path = std::string(parent) + "/" + c.name;
             collections.push_back(std::move(c));
         }
         ++collections[it->second].songs;
     }
-    std::sort(collections.begin(), collections.end(), [](const Collection& a, const Collection& b) {
-        const std::string fa = fold_for_search(a.name);
-        const std::string fb = fold_for_search(b.name);
-        return fa != fb ? fa < fb : a.name < b.name;
-    });
+    sort_collections(root_collections, false);
+    if (parent.empty()) {
+        collections = root_collections;
+    } else {
+        sort_collections(collections, false);
+    }
     by_name.clear();
     for (std::uint32_t c = 0; c < collections.size(); ++c) {
         by_name.emplace(collections[c].name, c);
@@ -267,15 +286,6 @@ void compute_library_collections(std::span<const std::shared_ptr<const LibraryRa
     }
 }
 
-std::uint32_t inbox_folder_of(std::span<const Collection> collections) {
-    for (std::uint32_t c = 0; c < collections.size(); ++c) {
-        if (collections[c].path == kInboxFolder) {
-            return c;
-        }
-    }
-    return kNoLibraryCollection;
-}
-
 void compute_alpha_from_slots(std::span<const std::uint32_t> order,
                               std::span<const std::uint8_t> slots, AlphaIndex& out) {
     out.fill(-1);
@@ -291,17 +301,14 @@ void compute_alpha_from_slots(std::span<const std::uint32_t> order,
     }
 }
 
-void compute_library_shelves(std::span<const std::uint32_t> shown,
-                             std::span<const BrowseSection> sections,
-                             std::span<const BrowseSong> facts, std::span<const std::uint8_t> inbox,
-                             std::span<const std::uint8_t> in_here,
-                             std::span<const std::uint32_t> song_collection,
-                             std::size_t collection_count, std::uint32_t inbox_folder,
-                             std::span<const std::uint32_t> group_offsets,
-                             std::span<const std::uint32_t> group_songs, const BrowseOrder& order,
-                             const LibraryScope& scope, bool searching,
-                             std::vector<LibraryShelf>& shelves,
-                             std::vector<std::uint32_t>& shelf_order, ShelfScratch& scratch) {
+void compute_library_shelves(
+    std::span<const std::uint32_t> shown, std::span<const BrowseSection> sections,
+    std::span<const BrowseSong> facts, std::span<const std::uint8_t> inbox,
+    std::span<const std::uint8_t> in_here, std::span<const std::uint32_t> song_collection,
+    std::size_t collection_count, std::span<const std::uint32_t> group_offsets,
+    std::span<const std::uint32_t> group_songs, const BrowseOrder& order, const LibraryScope& scope,
+    bool searching, std::vector<LibraryShelf>& shelves, std::vector<std::uint32_t>& shelf_order,
+    ShelfScratch& scratch) {
     shelves.clear();
     shelf_order.clear();
     shelf_order.reserve(shown.size() + kLibraryShelfSongs * 8);
@@ -355,16 +362,16 @@ void compute_library_shelves(std::span<const std::uint32_t> shown,
     add(LibraryShelf::Kind::Favourites, 0, [&](std::uint32_t i) { return facts[i].favourite; });
     add(LibraryShelf::Kind::InProgress, 0,
         [&](std::uint32_t i) { return progress_of(facts[i]) == Progress::InProgress; });
-    if (scope.kind != LibraryScope::Kind::Inbox) {
+    // Fixed place order: Main ("Songs" or the open folder's own songs), then Inbox (at root), then
+    // folders in folded-name order, then groups in their saved order.
+    add(LibraryShelf::Kind::Here, 0, [&](std::uint32_t i) { return in_here[i] != 0; });
+    if (scope.kind == LibraryScope::Kind::All) {
         add(LibraryShelf::Kind::Inbox, 0, [&](std::uint32_t i) { return inbox[i] != 0; });
     }
-    // While the Inbox shelf shows, the Songs/Inbox folder has none of its own: its songs that are
-    // no longer new join the loose songs.
-    const std::uint32_t covered =
-        !shelves.empty() && shelves.back().kind == LibraryShelf::Kind::Inbox ? inbox_folder
-                                                                             : kNoLibraryCollection;
-    // Collection shelves in one pass over the shown list.
-    {
+    // Collection shelves in one pass over the shown list (at root or inside a folder only).
+    const bool by_folder =
+        scope.kind == LibraryScope::Kind::All || scope.kind == LibraryScope::Kind::Folder;
+    if (by_folder && collection_count > 0) {
         scratch.total.assign(collection_count, 0);
         for (const std::uint32_t i : shown) {
             if (i < song_collection.size() && song_collection[i] != kNoLibraryCollection) {
@@ -376,7 +383,7 @@ void compute_library_shelves(std::span<const std::uint32_t> shown,
         for (std::uint32_t c = 0; c < collection_count; ++c) {
             const std::uint32_t kept = std::min(scratch.total[c], kLibraryShelfSongs);
             scratch.at[c] = at;
-            if (scratch.total[c] > 0 && c != covered) {
+            if (scratch.total[c] > 0) {
                 shelves.push_back(
                     {LibraryShelf::Kind::Collection, c, at, at + kept, scratch.total[c]});
             }
@@ -392,12 +399,8 @@ void compute_library_shelves(std::span<const std::uint32_t> shown,
             }
         }
     }
-    add(LibraryShelf::Kind::Here, 0, [&](std::uint32_t i) {
-        return in_here[i] != 0 || (covered != kNoLibraryCollection && i < song_collection.size() &&
-                                   song_collection[i] == covered && inbox[i] == 0);
-    });
-    // Group shelves: each member's place in the shown list, sorted.
-    if (scope.kind != LibraryScope::Kind::Group && group_offsets.size() >= 2) {
+    // Group shelves at root: each member's place in the shown list, sorted.
+    if (scope.kind == LibraryScope::Kind::All && group_offsets.size() >= 2) {
         scratch.place.assign(facts.size(), kNoPlace);
         for (std::uint32_t k = 0; k < shown.size(); ++k) {
             scratch.place[shown[k]] = k;
@@ -449,10 +452,10 @@ LibraryViewResult compute_library_view(LibraryViewJob job, LibrarySearch& search
             const std::string_view parent = next->scope.kind == LibraryScope::Kind::Folder
                                                 ? std::string_view(next->scope.path)
                                                 : std::string_view();
-            compute_library_collections(next->keys, parent, out.collections, out.song_collection);
+            compute_library_collections(next->keys, parent, out.root_collections, out.collections,
+                                        out.song_collection);
             next->song_collection = out.song_collection;
             next->collection_count = out.collections.size();
-            next->inbox_folder = inbox_folder_of(out.collections);
             out.has_collections = true;
         }
         out.from = std::move(data);
@@ -481,8 +484,8 @@ LibraryViewResult compute_library_view(LibraryViewJob job, LibrarySearch& search
     }
     ShelfScratch scratch;
     compute_library_shelves(out.order, out.sections, d.facts, d.inbox, d.in_here, d.song_collection,
-                            d.collection_count, d.inbox_folder, d.group_offsets, d.group_songs,
-                            d.order, d.scope, out.searching, out.shelves, out.shelf_order, scratch);
+                            d.collection_count, d.group_offsets, d.group_songs, d.order, d.scope,
+                            out.searching, out.shelves, out.shelf_order, scratch);
     out.group = d.order.group;
     out.scope = d.scope;
     out.group_ids = d.group_ids;

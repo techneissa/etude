@@ -15,6 +15,89 @@ bool in_collection(std::string_view folder, std::string_view path) {
            (folder.size() == path.size() || folder[path.size()] == '/');
 }
 
+bool is_inbox_folder(std::string_view folder) { return in_collection(folder, kInboxFolderName); }
+
+bool in_inbox(std::string_view folder, bool new_import) {
+    return new_import || is_inbox_folder(folder);
+}
+
+bool folder_name_before(std::string_view a, std::string_view b) {
+    const std::string fa = fold_for_search(a);
+    const std::string fb = fold_for_search(b);
+    return fa != fb ? fa < fb : a < b;
+}
+
+void sort_collections(std::vector<Collection>& collections, bool pin_inbox) {
+    std::sort(collections.begin(), collections.end(),
+              [pin_inbox](const Collection& a, const Collection& b) {
+                  if (pin_inbox) {
+                      const bool ai = a.path == kInboxFolderName;
+                      const bool bi = b.path == kInboxFolderName;
+                      if (ai != bi) {
+                          return ai;
+                      }
+                  }
+                  if (a.name != b.name) {
+                      return folder_name_before(a.name, b.name);
+                  }
+                  return a.path < b.path;
+              });
+}
+
+void sort_folder_paths(std::vector<std::string>& folders) {
+    const auto rank = [](std::string_view path) -> int {
+        if (path.empty()) {
+            return 0;
+        }
+        if (is_inbox_folder(path)) {
+            return 1;
+        }
+        return 2;
+    };
+    std::sort(folders.begin(), folders.end(), [&](const std::string& a, const std::string& b) {
+        const int ra = rank(a);
+        const int rb = rank(b);
+        if (ra != rb) {
+            return ra < rb;
+        }
+        std::string_view va(a);
+        std::string_view vb(b);
+        while (!va.empty() && !vb.empty()) {
+            const std::size_t sa = va.find('/');
+            const std::size_t sb = vb.find('/');
+            const std::string_view pa = va.substr(0, sa);
+            const std::string_view pb = vb.substr(0, sb);
+            if (pa != pb) {
+                return folder_name_before(pa, pb);
+            }
+            va = sa == std::string_view::npos ? std::string_view{} : va.substr(sa + 1);
+            vb = sb == std::string_view::npos ? std::string_view{} : vb.substr(sb + 1);
+        }
+        return va.size() < vb.size();
+    });
+}
+
+void sort_library_places(std::vector<LibraryPlace>& places) {
+    std::sort(places.begin(), places.end(), [](const LibraryPlace& a, const LibraryPlace& b) {
+        if (a.kind != b.kind) {
+            return static_cast<int>(a.kind) < static_cast<int>(b.kind);
+        }
+        if (a.kind == LibraryPlaceKind::Group) {
+            if (a.order != b.order) {
+                return a.order < b.order;
+            }
+            if (a.name != b.name) {
+                return folder_name_before(a.name, b.name);
+            }
+            return a.group < b.group;
+        }
+        if (a.name != b.name) {
+            return folder_name_before(a.name, b.name);
+        }
+        return a.path < b.path;
+    });
+}
+
 void child_collections(std::span<const std::string> folders, std::string_view parent,
                        std::vector<Collection>& out) {
     out.clear();
@@ -39,11 +122,7 @@ void child_collections(std::span<const std::string> folders, std::string_view pa
         }
         ++it->songs;
     }
-    std::sort(out.begin(), out.end(), [](const Collection& a, const Collection& b) {
-        const std::string fa = fold_for_search(a.name);
-        const std::string fb = fold_for_search(b.name);
-        return fa != fb ? fa < fb : a.name < b.name;
-    });
+    sort_collections(out, parent.empty());
 }
 
 void breadcrumb(std::string_view path, std::vector<Crumb>& out) {

@@ -44,6 +44,7 @@ void LibraryCatalogue::set_query(std::string_view query) {
     }
     query_.reserve(kQueryReserve); // once: a keystroke allocates nothing
     query_.assign(query);
+    user_view_dirty_ = true;
     view_dirty_ = true;
     view_floor_serial_ = ++view_request_serial_; // a pass for the older text is dropped
 }
@@ -53,6 +54,7 @@ void LibraryCatalogue::set_order(const BrowseOrder& order) {
         return;
     }
     order_ = order;
+    user_view_dirty_ = true;
     view_changed();
 }
 
@@ -61,6 +63,7 @@ void LibraryCatalogue::set_scope(const LibraryScope& scope) {
         return;
     }
     scope_ = scope;
+    user_view_dirty_ = true;
     view_changed();
     members_dirty_ = true; // a group's mask
     mark_collections_dirty();
@@ -353,10 +356,15 @@ void LibraryCatalogue::rearrange(const LibraryState& library) {
         const bool arrived = from[i] == kNoSearchSong;
         if (arrived) {
             s.relative = items[i].relative;
-            s.file_title = !items[i].file_title.empty()
-                               ? items[i].file_title
-                               : title_from_file_name(std::string_view(items[i].relative)
-                                                          .substr(0, items[i].relative.find('#')));
+            const std::string_view path =
+                std::string_view(items[i].relative).substr(0, items[i].relative.find('#'));
+            const std::size_t slash = items[i].relative.rfind('/', path.size());
+            s.folder =
+                slash == std::string::npos ? std::string() : items[i].relative.substr(0, slash);
+            s.file_name = slash == std::string::npos ? items[i].relative
+                                                     : items[i].relative.substr(slash + 1);
+            s.file_title =
+                !items[i].file_title.empty() ? items[i].file_title : title_from_file_name(path);
             s.title = s.file_title;
         }
         if (arrived || dirty_flag_[i] != 0 || item_changed(items[i], s)) {
@@ -705,7 +713,8 @@ void LibraryCatalogue::rebuild_collections() {
     const std::string_view parent = scope_.kind == LibraryScope::Kind::Folder
                                         ? std::string_view(scope_.path)
                                         : std::string_view();
-    compute_library_collections(rank_keys_scratch_, parent, collections_, song_collection_);
+    compute_library_collections(rank_keys_scratch_, parent, root_collections_, collections_,
+                                song_collection_);
 }
 
 void LibraryCatalogue::prepare_browse(std::int32_t today) {
@@ -745,8 +754,9 @@ void LibraryCatalogue::prepare_browse(std::int32_t today) {
     failed_.resize(n);
     for (std::size_t i = 0; i < n; ++i) {
         CatalogueSong& s = song_mut(i);
-        s.inbox = s.state == EntryState::Loaded && !s.bundled &&
-                  is_new_import(s.added_s, now_utc_s_, s.runs > 0, s.grouped);
+        const bool newly_imported = s.state == EntryState::Loaded && !s.bundled &&
+                                    is_new_import(s.added_s, now_utc_s_, s.runs > 0, s.grouped);
+        s.inbox = s.state != EntryState::Failed && in_inbox(s.folder, newly_imported);
         inbox_count_ += s.inbox ? 1 : 0;
         inbox_flags_[i] = s.inbox ? 1 : 0;
         in_here_flags_[i] = (!by_folder || s.folder == scope_.path) ? 1 : 0;

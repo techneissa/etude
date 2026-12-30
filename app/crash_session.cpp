@@ -12,7 +12,7 @@ void CrashSession::start(const std::filesystem::path& data_dir,
                          const std::filesystem::path& install_dir, bool writes_reports) {
     rules_ = scrub_rules_for(data_dir, install_dir);
     set_log_scrub(rules_);
-    set_crash_build(etude::app_version(), os_description());
+    set_crash_build(etude::app_version_label(), os_description());
     if (writes_reports) {
         install_crash_handler(data_dir);
     }

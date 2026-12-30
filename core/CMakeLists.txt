@@ -231,6 +231,12 @@ target_include_directories(etude_core PUBLIC include)
 target_link_libraries(etude_core PRIVATE etude_warnings etude_pugixml etude_miniz
   etude_kissfft etude_monocypher)
 # The app's version is the project's and its beta suffix, both in the top CMakeLists.txt: the one
-# place to change it for a release. Only version.cpp sees it, so a new version recompiles that file alone.
+# place to change it for a release. Only version.cpp sees it and ETUDE_RELEASE_BUILD, so changing
+# either recompiles that file alone.
+set(etude_dev_build 1)
+if(ETUDE_RELEASE_BUILD)
+  set(etude_dev_build 0)
+endif()
 set_source_files_properties(src/version.cpp PROPERTIES
-  COMPILE_DEFINITIONS "ETUDE_VERSION_STRING=\"${PROJECT_VERSION}${ETUDE_VERSION_SUFFIX}\"")
+  COMPILE_DEFINITIONS
+    "ETUDE_VERSION_STRING=\"${PROJECT_VERSION}${ETUDE_VERSION_SUFFIX}\";ETUDE_DEV_BUILD=${etude_dev_build}")

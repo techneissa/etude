@@ -52,6 +52,9 @@ class SourcesController final : public ui::SourcesPort {
     const ui::NetworkView& network() override;
     const ui::UsbView& usb() override;
     void recheck() override;
+    void setup_network_share() override;
+    void reset_network_password() override;
+    void clear_network_password() override;
     void import_all() override;
     void import_one(std::size_t index) override;
     void cancel_import() override;
@@ -67,6 +70,7 @@ class SourcesController final : public ui::SourcesPort {
     std::shared_ptr<Shared> shared_;
     ShareProbe share_;
     ui::NetworkView network_shown_;
+    std::uint64_t network_shown_version_ = 0;
     ui::UsbView usb_shown_;
     std::uint64_t shown_version_ = 0;
     std::atomic<ui::SourcesSheet> open_{ui::SourcesSheet::None};

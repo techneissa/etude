@@ -13,11 +13,13 @@
 #include "../helper/sandbox.hpp"
 #include "../helper/service.hpp"
 #include "../helper/settle.hpp"
+#include "../helper/share.hpp"
 #include "../helper/state_store.hpp"
 #include "../helper/stream.hpp"
 #include "../helper/tree_check.hpp"
 #include "upload_test_support.hpp"
 
+#include "etude/network_share.hpp"
 #include "etude/update_handoff.hpp"
 #include "etude/update_key.hpp"
 
@@ -1179,4 +1181,325 @@ TEST_CASE("after a crash: a version on trial is gone back from at once, the data
     CHECK(r.status().data.empty());
     CHECK_FALSE(fs::exists(r.prefix / "versions" / "1.2.0"));
     CHECK(r.calls().find("start") == std::string::npos); // the app is not started: the screen asks
+}
+
+namespace {
+
+struct ShareRig {
+    Rig base;
+    ShareEnv env;
+    fs::path samba = base.root.path / "etc" / "samba";
+    fs::path bin = base.root.path / "bin";
+
+    ShareRig() {
+        if (::geteuid() == 0) {
+            // In Linux CI the test runs as root; switch c.user to a real non-root user so
+            // render_share_conf refuses root and run_as_user exercises privilege dropping.
+            const passwd* pw = ::getpwnam("nobody");
+            REQUIRE(pw != nullptr);
+            base.c.user.name = pw->pw_name;
+            base.c.user.uid = pw->pw_uid;
+            base.c.user.gid = pw->pw_gid;
+            mode(base.root.path, 0755);
+            chown_tree(base.root.path / "home", pw->pw_uid, pw->pw_gid);
+            REQUIRE(::chown((base.prefix / "update").c_str(), pw->pw_uid, pw->pw_gid) == 0);
+            mode(base.prefix / "update", 0755);
+        }
+        fs::create_directories(samba);
+        fs::create_directories(bin);
+        write_file(samba / "smb.conf", "[global]\n   workgroup = WORKGROUP\n");
+        env.samba_dir = samba.string();
+        env.testparm = (bin / "testparm").string();
+        env.pdbedit = (bin / "pdbedit").string();
+        env.smbpasswd = (bin / "smbpasswd").string();
+        write_script(env.testparm, "#!/bin/sh\nexit 0\n");
+        write_script(env.pdbedit, "#!/bin/sh\n"
+                                  "dir=${0%/*}\n"
+                                  "[ -e \"$dir/has_pw\" ]\n");
+        write_script(env.smbpasswd, "#!/bin/sh\n"
+                                    "dir=${0%/*}\n"
+                                    "echo \"$*\" >>\"$dir/smbpasswd_args\"\n"
+                                    "cat >\"$dir/smbpasswd_stdin\"\n"
+                                    "touch \"$dir/has_pw\"\n"
+                                    "exit 0\n");
+        env.interfaces = std::vector<NetworkInterface>{
+            {"lo", "127.0.0.1"},          {"eth0", "192.168.1.5"}, {"wlan0", "10.0.0.7"},
+            {"eth2", "172.16.5.5"},       {"eth1", "172.32.0.1"},  {"tailscale0", "100.64.1.1"},
+            {"tun0", "10.8.0.2"},         {"wg0", "172.20.0.2"},   {"docker0", "172.17.0.1"},
+            {"veth1@if5", "192.168.9.1"}, {"eth3", "8.8.4.4"},
+        };
+        // Extend the stand-in systemctl to handle `is-active --quiet` and `enable --now`.
+        write_script(base.c.conf.systemctl, "#!/bin/sh\n"
+                                            "dir=${0%/*}\n"
+                                            "echo \"$*\" >>\"$dir/calls\"\n"
+                                            "case \"$1\" in\n"
+                                            "is-active)\n"
+                                            "  for last; do :; done\n"
+                                            "  [ -e \"$dir/active_$last\" ] && exit 0\n"
+                                            "  exit 3 ;;\n"
+                                            "enable)\n"
+                                            "  for last; do :; done\n"
+                                            "  [ -e \"$dir/fail_$last\" ] && exit 1\n"
+                                            "  touch \"$dir/active_$last\"\n"
+                                            "  exit 0 ;;\n"
+                                            "restart)\n"
+                                            "  for last; do :; done\n"
+                                            "  [ -e \"$dir/fail_$last\" ] && exit 1\n"
+                                            "  touch \"$dir/active_$last\"\n"
+                                            "  exit 0 ;;\n"
+                                            "esac\n");
+    }
+
+    static void chown_tree(const fs::path& dir, uid_t uid, gid_t gid) {
+        REQUIRE(::chown(dir.c_str(), uid, gid) == 0);
+        for (const auto& entry : fs::recursive_directory_iterator(dir)) {
+            REQUIRE(::lchown(entry.path().c_str(), uid, gid) == 0);
+        }
+    }
+
+    void write_request(const std::string& text) const {
+        const fs::path p = base.prefix / "update" / "share-request";
+        write_file(p, text);
+        if (::geteuid() == 0) {
+            REQUIRE(::chown(p.c_str(), base.c.user.uid, base.c.user.gid) == 0);
+        }
+    }
+
+    ShareStatus status() const {
+        return parse_share_status(read_file(base.prefix / "update" / "share-status"));
+    }
+};
+
+} // namespace
+
+TEST_CASE("share: hostile or malformed requests are refused and removed, touching nothing") {
+    for (const char* bad :
+         {"", "hello\n", "action=setup", "action=setup\nextra=1\n", "action=setup\npath=/etc\n",
+          "action=reset-password \n", "ACTION=setup\n", "version=1.2.0\n"}) {
+        CAPTURE(bad);
+        ShareRig r;
+        r.write_request(bad);
+        CHECK(apply_share(r.base.c, r.env) == 1);
+        CHECK_FALSE(fs::exists(r.base.prefix / "update" / "share-request"));
+        CHECK(r.status().state == ShareHelperState::Failed);
+        CHECK_FALSE(fs::exists(r.samba / "etude-share.conf"));
+    }
+    for (const char* kind : {"link", "pipe", "dir", "hardlink"}) {
+        CAPTURE(kind);
+        ShareRig r;
+        const fs::path req = r.base.prefix / "update" / "share-request";
+        if (std::string(kind) == "link") {
+            write_file(r.base.root.path / "elsewhere", "action=setup\n");
+            fs::create_symlink(r.base.root.path / "elsewhere", req);
+        } else if (std::string(kind) == "pipe") {
+            make_fifo(req);
+        } else if (std::string(kind) == "dir") {
+            fs::create_directories(req / "nested");
+        } else {
+            const fs::path other = r.base.prefix / "update" / "other";
+            write_file(other, "action=setup\n");
+            if (::geteuid() == 0) {
+                REQUIRE(::chown(other.c_str(), r.base.c.user.uid, r.base.c.user.gid) == 0);
+            }
+            fs::create_hard_link(other, req);
+        }
+        CHECK(apply_share(r.base.c, r.env) == 1);
+        CHECK_FALSE(fs::exists(req));
+        CHECK(r.status().state == ShareHelperState::Failed);
+        CHECK_FALSE(fs::exists(r.samba / "etude-share.conf"));
+    }
+    // Wrong-owner request (when running as root in Linux CI, a root-owned request is not the
+    // app's).
+    if (::geteuid() == 0) {
+        ShareRig r;
+        write_file(r.base.prefix / "update" / "share-request", "action=setup\n"); // owned by root
+        CHECK(apply_share(r.base.c, r.env) == 1);
+        CHECK_FALSE(fs::exists(r.base.prefix / "update" / "share-request"));
+        CHECK(r.status().state == ShareHelperState::Failed);
+        CHECK_FALSE(fs::exists(r.samba / "etude-share.conf"));
+    }
+    // Planted share-status and share-password symlinks are replaced, never written through.
+    {
+        ShareRig r;
+        r.env.make_password = [] { return "K7mP9xQ2vR4w"; };
+        const fs::path victim = r.base.root.path / "victim";
+        write_file(victim, "keep");
+        fs::create_symlink(victim, r.base.prefix / "update" / "share-status");
+        fs::create_symlink(victim, r.base.prefix / "update" / "share-password");
+        r.write_request("action=setup\n");
+        CHECK(apply_share(r.base.c, r.env) == 0);
+        CHECK(read_file(victim) == "keep");
+        CHECK_FALSE(fs::is_symlink(r.base.prefix / "update" / "share-status"));
+        CHECK_FALSE(fs::is_symlink(r.base.prefix / "update" / "share-password"));
+        CHECK(parse_share_password(read_file(r.base.prefix / "update" / "share-password")) ==
+              "K7mP9xQ2vR4w");
+    }
+    // Untrusted prefix: request consumed, nothing written under prefix or /etc/samba.
+    ShareRig r;
+    mode(r.base.prefix, 0777);
+    r.write_request("action=setup\n");
+    CHECK(apply_share(r.base.c, r.env) == 1);
+    CHECK_FALSE(fs::exists(r.base.prefix / "update" / "share-request"));
+    CHECK_FALSE(fs::exists(r.base.prefix / "update" / "share-status"));
+    CHECK_FALSE(fs::exists(r.samba / "etude-share.conf"));
+}
+
+TEST_CASE(
+    "share: setup binds private interfaces only, sets password once via stdin, and starts smbd") {
+    ShareRig r;
+    mode(r.samba / "smb.conf", 0640);
+    r.env.make_password = [] { return "K7mP9xQ2vR4w"; };
+    r.write_request("action=setup\n");
+    CHECK(apply_share(r.base.c, r.env) == 0);
+    CHECK_FALSE(fs::exists(r.base.prefix / "update" / "share-request"));
+    const ShareStatus s = r.status();
+    CHECK(s.state == ShareHelperState::Ok);
+    CHECK(s.password_new);
+    // The password never appears in share-status or smbpasswd argv; it goes via stdin and 0600
+    // file.
+    const std::string status_raw = read_file(r.base.prefix / "update" / "share-status");
+    CHECK(status_raw.find("K7mP9xQ2vR4w") == std::string::npos);
+    CHECK(read_file(r.bin / "smbpasswd_args").find("K7mP9xQ2vR4w") == std::string::npos);
+    CHECK(read_file(r.bin / "smbpasswd_stdin") == "K7mP9xQ2vR4w\nK7mP9xQ2vR4w\n");
+    const fs::path pw_file = r.base.prefix / "update" / "share-password";
+    CHECK(parse_share_password(read_file(pw_file)) == "K7mP9xQ2vR4w");
+    CHECK((fs::status(pw_file).permissions() & (fs::perms::group_all | fs::perms::others_all)) ==
+          fs::perms::none);
+    // Samba config: private interfaces only, one user, no guest, backed up and included once,
+    // preserving original smb.conf permissions.
+    const std::string conf = read_file(r.samba / "etude-share.conf");
+    CHECK(conf.find("   interfaces = lo eth0 eth2 wlan0\n") != std::string::npos);
+    CHECK(conf.find("   bind interfaces only = yes\n") != std::string::npos);
+    CHECK(conf.find("   guest ok = no\n") != std::string::npos);
+    CHECK(conf.find("   valid users = " + r.base.c.user.name + "\n") != std::string::npos);
+    CHECK(fs::exists(r.samba / "smb.conf.before-etude"));
+    CHECK((fs::status(r.samba / "smb.conf").permissions() & fs::perms::mask) ==
+          static_cast<fs::perms>(0640));
+    CHECK((fs::status(r.samba / "smb.conf.before-etude").permissions() & fs::perms::mask) ==
+          static_cast<fs::perms>(0640));
+    CHECK(smb_conf_has_include(read_file(r.samba / "smb.conf"),
+                               (r.samba / "etude-share.conf").string()));
+    CHECK(fs::is_directory(r.base.data / "Songs" / "Inbox"));
+    CHECK(r.base.calls().find("enable --now smbd") != std::string::npos);
+
+    // Second setup keeps the existing password and does not call smbpasswd again.
+    fs::remove(pw_file);
+    fs::remove(r.bin / "smbpasswd_stdin");
+    r.write_request("action=setup\n");
+    CHECK(apply_share(r.base.c, r.env) == 0);
+    CHECK_FALSE(r.status().password_new);
+    CHECK_FALSE(fs::exists(pw_file));
+    CHECK_FALSE(fs::exists(r.bin / "smbpasswd_stdin"));
+
+    // Reset password makes a new one without rewriting the existing valid share config.
+    r.env.interfaces = std::vector<NetworkInterface>{{"wlan0", "10.0.0.7"}};
+    r.env.make_password = [] { return "W3nT8bH5cF2q"; };
+    r.write_request("action=reset-password\n");
+    CHECK(apply_share(r.base.c, r.env) == 0);
+    CHECK(r.status().password_new);
+    CHECK(parse_share_password(read_file(pw_file)) == "W3nT8bH5cF2q");
+    CHECK(read_file(r.samba / "etude-share.conf") == conf);
+}
+
+TEST_CASE("share: retry after partial failure still restarts smbd, and saved share.conf is kept") {
+    // S1: smbd is active on old config; run 1 writes config, restart fails and smbpasswd fails;
+    // run 2 sees unchanged config but honors the restart-needed marker and restarts smbd.
+    {
+        ShareRig r;
+        write_file(r.base.root.path / "active_smbd", "");
+        write_file(r.base.root.path / "fail_smbd", "");
+        write_script(r.env.smbpasswd, "#!/bin/sh\nexit 1\n");
+        r.write_request("action=setup\n");
+        CHECK(apply_share(r.base.c, r.env) == 1);
+        CHECK(fs::exists(r.base.root.path / "state" / "share-restart-needed"));
+        // Fix restart and smbpasswd, then retry.
+        fs::remove(r.base.root.path / "fail_smbd");
+        fs::remove(r.base.root.path / "calls");
+        write_script(r.env.smbpasswd, "#!/bin/sh\ncat >/dev/null\nexit 0\n");
+        r.env.make_password = [] { return "K7mP9xQ2vR4w"; };
+        r.write_request("action=setup\n");
+        CHECK(apply_share(r.base.c, r.env) == 0);
+        CHECK(r.base.calls().find("restart smbd") != std::string::npos);
+        CHECK_FALSE(fs::exists(r.base.root.path / "state" / "share-restart-needed"));
+    }
+    // S4 & S14: saved root-owned share.conf keeps custom --share-interface and --share-path,
+    // and creating a new password records created_password=<user> without dropping other lines.
+    {
+        ShareRig r;
+        const fs::path custom = r.base.root.path / "music";
+        fs::create_directories(custom);
+        fs::create_directories(r.base.root.path / "state");
+        mode(r.base.root.path / "state", 0700);
+        write_file(r.base.root.path / "state" / "share.conf",
+                   "disabled=no\npath=" + custom.string() + "\ninterfaces=eth0\n");
+        r.env.make_password = [] { return "K7mP9xQ2vR4w"; };
+        r.write_request("action=setup\n");
+        CHECK(apply_share(r.base.c, r.env) == 0);
+        const std::string conf = read_file(r.samba / "etude-share.conf");
+        CHECK(conf.find("   interfaces = lo eth0\n") != std::string::npos);
+        CHECK(conf.find("   path = " + custom.string() + "\n") != std::string::npos);
+        const SharePrefs saved =
+            parse_share_prefs(read_file(r.base.root.path / "state" / "share.conf"));
+        CHECK(saved.created_password_user == r.base.c.user.name);
+        CHECK(saved.path == custom.string());
+        CHECK(saved.interfaces == std::vector<std::string>{"eth0"});
+    }
+    // N4: pdbedit timeout fails instead of assuming no password and clobbering a working one.
+    {
+        ShareRig r;
+        r.env.tool_timeout_s = 0.2;
+        write_script(r.env.pdbedit, "#!/bin/sh\nsleep 5\n");
+        r.write_request("action=setup\n");
+        CHECK(apply_share(r.base.c, r.env) == 1);
+        CHECK(r.status().state == ShareHelperState::Failed);
+        CHECK_FALSE(fs::exists(r.bin / "smbpasswd_stdin"));
+    }
+    // N9: an excluded interface in share.conf fails closed instead of widening to all interfaces.
+    {
+        ShareRig r;
+        fs::create_directories(r.base.root.path / "state");
+        mode(r.base.root.path / "state", 0700);
+        write_file(r.base.root.path / "state" / "share.conf", "disabled=no\ninterfaces=br-lan\n");
+        r.write_request("action=setup\n");
+        CHECK(apply_share(r.base.c, r.env) == 1);
+        CHECK(r.status().state == ShareHelperState::Failed);
+        CHECK(r.status().reason.find("not allowed") != std::string::npos);
+        CHECK_FALSE(fs::exists(r.samba / "etude-share.conf"));
+    }
+}
+
+TEST_CASE(
+    "share: testparm refusal, missing home network, or foreign link in Inbox touches nothing") {
+    {
+        ShareRig r;
+        write_script(r.env.testparm, "#!/bin/sh\necho bad >&2\nexit 1\n");
+        r.write_request("action=setup\n");
+        CHECK(apply_share(r.base.c, r.env) == 1);
+        CHECK(r.status().state == ShareHelperState::Failed);
+        CHECK_FALSE(fs::exists(r.samba / "etude-share.conf"));
+        CHECK(read_file(r.samba / "smb.conf").find("include") == std::string::npos);
+    }
+    {
+        ShareRig r;
+        r.env.interfaces =
+            std::vector<NetworkInterface>{{"tailscale0", "100.64.1.1"}, {"eth0", "8.8.4.4"}};
+        r.write_request("action=setup\n");
+        CHECK(apply_share(r.base.c, r.env) == 1);
+        CHECK(r.status().state == ShareHelperState::Failed);
+        CHECK(r.status().reason.find("home network") != std::string::npos);
+    }
+    {
+        ShareRig r;
+        fs::create_directories(r.base.root.path / "elsewhere");
+        fs::create_directories(r.base.data / "Songs");
+        const fs::path inbox = r.base.data / "Songs" / "Inbox";
+        fs::create_directory_symlink(r.base.root.path / "elsewhere", inbox);
+        if (::geteuid() == 0) {
+            REQUIRE(::lchown(inbox.c_str(), r.base.c.user.uid, r.base.c.user.gid) == 0);
+        }
+        r.write_request("action=setup\n");
+        CHECK(apply_share(r.base.c, r.env) == 1);
+        CHECK(r.status().state == ShareHelperState::Failed);
+        CHECK_FALSE(fs::exists(r.samba / "etude-share.conf"));
+    }
 }

@@ -17,6 +17,7 @@
 #include <bitset>
 #include <cstdint>
 #include <filesystem>
+#include <limits>
 #include <optional>
 #include <unordered_map>
 #include <utility>
@@ -130,6 +131,8 @@ class LibraryBinding final : public ui::LibraryPort {
     void stop_preview() override;
     const SongOpening* preview() const override { return preview_ ? &*preview_ : nullptr; }
     bool preview_failed() const override { return preview_failed_; }
+    bool preview_loading() const override { return preview_loading_; }
+    std::uint64_t preview_serial() const override { return preview_serial_; }
     void preview_note(std::uint8_t key, std::uint8_t velocity) override;
     std::shared_ptr<const LoadedSong> preview_song() const override { return preview_song_; }
     KeyRange preview_keys() const override;
@@ -159,8 +162,10 @@ class LibraryBinding final : public ui::LibraryPort {
     }
     void clear_preview_sound() { preview_sound_.clear(); }
 
-    // The opening a preview plays, in seconds from the first note.
-    static constexpr double kPreviewS = 8.0;
+    // What a preview plays, in seconds from the first note: the whole song. It is read whole
+    // anyway (the sheet needs it), and each frame the preview looks only at the notes near its
+    // time, so a long song costs a frame no more than a short one.
+    static constexpr double kPreviewS = std::numeric_limits<double>::infinity();
 
     // A frame's share of the catalogue's work on changed songs.
     static constexpr std::int64_t kSyncBudgetNs = 2'000'000;
@@ -241,6 +246,8 @@ class LibraryBinding final : public ui::LibraryPort {
     std::optional<KeyRange> keyboard_;
     KeyRange preview_song_keys_{48, 72}; // the preview song's whole range, in whole octaves
     bool preview_failed_ = false;
+    bool preview_loading_ = false;
+    std::uint64_t preview_serial_ = 0;
     std::vector<std::pair<std::uint8_t, std::uint8_t>> preview_sound_;
     std::bitset<128> preview_held_;
 

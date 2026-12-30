@@ -154,7 +154,8 @@ bool become(const AppUser& user) {
 
 } // namespace
 
-ProgramResult run_program(const std::vector<std::string>& argv, double timeout_s, bool interruptible) {
+ProgramResult run_program(const std::vector<std::string>& argv, double timeout_s,
+                          bool interruptible, std::string_view stdin_data) {
     ProgramResult result;
     if (argv.empty() || argv[0].empty() || argv[0].front() != '/') {
         return result;
@@ -163,15 +164,30 @@ ProgramResult run_program(const std::vector<std::string>& argv, double timeout_s
     if (make_pipe(pipes) != 0) {
         return result;
     }
-    const pid_t pid = ::fork();
-    if (pid < 0) {
+    int in_pipes[2] = {-1, -1};
+    if (!stdin_data.empty() && make_pipe(in_pipes) != 0) {
         ::close(pipes[0]);
         ::close(pipes[1]);
         return result;
     }
+    const pid_t pid = ::fork();
+    if (pid < 0) {
+        ::close(pipes[0]);
+        ::close(pipes[1]);
+        if (in_pipes[0] >= 0) {
+            ::close(in_pipes[0]);
+            ::close(in_pipes[1]);
+        }
+        return result;
+    }
     if (pid == 0) {
-        const int null = ::open("/dev/null", O_RDONLY);
-        ::dup2(null, 0);
+        ::signal(SIGPIPE, SIG_DFL);
+        if (in_pipes[0] >= 0) {
+            ::dup2(in_pipes[0], 0);
+        } else {
+            const int null = ::open("/dev/null", O_RDONLY);
+            ::dup2(null, 0);
+        }
         ::dup2(pipes[1], 1);
         ::dup2(pipes[1], 2);
         std::vector<char*> args;
@@ -186,6 +202,31 @@ ProgramResult run_program(const std::vector<std::string>& argv, double timeout_s
         ::_exit(127);
     }
     ::close(pipes[1]);
+    if (in_pipes[0] >= 0) {
+        ::close(in_pipes[0]);
+        struct sigaction ignore{};
+        struct sigaction previous{};
+        ignore.sa_handler = SIG_IGN;
+        sigemptyset(&ignore.sa_mask);
+        const bool swapped = ::sigaction(SIGPIPE, &ignore, &previous) == 0;
+        const char* p = stdin_data.data();
+        std::size_t left = stdin_data.size();
+        while (left > 0) {
+            const ssize_t n = ::write(in_pipes[1], p, left);
+            if (n < 0 && errno == EINTR) {
+                continue;
+            }
+            if (n <= 0) {
+                break;
+            }
+            p += n;
+            left -= static_cast<std::size_t>(n);
+        }
+        ::close(in_pipes[1]);
+        if (swapped) {
+            ::sigaction(SIGPIPE, &previous, nullptr);
+        }
+    }
     const Fd reader(pipes[0]);
     const auto deadline = Clock::now() + std::chrono::milliseconds(static_cast<long long>(timeout_s * 1000));
     bool stopped = false;

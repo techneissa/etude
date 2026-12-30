@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The root side of setting up the network folder from the app: etude-update-helper share
+# (helper/share.cpp) validates the request on its open descriptor, binds Samba to home-network
+# interfaces only (one user, no guest), validates with testparm before touching /etc/samba, sets
+# or resets the share password, and enables/starts smbd and avahi-daemon. Started by
+# etude-share.path only.
+#
+# Kept separate from etude-update.service so the update sandbox never gains access to /etc/samba or
+# /var/lib/samba, and this unit never gains write access to @PREFIX@/versions or @PREFIX@/current.
+# deploy/pi/setup.sh fills in @PREFIX@ and @APP_HOME@ and installs it as
+# /etc/systemd/system/etude-share.service.
+[Unit]
+Description=etude: set up the network folder
+ConditionPathExists=/etc/etude-update.conf
+StartLimitIntervalSec=60
+StartLimitBurst=30
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/etude/etude-update-helper share
+TimeoutStartSec=120
+TimeoutStopSec=30
+StandardOutput=journal
+StandardError=journal
+ProtectSystem=strict
+ReadWritePaths=@PREFIX@/update /var/lib/etude-update -/etc/samba -/var/lib/samba -/var/cache/samba -/var/log/samba -/run/samba -@APP_HOME@
+ProtectHome=read-only
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+RestrictSUIDSGID=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+# AF_UNIX for systemctl, AF_NETLINK for getifaddrs(), AF_INET/AF_INET6 for testparm's interface check.
+RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET AF_INET6
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+CapabilityBoundingSet=CAP_DAC_OVERRIDE CAP_SETUID CAP_SETGID CAP_KILL CAP_CHOWN CAP_FOWNER
+UMask=0022

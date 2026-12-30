@@ -177,6 +177,9 @@ void LibraryScreen::draw_selection_bar(Kit& k, LibraryPort& port, const Box& box
             many_ = true;
             const std::vector<std::size_t>& songs = targets(port);
             port.set_favourites(piece_of(port, songs), !all_favourite);
+            if (port.catalogue().order().filter == BrowseFilter::Favourites) {
+                refresh_next_ = true;
+            }
             FitText line;
             songs_text(line, songs.size());
             line.append(all_favourite ? " out of favourites" : " in favourites");
@@ -221,6 +224,9 @@ const std::vector<std::size_t>& LibraryScreen::piece_of(LibraryPort& port,
 void LibraryScreen::toggle_favourite(Kit& k, LibraryPort& port, std::size_t card) {
     const bool on = !port.catalogue().song(card).piece_favourite;
     port.set_favourites(piece_of(port, std::span<const std::size_t>(&card, 1)), on);
+    if (port.catalogue().order().filter == BrowseFilter::Favourites) {
+        refresh_next_ = true;
+    }
     k.say(on ? "Added to favourites" : "Removed from favourites");
 }
 

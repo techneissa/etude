@@ -22,6 +22,7 @@ add_library(etude_helper_core STATIC
   sandbox.cpp
   service.cpp
   settle.cpp
+  share.cpp
   stream.cpp
   tree_check.cpp
   unpack.cpp)
@@ -40,6 +41,7 @@ add_library(etude_update_pure STATIC
   ${core_src}/gunzip_stream.cpp
   ${core_src}/machine_os.cpp
   ${core_src}/minisign.cpp
+  ${core_src}/network_share.cpp
   ${core_src}/release_info.cpp
   ${core_src}/semver.cpp
   ${core_src}/tar_archive.cpp

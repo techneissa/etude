@@ -16,13 +16,20 @@
 namespace etude::app::ui {
 
 enum class ShareState : std::uint8_t {
-    Checking, // not read yet
-    NotSetUp, // no share, or Samba is not running
-    Shared,   // Samba runs and shares the folder
+    Checking,    // not read yet
+    NotSetUp,    // not shared yet, and the Pi helper can turn it on
+    SettingUp,   // the Pi helper is setting up the share or making a new password
+    Shared,      // Samba runs and shares the folder
+    Failed,      // the last setup attempt failed (reason explains why)
+    Unavailable, // not a Raspberry Pi install, or Pi setup has not installed the share helper yet
 };
 
 struct NetworkView {
     ShareState state = ShareState::Checking;
+    std::string user = "etude"; // sign-in user (etude in kiosk, login user in desktop mode)
+    std::string password;       // shown once when newly made; cleared when leaving the sheet
+    std::string reason;         // plain failure or unavailable reason
+    bool can_setup = false;     // true when the Pi's share helper is installed and reachable
 };
 
 // What happened to a song on the stick in the import that ran last.
@@ -68,6 +75,11 @@ class SourcesPort {
     virtual const UsbView& usb() = 0;
     // The page was opened: look at Samba and at the stick again (on the readers' own threads).
     virtual void recheck() = 0;
+    // Ask the Pi's root helper to set up the network folder, or make a new share password.
+    virtual void setup_network_share() = 0;
+    virtual void reset_network_password() = 0;
+    // Drop a newly generated password from memory once the player leaves the Network folder sheet.
+    virtual void clear_network_password() = 0;
     // Copy every song on the stick (or the one at `index` of the list) into the Inbox.
     virtual void import_all() = 0;
     virtual void import_one(std::size_t index) = 0;
@@ -83,6 +95,9 @@ class NullSourcesPort final : public SourcesPort {
     const NetworkView& network() override { return network_; }
     const UsbView& usb() override { return usb_; }
     void recheck() override {}
+    void setup_network_share() override {}
+    void reset_network_password() override {}
+    void clear_network_password() override {}
     void import_all() override {}
     void import_one(std::size_t) override {}
     void cancel_import() override {}
@@ -90,7 +105,7 @@ class NullSourcesPort final : public SourcesPort {
     void set_open(SourcesSheet sheet) override { open_ = sheet; }
 
   private:
-    NetworkView network_{ShareState::NotSetUp};
+    NetworkView network_{ShareState::Unavailable, "etude", {}, "Only on a Raspberry Pi", false};
     UsbView usb_;
     SourcesSheet open_ = SourcesSheet::None;
 };

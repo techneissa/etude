@@ -228,7 +228,7 @@ std::optional<CrashNotice> latest_crash_notice(const fs::path& data_dir,
 CrashNotice restore_failure_notice(const std::string& reason, const etude::ScrubRules& rules) {
     std::ostringstream text;
     text << "etude crash report\n"
-         << "Version: " << etude::app_version() << "\n"
+         << "Version: " << etude::app_version_label() << "\n"
          << "OS: " << os_description() << "\n"
          << "Screen: crash screen\n"
          << "Signal: the update's data could not be put back\n\n"
@@ -291,7 +291,7 @@ std::optional<CrashNotice> CrashNoticeStart::poll(bool names_known, const etude:
 CrashNotice demo_crash_notice(bool mac) {
     std::ostringstream text;
     text << "etude crash report\n"
-         << "Version: " << etude::app_version() << "\n"
+         << "Version: " << etude::app_version_label() << "\n"
          << "OS: " << (mac ? "macOS (Darwin 27.0.0) arm64" : "Linux 6.12.25 aarch64") << "\n"
          << "Screen: playing a song\n"
          << "Song: Moonlight Sonata\n"

@@ -3,8 +3,8 @@
 # Sets up a Raspberry Pi OS Lite machine to build and run etude.
 #
 #   sudo deploy/pi/setup.sh [--dry-run] [--no-build] [--enable kmsdrm|labwc|desktop] [--prefix DIR]
-#                           [--share | --share-only] [--share-interface IF]... [--share-path DIR]
-#                           [--reset-share-password]
+#                           [--no-share | --share | --share-only] [--share-interface IF]...
+#                           [--share-path DIR] [--reset-share-password]
 #
 # What it does, in order (each step says [ok] when nothing needed doing):
 #   1. apt: installs the packages the build needs (the CI list plus KMSDRM and labwc extras).
@@ -29,15 +29,16 @@
 #      script here, and no unit is left enabled that points at no helper.
 #   6. systemd: installs both app units, the two crash-screen units (never enabled) and the PAM file, each
 #      rendered for the prefix (@PREFIX@). A unit is enabled only with --enable.
-#   6b. app updates, the units: the path unit that waits for a request, the service that installs it,
-#      and the boot unit that finishes an update a reboot interrupted. Enabling the path and boot units
-#      starts nothing by itself.
-#   7. network folder (only with --share, or alone with --share-only): shares the Inbox of the
-#      etude user's Songs folder on the home network as "etude" with Samba, for one user
-#      (etude) and a password that is asked for, taken from ETUDE_SHARE_PASSWORD, or made and
-#      printed once. No guest access; only the private-network interfaces (--share-interface IF
-#      names them instead of finding them); the share is a file of its own, which smb.conf includes.
-#      It is the "Network folder" tile of the app's Add songs page.
+#   6b. app updates and network folder units: the path unit that waits for an update request, the
+#      service that installs it, the boot unit that finishes an interrupted update, and (unless
+#      --no-share) the path and service units that let the app set up or reset the network folder
+#      without sudo. Enabling the path and boot units starts nothing by itself.
+#   7. network folder (on by default; --no-share skips it; --share-only runs only this step):
+#      shares the Inbox of the app user's Songs folder on the home network as "etude" with Samba,
+#      for one user and a password from ETUDE_SHARE_PASSWORD, asked on --share-only, or made and
+#      shown once (and handed to the app once). No guest access; only private-network interfaces
+#      (--share-interface IF names them instead of finding them); the share is a file of its own,
+#      which smb.conf includes. It is the "Network folder" tile of the app's Add songs page.
 #   6c. desktop mode (--enable desktop, and kept by every rerun): Etude opens on the Raspberry Pi OS
 #      desktop as the login user, through etude-desktop.service (and its crash screen), started by
 #      /usr/local/bin/etude-desktop from the menu entry or at login. The Pi boots to the desktop and logs
@@ -71,11 +72,15 @@ PREFIX=/opt/etude
 BUILD_DIR="$REPO/build/pi-release"
 UNIT_DIR=/etc/systemd/system
 PAM_FILE=/etc/pam.d/etude
+UPDATE_STATE=/var/lib/etude-update
 DO_BUILD=1
-DO_SHARE=0
+DO_SHARE=1
+SHARE_FLAG="" # "on" (--share/--share-only), "off" (--no-share), or "" (default / saved)
 SHARE_ONLY=0
 SHARE_INTERFACES=()
+SHARE_INTERFACES_SET=0
 SHARE_PATH=""
+SHARE_PATH_SET=0
 SHARE_SANDBOX="" # a test: files go under this folder and nothing on the machine is changed
 RESET_SHARE_PASSWORD=0
 ENABLE=""
@@ -96,7 +101,7 @@ RUNTIME_PACKAGES=(libgl1-mesa-dri libegl1 libgles2 libgbm1 evtest alsa-utils kbd
 LABWC_PACKAGES=(labwc wlr-randr)
 
 usage() {
-    sed -n '3,50p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+    sed -n '3,51p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 while (($#)); do
@@ -113,20 +118,30 @@ while (($#)); do
         [[ -n "${1:-}" ]] || die "--prefix needs a directory"
         PREFIX="$1"
         ;;
-    --share) DO_SHARE=1 ;;
+    --share)
+        DO_SHARE=1
+        SHARE_FLAG=on
+        ;;
+    --no-share)
+        DO_SHARE=0
+        SHARE_FLAG=off
+        ;;
     --share-only)
         DO_SHARE=1
+        SHARE_FLAG=on
         SHARE_ONLY=1
         ;;
     --share-interface)
         shift
         [[ -n "${1:-}" ]] || die "--share-interface needs an interface name"
         SHARE_INTERFACES+=("$1")
+        SHARE_INTERFACES_SET=1
         ;;
     --share-path)
         shift
         [[ -n "${1:-}" ]] || die "--share-path needs a folder"
         SHARE_PATH="$1"
+        SHARE_PATH_SET=1
         ;;
     --share-sandbox)
         shift
@@ -324,12 +339,14 @@ private_interfaces() {
         done | sort -u
 }
 
-# The share's file, on standard output. $1 is the folder shared, the rest are the interfaces.
+# The share's file, on standard output (byte-for-byte identical to core's render_share_conf so
+# switching between setup.sh and the helper never restarts smbd needlessly). $1 is the folder
+# shared, the rest are the interfaces.
 render_share_conf() {
     local path="$1"
     shift
     cat <<CONF
-# Written by deploy/pi/setup.sh (the network folder). Change it there, not here.
+# Written by etude (the network folder). Change it in setup.sh or the helper, not here.
 [global]
    interfaces = lo $*
    bind interfaces only = yes
@@ -354,13 +371,315 @@ render_share_conf() {
    hide dot files = yes
    follow symlinks = no
    wide links = no
-   # Song names are kept as typed on the Pi's disk (? * " < > | : too). catia shows those to a
-   # Windows computer as the private-use characters Windows and Mac both read; fruit does the same
-   # for a Mac (its native encoding hands the mapping to catia).
    vfs objects = catia fruit streams_xattr
    fruit:encoding = native
    catia:mappings = 0x22:0xf020,0x2a:0xf021,0x3a:0xf022,0x3c:0xf023,0x3e:0xf024,0x3f:0xf025,0x7c:0xf027
 CONF
+}
+
+# Saved root-owned share choices (/var/lib/etude-update/share.conf): read as plain data so reruns
+# and the helper keep --no-share, --share-path and --share-interface, and whether Etude created the
+# user's Samba password.
+SHARE_PREFS_FILE="${SHARE_SANDBOX}${UPDATE_STATE}/share.conf"
+SHARE_RESTART_MARKER="${SHARE_SANDBOX}${UPDATE_STATE}/share-restart-needed"
+SAVED_SHARE_DISABLED=0
+SAVED_SHARE_CREATED_PASSWORD=""
+SAVED_SHARE_PATH=""
+SAVED_SHARE_INTERFACES=()
+
+# If share.conf does not exist yet on an already-shared Pi, seed path only if it is not the default
+# Inbox and interfaces only if they differ from what private_interfaces finds now, so automatic
+# settings are not frozen across network changes or a switch to desktop mode.
+load_legacy_share_conf() {
+    local legacy="${SHARE_SANDBOX}/etc/samba/etude-share.conf"
+    [[ -f "$legacy" && ! -L "$legacy" ]] || return 0
+    local line key value iface legacy_path="" home default_inbox kiosk_inbox
+    local -a tokens=() legacy_ifaces=()
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        line="${line%$'\r'}"
+        line="${line#"${line%%[![:space:]]*}"}"
+        [[ -z "$line" || "$line" == \#* || "$line" == \;* || "$line" == \[* || "$line" != *=* ]] && continue
+        key="${line%%=*}"
+        value="${line#*=}"
+        key="${key%"${key##*[![:space:]]}"}"
+        value="${value#"${value%%[![:space:]]*}"}"
+        value="${value%"${value##*[![:space:]]}"}"
+        case "$key" in
+        path)
+            legacy_path="$value"
+            ;;
+        interfaces)
+            legacy_ifaces=()
+            IFS=' ' read -ra tokens <<<"$value"
+            for iface in "${tokens[@]+"${tokens[@]}"}"; do
+                if [[ -n "$iface" && "$iface" != lo ]]; then
+                    legacy_ifaces+=("$iface")
+                fi
+            done
+            ;;
+        esac
+    done <"$legacy"
+    home="$(getent passwd "$SHARE_USER" 2>/dev/null | cut -d: -f6 || true)"
+    default_inbox="${SHARE_SANDBOX}${home:-/home/$SHARE_USER}/.local/share/io.github.techneissa.etude/Songs/Inbox"
+    kiosk_inbox="${SHARE_SANDBOX}/home/etude/.local/share/io.github.techneissa.etude/Songs/Inbox"
+    if [[ -n "$legacy_path" && "$legacy_path" != "$default_inbox" && "$legacy_path" != "$kiosk_inbox" ]]; then
+        SAVED_SHARE_PATH="$legacy_path"
+    fi
+    if ((${#legacy_ifaces[@]} > 0)); then
+        local legacy_sorted auto_sorted
+        legacy_sorted="$(printf '%s\n' "${legacy_ifaces[@]}" | sort -u)"
+        auto_sorted="$(private_interfaces | sort -u)"
+        if [[ "$legacy_sorted" != "$auto_sorted" ]]; then
+            SAVED_SHARE_INTERFACES=("${legacy_ifaces[@]}")
+        fi
+    fi
+    return 0
+}
+
+load_share_prefs() {
+    if [[ ! -f "$SHARE_PREFS_FILE" || -L "$SHARE_PREFS_FILE" ]]; then
+        load_legacy_share_conf
+        return 0
+    fi
+    local line key value iface
+    local -a tokens=()
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        line="${line%$'\r'}"
+        [[ -z "$line" || "$line" == \#* || "$line" != *=* ]] && continue
+        key="${line%%=*}"
+        value="${line#*=}"
+        case "$key" in
+        disabled)
+            if [[ "$value" == yes || "$value" == 1 || "$value" == true ]]; then
+                SAVED_SHARE_DISABLED=1
+            fi
+            ;;
+        created_password)
+            if [[ "$value" =~ ^[a-z_][a-z0-9_-]*$ && "$value" != root ]]; then
+                SAVED_SHARE_CREATED_PASSWORD="$value"
+            fi
+            ;;
+        path)
+            SAVED_SHARE_PATH="$value"
+            ;;
+        interfaces)
+            SAVED_SHARE_INTERFACES=()
+            IFS=' ' read -ra tokens <<<"$value"
+            for iface in "${tokens[@]+"${tokens[@]}"}"; do
+                if [[ -n "$iface" ]]; then
+                    SAVED_SHARE_INTERFACES+=("$iface")
+                fi
+            done
+            ;;
+        esac
+    done <"$SHARE_PREFS_FILE"
+    return 0
+}
+
+save_share_prefs() { # save_share_prefs DISABLED(0|1)
+    ((DRY_RUN)) && return 0
+    local disabled="$1" tmp
+    tmp="$(mktemp)"
+    printf 'disabled=%s\n' "$( ((disabled)) && echo yes || echo no )" >"$tmp"
+    if [[ -n "$SAVED_SHARE_CREATED_PASSWORD" ]]; then
+        printf 'created_password=%s\n' "$SAVED_SHARE_CREATED_PASSWORD" >>"$tmp"
+    fi
+    [[ -z "$SHARE_PATH" ]] || printf 'path=%s\n' "$SHARE_PATH" >>"$tmp"
+    if ((${#SHARE_INTERFACES[@]} > 0)); then
+        printf 'interfaces=%s\n' "${SHARE_INTERFACES[*]}" >>"$tmp"
+    fi
+    if [[ -f "$SHARE_PREFS_FILE" && ! -L "$SHARE_PREFS_FILE" ]] && cmp -s "$tmp" "$SHARE_PREFS_FILE"; then
+        rm -f "$tmp"
+        return 0
+    fi
+    if [[ -n "$SHARE_SANDBOX" ]]; then
+        mkdir -p "$(dirname "$SHARE_PREFS_FILE")"
+        cp "$tmp" "$SHARE_PREFS_FILE"
+        chmod 0644 "$SHARE_PREFS_FILE"
+    else
+        install -d -o root -g root -m 0700 "$(dirname "$SHARE_PREFS_FILE")"
+        install -o root -g root -m 0644 "$tmp" "$SHARE_PREFS_FILE"
+    fi
+    rm -f "$tmp"
+}
+
+share_set_restart_marker() {
+    ((DRY_RUN)) && return 0
+    if [[ -n "$SHARE_SANDBOX" ]]; then
+        mkdir -p "$(dirname "$SHARE_RESTART_MARKER")"
+        printf '1\n' >"$SHARE_RESTART_MARKER"
+    else
+        install -d -o root -g root -m 0700 "$(dirname "$SHARE_RESTART_MARKER")"
+        printf '1\n' >"$SHARE_RESTART_MARKER"
+        chmod 0600 "$SHARE_RESTART_MARKER"
+    fi
+}
+
+share_clear_restart_marker() {
+    ((DRY_RUN)) && return 0
+    rm -f "$SHARE_RESTART_MARKER"
+}
+
+load_share_prefs
+if [[ -z "$SHARE_FLAG" ]] && ((SAVED_SHARE_DISABLED)); then
+    DO_SHARE=0
+fi
+if ((!SHARE_PATH_SET)) && [[ -n "$SAVED_SHARE_PATH" ]]; then
+    SHARE_PATH="$SAVED_SHARE_PATH"
+fi
+if ((!SHARE_INTERFACES_SET)) && ((${#SAVED_SHARE_INTERFACES[@]} > 0)); then
+    SHARE_INTERFACES=("${SAVED_SHARE_INTERFACES[@]}")
+fi
+if ((SHARE_INTERFACES_SET)); then
+    for _iface in "${SHARE_INTERFACES[@]}"; do
+        if [[ ! "$_iface" =~ ^[A-Za-z0-9._:-]+$ || "$_iface" == lo ]] || is_not_home_interface "$_iface"; then
+            die "--share-interface '$_iface' is not allowed (VPN, virtual, loopback or invalid name)"
+        fi
+    done
+fi
+
+# True when smb.conf (including any included files, read via testparm -s when available) defines
+# shares beyond Debian's stock sections (global, homes, printers, print$) and Etude's own share.
+smb_conf_has_custom_shares() {
+    local smb_conf="$1" section out
+    [[ -f "$smb_conf" ]] || return 1
+    local section_awk='
+        {
+            sub(/^[ \t]+/, "")
+            sub(/[ \t\r]+$/, "")
+            if ($0 ~ /^\[[^]]+\]$/) {
+                s = substr($0, 2, length($0) - 2)
+                sub(/^[ \t]+/, "", s)
+                sub(/[ \t]+$/, "", s)
+                print tolower(s)
+            }
+        }
+    '
+    local sections=""
+    if command -v testparm >/dev/null 2>&1 && out="$(testparm -s "$smb_conf" 2>/dev/null)" &&
+        [[ -n "$out" ]]; then
+        sections="$(printf '%s\n' "$out" | awk "$section_awk")"
+    else
+        local files=("$smb_conf") inc
+        while IFS= read -r inc; do
+            [[ -n "$inc" && -f "$inc" ]] && files+=("$inc")
+        done < <(awk -F= '/^[ \t]*include[ \t]*=/ { v=$2; sub(/^[ \t]+/, "", v); sub(/[ \t\r]+$/, "", v); if (v !~ /%/) print v }' "$smb_conf")
+        sections="$(awk "$section_awk" "${files[@]}")"
+    fi
+    while IFS= read -r section; do
+        case "$section" in
+        "" | global | homes | printers | 'print$' | "$SHARE_NAME") ;;
+        *) return 0 ;;
+        esac
+    done <<<"$sections"
+    return 1
+}
+
+# Writes a newly generated share password once into <prefix>/update/share-password as the app user,
+# so root never touches a path inside the app-writable update directory (symlink-safe).
+share_hand_off_password() {
+    local update_dir="$1"
+    ((SHARE_WORD_SET && SHARE_WORD_MADE && !DRY_RUN)) || return 0
+    [[ -d "$update_dir" ]] || return 0
+    local script='
+        umask 077
+        t=$(mktemp "$1/.share-password.XXXXXX") || exit 1
+        if ! cat >"$t"; then rm -f "$t"; exit 1; fi
+        if ! mv -fT "$t" "$1/share-password" 2>/dev/null; then
+            [ -L "$1/share-password" ] && rm -f "$1/share-password"
+            if [ -d "$1/share-password" ]; then rm -f "$t"; exit 1; fi
+            mv -f "$t" "$1/share-password" || { rm -f "$t"; exit 1; }
+        fi
+    '
+    if [[ -z "$SHARE_SANDBOX" ]]; then
+        printf '%s\n' "$SHARE_WORD" | runuser -u "$APP_USER" -- sh -c "$script" sh "$update_dir"
+    else
+        printf '%s\n' "$SHARE_WORD" | sh -c "$script" sh "$update_dir"
+    fi
+}
+
+# Turns the network folder off (--no-share): disables and removes the etude-share units, removes
+# Etude's include from smb.conf, disables smbd/nmbd when no custom shares exist (else removes any
+# password Etude created and restarts smbd), and records the choice until --share.
+share_disable() {
+    local root="$SHARE_SANDBOX"
+    local smb_conf="$root/etc/samba/smb.conf" share_conf="$root/etc/samba/etude-share.conf"
+    local include="include = $share_conf"
+    local units_removed=0 unit
+    if [[ -z "$SHARE_SANDBOX" ]] && command -v systemctl >/dev/null 2>&1; then
+        if systemctl is-enabled --quiet etude-share.path 2>/dev/null ||
+            systemctl is-active --quiet etude-share.path 2>/dev/null; then
+            change "disabling etude-share.path (--no-share)"
+            run systemctl disable --now etude-share.path
+        else
+            ok "etude-share.path is not enabled"
+        fi
+    fi
+    for unit in etude-share.path etude-share.service; do
+        if [[ -e "$root$UNIT_DIR/$unit" ]]; then
+            change "removing $root$UNIT_DIR/$unit"
+            run rm -f "$root$UNIT_DIR/$unit"
+            units_removed=1
+        fi
+    done
+    if ((units_removed)) && [[ -z "$SHARE_SANDBOX" ]] && command -v systemctl >/dev/null 2>&1; then
+        run systemctl daemon-reload
+    fi
+    local had_include=0
+    if [[ -f "$smb_conf" ]] && grep -qxF "$include" "$smb_conf" 2>/dev/null; then
+        had_include=1
+        change "removing Etude share from $smb_conf"
+        if ((!DRY_RUN)); then
+            local tmp rc=0
+            tmp="$(mktemp "$smb_conf.XXXXXX")"
+            cp -p "$smb_conf" "$tmp"
+            awk -v inc="$include" '$0 != inc && $0 != "# etude: the network folder"' "$smb_conf" >"$tmp" || rc=$?
+            if ((rc != 0)); then
+                rm -f "$tmp"
+                die "could not update $smb_conf"
+            fi
+            mv -f "$tmp" "$smb_conf"
+        fi
+    else
+        ok "network folder is off"
+    fi
+    if [[ -n "$SAVED_SHARE_CREATED_PASSWORD" ]] && ((!DRY_RUN)); then
+        if [[ -n "$SHARE_SANDBOX" ]] || command -v smbpasswd >/dev/null 2>&1; then
+            change "removing Samba password created by Etude for $SAVED_SHARE_CREATED_PASSWORD"
+            if sysrun smbpasswd -x "$SAVED_SHARE_CREATED_PASSWORD"; then
+                [[ -z "$SHARE_SANDBOX" ]] || rm -f "$SHARE_SANDBOX/etc/samba/.password-set"
+                SAVED_SHARE_CREATED_PASSWORD=""
+            else
+                warn "could not remove Samba password for $SAVED_SHARE_CREATED_PASSWORD (keeping record)"
+            fi
+        fi
+    fi
+    # Touch smbd/nmbd only when Etude's include was actually present in this run, so --no-share
+    # never disables or restarts a Samba setup Etude never configured.
+    if ((had_include)); then
+        if smb_conf_has_custom_shares "$smb_conf"; then
+            if [[ -n "$SHARE_SANDBOX" ]]; then
+                sysrun systemctl restart smbd
+            elif command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet smbd 2>/dev/null; then
+                change "restarting smbd without the Etude share"
+                run systemctl restart smbd
+            fi
+        else
+            if [[ -n "$SHARE_SANDBOX" ]]; then
+                sysrun systemctl disable --now smbd nmbd
+            elif command -v systemctl >/dev/null 2>&1; then
+                for unit in smbd nmbd; do
+                    if systemctl is-enabled --quiet "$unit" 2>/dev/null ||
+                        systemctl is-active --quiet "$unit" 2>/dev/null; then
+                        change "disabling and stopping $unit (no custom Samba shares)"
+                        run systemctl disable --now "$unit" || true
+                    fi
+                done
+            fi
+        fi
+    fi
+    share_clear_restart_marker
+    save_share_prefs 1
 }
 
 # The password for the share's user, in SHARE_WORD: from ETUDE_SHARE_PASSWORD, asked for at a
@@ -369,7 +688,7 @@ share_password() {
     SHARE_WORD_MADE=0
     if [[ -n "${ETUDE_SHARE_PASSWORD:-}" ]]; then
         SHARE_WORD="$ETUDE_SHARE_PASSWORD"
-    elif [[ -t 0 && -z "$SHARE_SANDBOX" ]] && ((!DRY_RUN)); then
+    elif ((SHARE_ONLY)) && [[ -t 0 && -z "$SHARE_SANDBOX" ]] && ((!DRY_RUN)); then
         local first second
         read -r -s -p "  Password for the network folder (user $SHARE_USER): " first </dev/tty
         printf '\n' >&2
@@ -396,7 +715,9 @@ share_user() {
     if ! id "$SHARE_USER" >/dev/null 2>&1 && [[ -z "$SHARE_SANDBOX" ]] && ((!DRY_RUN)); then
         die "no user $SHARE_USER: run the full setup first (step 2 makes it)"
     fi
-    if share_has_password && ((!RESET_SHARE_PASSWORD)); then
+    local had_password=0
+    share_has_password && had_password=1
+    if ((had_password && !RESET_SHARE_PASSWORD)); then
         ok "$SHARE_USER already has a network password (--reset-share-password sets a new one)"
         return 0
     fi
@@ -409,6 +730,10 @@ share_user() {
     printf '%s\n%s\n' "$SHARE_WORD" "$SHARE_WORD" | sysrun smbpasswd -a -s "$SHARE_USER"
     [[ -z "$SHARE_SANDBOX" ]] || : >"$SHARE_SANDBOX/etc/samba/.password-set"
     SHARE_WORD_SET=1
+    if ((!had_password)); then
+        SAVED_SHARE_CREATED_PASSWORD="$SHARE_USER"
+        save_share_prefs 0
+    fi
 }
 
 share_services() { # share_services CONFIG_CHANGED
@@ -471,16 +796,27 @@ share_validate() { # share_validate SMB_CONF CANDIDATE INCLUDE_LINE
 }
 
 share_step() {
-    local root="$SHARE_SANDBOX" home path
+    local root="$SHARE_SANDBOX" home path samba_was_installed=0
     local smb_dir="$root/etc/samba"
     local smb_conf="$smb_dir/smb.conf" share_conf="$smb_dir/etude-share.conf"
+    local include="include = $share_conf"
     if [[ -n "$SHARE_SANDBOX" ]]; then
         mkdir -p "$smb_dir"
         [[ -f "$smb_conf" ]] || printf '[global]\n   workgroup = WORKGROUP\n' >"$smb_conf"
     else
+        is_installed samba && samba_was_installed=1
         install_packages REQUIRED samba samba-vfs-modules avahi-daemon
         [[ -f "$smb_conf" ]] || ((DRY_RUN)) || die "no $smb_conf: is samba installed?"
     fi
+
+    # On a default-on run, leave existing custom Samba shares untouched unless --share was given.
+    if [[ "$SHARE_FLAG" != on ]] && ! grep -qxF "$include" "$smb_conf" 2>/dev/null &&
+        smb_conf_has_custom_shares "$smb_conf"; then
+        warn "$smb_conf already has other shares: skipping the network folder so they are not changed (pass --share to add it anyway)"
+        return 0
+    fi
+
+    save_share_prefs 0
 
     # The folder shared: the Inbox, where the phone page's uploads go and the folder watch looks.
     path="$SHARE_PATH"
@@ -495,13 +831,24 @@ share_step() {
         [[ -z "$line" ]] || interfaces+=("$line")
     done < <(share_interfaces)
     if ((${#interfaces[@]} == 0)); then
-        ((DRY_RUN)) || die "no network interface has a home-network address: connect the Pi and run this again (or name one with --share-interface)"
-        warn "no network interface has a home-network address; a real run stops here"
-        interfaces=(eth0)
+        if ((DRY_RUN)); then
+            warn "no network interface has a home-network address; a real run stops here"
+            interfaces=(eth0)
+        elif ((!SHARE_ONLY)); then
+            if ((!samba_was_installed)) && command -v systemctl >/dev/null 2>&1; then
+                change "disabling and stopping smbd and nmbd until a home network is connected"
+                run systemctl disable --now smbd || true
+                run systemctl disable --now nmbd || true
+            fi
+            warn "no network interface has a home-network address yet: connect the Pi, then turn on Network folder in Etude"
+            return 0
+        else
+            die "no network interface has a home-network address: connect the Pi and run this again (or name one with --share-interface)"
+        fi
     fi
     ok "shared on: ${interfaces[*]} (and this machine)"
 
-    local tmp changed include="include = $share_conf"
+    local tmp changed
     tmp="$(mktemp)"
     render_share_conf "$path" "${interfaces[@]}" >"$tmp"
     share_validate "$smb_conf" "$tmp" "$include"
@@ -518,8 +865,19 @@ share_step() {
             printf '\n# etude: the network folder\n%s\n' "$include" >>"$smb_conf"
         fi
     fi
-    share_user
+    if ((changed)); then
+        share_set_restart_marker
+    elif [[ -f "$SHARE_RESTART_MARKER" ]]; then
+        changed=1
+    fi
+    # Restart/start smbd right after updating /etc/samba (before setting or handing off the
+    # password) so a later error never leaves smbd listening on Debian's stock 0.0.0.0 config.
     share_services "$changed"
+    share_clear_restart_marker
+    share_user
+    if ! share_hand_off_password "$root$PREFIX/update"; then
+        warn "could not hand the generated share password to the app (it is printed below)"
+    fi
     if [[ "$(hostname 2>/dev/null || true)" != etude ]]; then
         warn "the address etude.local needs the Pi's name to be etude: sudo hostnamectl set-hostname etude"
     fi
@@ -540,7 +898,11 @@ DONE
 
 if ((SHARE_ONLY)); then
     step "7. Network folder (Samba)"
-    share_step
+    if ((DO_SHARE)); then
+        share_step
+    else
+        share_disable
+    fi
     exit 0
 fi
 
@@ -696,7 +1058,6 @@ step "6a. App updates (the root helper and its settings)"
 UPDATE_HELPER=/usr/local/lib/etude/etude-update-helper
 LABWC_SESSION=/usr/local/lib/etude/etude-labwc-session
 UPDATE_CONF=/etc/etude-update.conf
-UPDATE_STATE=/var/lib/etude-update
 plain_path "$PREFIX" || die "the prefix $PREFIX has a character the update helper does not take (letters, digits and . _ + @ : , / - only)"
 # The app's data folder as SDL_GetPrefPath finds it: the backup and restore write there, as the app's
 # user, in the app user's home, which is what the helper's sandbox may write beside its own folders.
@@ -735,8 +1096,10 @@ pinned_path() {
     done
     return 0
 }
-if ! link_at="$(pinned_path "$DATA_DIR")"; then
-    die "the data folder $DATA_DIR goes through the link $link_at, which $APP_USER (not root) made: remove it and run setup again"
+if ((!DRY_RUN)) || [[ "$(uname -s)" == Linux ]]; then
+    if ! link_at="$(pinned_path "$DATA_DIR")"; then
+        die "the data folder $DATA_DIR goes through the link $link_at, which $APP_USER (not root) made: remove it and run setup again"
+    fi
 fi
 install_root_file "$BUILD_DIR/helper/etude-update-helper" "$UPDATE_HELPER" 0755
 # The labwc units' ExecStart (read the comment there): root's, like the helper, since it runs as root's file
@@ -839,19 +1202,30 @@ fi
 
 # --- 6b. the update units -----------------------------------------------------------------------
 
-step "6b. App updates (their units)"
+step "6b. App updates and network folder (their units)"
 if command -v systemctl >/dev/null 2>&1; then
     UPDATE_UNITS_CHANGED=0
+    verify_units=(
+        "$UNIT_DIR/etude-update.service"
+        "$UNIT_DIR/etude-update.path"
+        "$UNIT_DIR/etude-update-resume.service"
+    )
     for unit in etude-update.service etude-update.path etude-update-resume.service; do
         render_unit "$SCRIPT_DIR/$unit" "$UNIT_DIR/$unit"
         ((CHANGED)) && UPDATE_UNITS_CHANGED=1
     done
+    if ((DO_SHARE)); then
+        for unit in etude-share.service etude-share.path; do
+            render_unit "$SCRIPT_DIR/$unit" "$UNIT_DIR/$unit"
+            ((CHANGED)) && UPDATE_UNITS_CHANGED=1
+            verify_units+=("$UNIT_DIR/$unit")
+        done
+    fi
     if ((UPDATE_UNITS_CHANGED || SANDBOX_CHANGED)); then
         run systemctl daemon-reload
     fi
     if ((!DRY_RUN)); then
-        systemd-analyze verify "$UNIT_DIR/etude-update.service" "$UNIT_DIR/etude-update.path" \
-            "$UNIT_DIR/etude-update-resume.service" ||
+        systemd-analyze verify "${verify_units[@]}" ||
             warn "systemd-analyze verify reported the issues above; read them before relying on updates"
     fi
     if systemctl is-enabled --quiet etude-update.path 2>/dev/null; then
@@ -865,6 +1239,22 @@ if command -v systemctl >/dev/null 2>&1; then
     else
         change "enabling etude-update-resume.service (at boot it finishes an update a reboot interrupted)"
         run systemctl enable etude-update-resume.service
+    fi
+    if ((DO_SHARE)); then
+        if systemctl is-failed --quiet etude-share.service 2>/dev/null ||
+            systemctl is-failed --quiet etude-share.path 2>/dev/null; then
+            change "clearing failed state on etude-share units"
+            run systemctl reset-failed etude-share.service etude-share.path
+        fi
+        if ! systemctl is-enabled --quiet etude-share.path 2>/dev/null; then
+            change "enabling etude-share.path (it waits for network folder requests from the app)"
+            run systemctl enable --now etude-share.path
+        elif ! systemctl is-active --quiet etude-share.path 2>/dev/null; then
+            change "starting etude-share.path"
+            run systemctl start etude-share.path
+        else
+            ok "etude-share.path already enabled and active"
+        fi
     fi
 else
     warn "no systemctl here; skipping the update units"
@@ -886,12 +1276,15 @@ fi
 if ((DO_SHARE)); then
     step "7. Network folder (Samba)"
     share_step
+elif [[ "$SHARE_FLAG" == off ]]; then
+    step "7. Network folder (Samba)"
+    share_disable
 fi
 
 step "Done"
 if ((DESKTOP)); then
     cat <<DONE
-Nothing was started. Next:
+Etude was not started. Next:
   - Restart the Pi: it boots to the desktop and logs in as $APP_USER.
   - Etude opens by itself at login (menu: Etude: Open at Start On/Off turns that off) and from the
     menu entry Etude. Closing Etude leaves the desktop.
@@ -899,7 +1292,7 @@ DONE
     exit 0
 fi
 cat <<EOF
-Nothing was started. Next:
+Etude was not started. Next:
   - Log in on the Pi's own console (tty1, not over SSH), then run the checks in
     $SCRIPT_DIR/CHECKLIST.md, for example:
       $PREFIX/current/bin/display-spike --seconds 10

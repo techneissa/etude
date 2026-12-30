@@ -20,6 +20,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <span>
+#include <vector>
 
 namespace etude::app::ui {
 
@@ -74,6 +76,16 @@ constexpr float kOpeningVisibleS = 2.4f;
 constexpr float kAspect = 6.0f / 16.0f;
 constexpr float kShortAspect = 5.0f / 16.0f; // on a short screen, so the page still fits
 
+// The notes that start in [from, to] (they are sorted by start).
+std::span<const OpeningNote> starting_in(const std::vector<OpeningNote>& notes, double from,
+                                         double to) {
+    const auto lo = std::lower_bound(notes.begin(), notes.end(), from,
+                                     [](const OpeningNote& n, double v) { return n.at < v; });
+    const auto hi = std::upper_bound(lo, notes.end(), to,
+                                     [](double v, const OpeningNote& n) { return v < n.at; });
+    return {lo, hi};
+}
+
 } // namespace
 
 LivePreview::LivePreview(SDL_Renderer* renderer) : renderer_(renderer) {
@@ -122,20 +134,33 @@ void LivePreview::reset(std::int64_t now_ns) {
     last_t_ = -1.0;
 }
 
-void LivePreview::set_opening(const SongOpening* opening, KeyRange keys) {
+void LivePreview::set_opening(const SongOpening* opening, KeyRange keys, std::uint64_t serial) {
     const KeyRange shown = layout_.range();
-    if (opening == opening_ &&
+    if (opening == opening_ && serial == opening_serial_ &&
         (opening == nullptr || (keys.lowest == shown.lowest && keys.highest == shown.highest))) {
         return;
     }
     opening_ = opening;
+    opening_serial_ = serial;
     last_drawn_ = -1.0;
     start_ = -1.0;
     if (opening == nullptr) {
         return;
     }
+    // Room for the most bars that can show at once: the notes that start within a note's longest
+    // length and the seconds shown, from this pass and the next.
+    const std::vector<OpeningNote>& notes = opening->notes;
+    const double reach = static_cast<double>(opening->longest_s) + kOpeningVisibleS + 1e-3;
+    std::size_t most = 0;
+    for (std::size_t lo = 0, hi = 0; hi < notes.size(); ++hi) {
+        while (static_cast<double>(notes[hi].at) - static_cast<double>(notes[lo].at) > reach) {
+            ++lo;
+        }
+        most = std::max(most, hi - lo + 1);
+    }
     opening_bars_.clear();
-    opening_bars_.reserve(opening->notes.size() * 2);
+    opening_bars_.shrink_to_fit();
+    opening_bars_.reserve(2 * most);
     layout_ = KeyboardLayout(keys, layout_.blocks());
     KeyViewFollower follower;
     follower.snap(layout_.range(), layout_.range());
@@ -174,11 +199,34 @@ void LivePreview::feed(double t, std::int64_t now_ns) {
         }
     };
     if (opening) {
-        for (const OpeningNote& n : opening_->notes) {
-            play(std::fmod(static_cast<double>(n.at + n.len), loop_s), n.key, 0);
-        }
-        for (const OpeningNote& n : opening_->notes) {
-            play(n.at, n.key, n.velocity);
+        // Only the notes this frame reaches: those that start in its stretch of the loop, (prev,
+        // phase] (to the loop's end and then from its start when it went round), and, for the
+        // releases, those that start up to the longest note's length before it. Releases first.
+        const std::vector<OpeningNote>& notes = opening_->notes;
+        const double back = prev - static_cast<double>(opening_->longest_s) - 1e-4;
+        const auto release = [&](std::span<const OpeningNote> some) {
+            for (const OpeningNote& n : some) {
+                play(std::fmod(static_cast<double>(n.at) + static_cast<double>(n.len), loop_s),
+                     n.key, 0);
+            }
+        };
+        const auto press = [&](std::span<const OpeningNote> some) {
+            for (const OpeningNote& n : some) {
+                play(n.at, n.key, n.velocity);
+            }
+        };
+        if (!wrapped) {
+            release(starting_in(notes, back, phase));
+            press(starting_in(notes, prev, phase));
+        } else {
+            if (phase >= back) {
+                release(notes); // the two stretches meet: each note once
+            } else {
+                release(starting_in(notes, back, loop_s));
+                release(starting_in(notes, -1.0, phase));
+            }
+            press(starting_in(notes, prev, loop_s));
+            press(starting_in(notes, -1.0, phase));
         }
     } else if (loop_ == PreviewLoop::Song) {
         // Releases first, so a key whose next note starts as the last one ends is played again.
@@ -227,21 +275,30 @@ void LivePreview::feed_opening(double t) {
     }
     const double loop_s = opening_->length_s + kOpeningRestS;
     const double phase = std::fmod(t, loop_s);
-    for (const OpeningNote& n : opening_->notes) {
-        for (const double at : {static_cast<double>(n.at), n.at + loop_s}) {
-            const auto bottom = static_cast<float>((at - phase) / kOpeningVisibleS);
-            const auto top = static_cast<float>((at + n.len - phase) / kOpeningVisibleS);
-            if (top <= 0.0f || bottom >= 1.0f || opening_bars_.size() >= opening_bars_.capacity()) {
-                continue;
-            }
-            SongBar bar;
-            bar.key = n.key;
-            bar.velocity = n.velocity;
-            bar.hand = n.hand;
-            bar.bottom = bottom;
-            bar.top = top;
-            opening_bars_.push_back(bar);
+    const auto add = [&](const OpeningNote& n, double at) {
+        const auto bottom = static_cast<float>((at - phase) / kOpeningVisibleS);
+        const auto top = static_cast<float>((at + n.len - phase) / kOpeningVisibleS);
+        if (top <= 0.0f || bottom >= 1.0f || opening_bars_.size() >= opening_bars_.capacity()) {
+            return;
         }
+        SongBar bar;
+        bar.key = n.key;
+        bar.velocity = n.velocity;
+        bar.hand = n.hand;
+        bar.bottom = bottom;
+        bar.top = top;
+        opening_bars_.push_back(bar);
+    };
+    // This pass's notes over the keys or falling to them (by a search over the starts), and the
+    // next pass's, already falling near the loop's end.
+    const double ahead = phase + kOpeningVisibleS;
+    const std::vector<OpeningNote>& notes = opening_->notes;
+    for (const OpeningNote& n :
+         starting_in(notes, phase - static_cast<double>(opening_->longest_s) - 1e-4, ahead)) {
+        add(n, n.at);
+    }
+    for (const OpeningNote& n : starting_in(notes, -1.0, ahead - loop_s)) {
+        add(n, n.at + loop_s);
     }
 }
 
@@ -285,6 +342,25 @@ void LivePreview::draw(Kit& k, const LookSettings& look, float width, float heig
     dl->AddImageRounded(tex, pos, {pos.x + width, pos.y + height}, {0.0f, out.crop}, {1.0f, 1.0f},
                         ImGui::GetColorU32(ImVec4(1, 1, 1, 1)), r);
     dl->AddRect(pos, {pos.x + width, pos.y + height}, u32(col::kHairline), r, 0, 1.0f);
+}
+
+bool LivePreview::draw_held(Kit& k, float width, float height) const {
+    if (target_ == nullptr) {
+        return false;
+    }
+    const ImVec2 pos = ImGui::GetCursorScreenPos();
+    ImGui::Dummy({width, height});
+    if (!ImGui::IsItemVisible()) {
+        return true;
+    }
+    audit::live(pos, {pos.x + width, pos.y + height});
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const float r = k.s(tok::kRadiusMd);
+    const ImTextureRef tex(static_cast<ImTextureID>(reinterpret_cast<std::intptr_t>(target_)));
+    dl->AddImageRounded(tex, pos, {pos.x + width, pos.y + height}, {0.0f, last_crop_}, {1.0f, 1.0f},
+                        ImGui::GetColorU32(ImVec4(1, 1, 1, 1)), r);
+    dl->AddRect(pos, {pos.x + width, pos.y + height}, u32(col::kHairline), r, 0, 1.0f);
+    return true;
 }
 
 float LivePreview::draw_banded(Kit& k, const LookSettings& look, ImVec2 a, ImVec2 b, float band,
@@ -434,7 +510,8 @@ LivePreview::Rendered LivePreview::render(const LookSettings& look, int w, int v
                           : std::span<const SongBar>(song_bars_.data(), song_bar_count_);
     scene_->draw(frame);
     gfx::set_target(renderer_, previous);
-    return {target_, lay.note_area.y / total, lay.keyboard.y / total};
+    last_crop_ = lay.note_area.y / total;
+    return {target_, last_crop_, lay.keyboard.y / total};
 }
 
 } // namespace etude::app::ui

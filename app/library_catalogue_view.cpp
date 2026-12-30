@@ -31,7 +31,6 @@ std::shared_ptr<const LibraryViewData> LibraryCatalogue::make_view_data(std::int
     d->in_here = in_here_flags_;
     d->song_collection = song_collection_;
     d->collection_count = collections_.size();
-    d->inbox_folder = inbox_folder_of(collections_);
     if (view_groups_cards_) {
         d->piece = ver_group_;
         d->card = ver_card_;
@@ -82,6 +81,7 @@ void LibraryCatalogue::submit_view_job(std::int32_t today, double now_s, bool ne
     }
     view_in_flight_ = true;
     view_dirty_ = false;
+    user_view_dirty_ = false;
     view_worker_->request(std::move(job));
 }
 
@@ -134,6 +134,7 @@ bool LibraryCatalogue::take_view_result() {
         }
     }
     if (res->has_collections) {
+        root_collections_ = std::move(res->root_collections);
         collections_ = std::move(res->collections);
         song_collection_ = std::move(res->song_collection);
         if (res->collections_serial == collections_serial_) {
@@ -149,6 +150,11 @@ bool LibraryCatalogue::take_view_result() {
 
 bool LibraryCatalogue::update_view(std::int32_t today, double now_s) {
     const bool updated = take_view_result();
+    // While the player is viewing a populated list, background scan/download arrivals do not
+    // reorder it; explicit player actions (user_view_dirty_) still apply immediately.
+    if (order_frozen_ && !user_view_dirty_ && !browser_.order().empty()) {
+        return updated;
+    }
     // While songs keep arriving (still being read, or read and not built here yet) the names are
     // put in order and the list made again now and then, not on every one.
     const bool filling = (pending_ > 0 || !caught_up()) && !edited_;
@@ -188,6 +194,7 @@ bool LibraryCatalogue::update_view(std::int32_t today, double now_s) {
     browsed_at_s_ = now_s;
     edited_ = false;
     view_dirty_ = false;
+    user_view_dirty_ = false;
     songs_dirty_ = false;
     ++view_version_;
     return true;
@@ -211,7 +218,7 @@ std::string_view LibraryCatalogue::section_label(const BrowseSection& section) c
     case BrowseGroup::MyGroups:
         return section.key < shown_group_names_.size()
                    ? std::string_view(shown_group_names_[section.key])
-                   : std::string_view("Not in a group");
+                   : std::string_view("My songs");
     case BrowseGroup::Progress:
         switch (static_cast<Progress>(section.key)) {
         case Progress::NotStarted:

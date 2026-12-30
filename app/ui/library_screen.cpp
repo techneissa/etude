@@ -42,6 +42,7 @@ using namespace lib_shared;
 
 void LibraryScreen::open() {
     open_ = true;
+    refresh_next_ = true;
     if (!opened_once_) {
         opened_once_ = true;
         reveal_current_ = true;
@@ -52,6 +53,7 @@ void LibraryScreen::open() {
 void LibraryScreen::close() {
     open_ = false;
     progress_.close();
+    progress_from_browse_ = false;
     over_ = Over::None;
     edit_ = Edit::None;
     stop_selecting();
@@ -64,6 +66,10 @@ bool LibraryScreen::back() {
             return true;
         }
         progress_.close();
+        if (progress_from_browse_) {
+            progress_from_browse_ = false;
+            scroll_.begin_restore(progress_return_scroll_dp_);
+        }
         return true;
     }
     if (over_ == Over::Name) {
@@ -89,6 +95,10 @@ bool LibraryScreen::back() {
     }
     if (edit_ != Edit::None) {
         edit_ = Edit::None;
+        return true;
+    }
+    if (!back_stack_.empty() || scoped_) {
+        pending_back_ = true;
         return true;
     }
     return false;
@@ -119,9 +129,34 @@ void LibraryScreen::open_details(LibraryPort& port, std::size_t song) {
     many_ = false;
     hold_song(port, song);
     bests_ = port.bests(song, 3);
+    piece_bests_max_ = bests_.size();
+    for (const std::uint32_t v : port.catalogue().versions_of(song)) {
+        if (v != song) {
+            piece_bests_max_ = std::max(piece_bests_max_, port.bests(v, 3).size());
+        }
+    }
     if (edit_ == Edit::Search) {
         edit_ = Edit::None; // the keyboard goes down for the details
     }
+    // The preview opens and plays at once, with the sound as the last preview left it.
+    previewing_ = true;
+    preview_sheet_t_ = 0.0;
+    port.request_preview(song);
+}
+
+void LibraryScreen::switch_details_song(Kit& k, LibraryPort& port, std::size_t song) {
+    if (k.library_preview != nullptr) {
+        k.library_preview->release_all();
+        for (const LivePreview::Struck& st : k.library_preview->struck()) {
+            port.preview_note(st.key, st.velocity);
+        }
+        k.library_preview->clear_struck();
+    }
+    hold_song(port, song);
+    bests_ = port.bests(song, 3);
+    piece_bests_max_ = std::max(piece_bests_max_, bests_.size());
+    previewing_ = true;
+    port.request_preview(song);
 }
 
 void LibraryScreen::start_name(LibraryPort& port, std::size_t song, Edit what) {
@@ -153,17 +188,20 @@ void LibraryScreen::finish_edit(Kit& k, LibraryPort& port, bool save) {
     case Edit::Rename:
         if (over_song_ < port.catalogue().size()) {
             port.rename(over_song_, name_);
+            refresh_next_ = true;
         }
         break;
     case Edit::Composer:
         if (over_song_ < port.catalogue().size()) {
             port.set_composer(over_song_, name_);
+            refresh_next_ = true;
         }
         break;
     case Edit::NewGroup: {
         const std::uint64_t id = port.create_group(name_);
         const std::vector<std::size_t>& songs = targets(port);
         port.set_in_group(id, piece_of(port, songs), true);
+        refresh_next_ = true;
         const SongGroup* g = port.groups().find(id);
         FitText count;
         songs_text(count, songs.size());
@@ -177,6 +215,7 @@ void LibraryScreen::finish_edit(Kit& k, LibraryPort& port, bool save) {
     }
     case Edit::GroupName:
         port.rename_group(menu_group_, name_);
+        refresh_next_ = true;
         break;
     case Edit::NewFolder:
         port.move_songs(targets(port), name_);
@@ -238,17 +277,76 @@ void LibraryScreen::open_for(Over what, bool many, ImVec2 anchor) {
     targets_version_ = ~std::uint64_t{0};
 }
 
-void LibraryScreen::set_scope(LibraryCatalogue& cat, const LibraryScope& scope) {
+void LibraryScreen::apply_scope(LibraryCatalogue& cat, const LibraryScope& scope,
+                                float target_scroll_dp, float target_places_x, float target_sub_x) {
     cat.set_scope(scope);
     crumbs_.clear();
     if (scope.kind == LibraryScope::Kind::Folder) {
         breadcrumb(cat.scope().path, crumbs_);
     }
-    places_x_ = 0.0f;
+    places_x_ = std::max(0.0f, target_places_x);
+    sub_places_x_ = std::max(0.0f, target_sub_x);
     page_ = 0;
     reveal_current_ = false;
-    scroll_top_ = true;
-    scroll_.begin_restore(0.0f);
+    if (target_scroll_dp > 0.0f) {
+        scroll_top_ = false;
+        scroll_.begin_restore(target_scroll_dp);
+    } else {
+        scroll_top_ = true;
+        scroll_.begin_restore(0.0f);
+    }
+}
+
+void LibraryScreen::navigate_to(LibraryCatalogue& cat, const LibraryScope& scope, float unit) {
+    const LibraryScope cur = cat.scope();
+    if (scope == cur) {
+        return;
+    }
+    if (scope.kind == LibraryScope::Kind::All) {
+        float target_scroll = root_scroll_dp_;
+        float target_places_x = places_x_;
+        if (!back_stack_.empty() && back_stack_.front().scope.kind == LibraryScope::Kind::All) {
+            target_scroll = back_stack_.front().scroll_dp;
+            target_places_x = back_stack_.front().places_x_dp * unit;
+        }
+        back_stack_.clear();
+        apply_scope(cat, scope, target_scroll, target_places_x, 0.0f);
+        return;
+    }
+    if (cur.kind == LibraryScope::Kind::All) {
+        root_scroll_dp_ = last_scroll_dp_;
+    }
+    constexpr std::size_t kMaxBackStack = 64;
+    if (back_stack_.size() >= kMaxBackStack) {
+        back_stack_.erase(back_stack_.begin());
+    }
+    back_stack_.push_back({cur, last_scroll_dp_, places_x_ / unit, sub_places_x_ / unit});
+    apply_scope(cat, scope, 0.0f, places_x_, 0.0f);
+}
+
+void LibraryScreen::go_back(LibraryCatalogue& cat, float unit) {
+    if (!back_stack_.empty()) {
+        const PlaceEntry prev = back_stack_.back();
+        back_stack_.pop_back();
+        apply_scope(cat, prev.scope, prev.scroll_dp, prev.places_x_dp * unit,
+                    prev.sub_places_x_dp * unit);
+        return;
+    }
+    const LibraryScope& cur = cat.scope();
+    if (cur.kind == LibraryScope::Kind::Folder && crumbs_.size() > 1) {
+        LibraryScope up;
+        up.kind = LibraryScope::Kind::Folder;
+        up.path.assign(crumbs_[crumbs_.size() - 2].path);
+        apply_scope(cat, up, 0.0f, places_x_, 0.0f);
+    } else if (cur.kind != LibraryScope::Kind::All) {
+        apply_scope(cat, LibraryScope{}, root_scroll_dp_, places_x_, 0.0f);
+    }
+}
+
+void LibraryScreen::open_progress_from_browse() {
+    progress_return_scroll_dp_ = last_scroll_dp_;
+    progress_from_browse_ = true;
+    progress_.open(false);
 }
 
 float LibraryScreen::keep_scroll(const Kit& k, UiModel& model, bool wait) {
@@ -264,10 +362,14 @@ float LibraryScreen::keep_scroll(const Kit& k, UiModel& model, bool wait) {
         const float want = scroll_.want_dp * k.u;
         ImGui::SetScrollY(want);
         scroll_.restore_frame(ImGui::GetScrollY(), ImGui::GetScrollMaxY(), want, filling_,
-                              ImGui::IsMouseDown(ImGuiMouseButton_Left), scroll_plain_, k.dt);
+                              ImGui::IsMouseDown(ImGuiMouseButton_Left), k.dt);
     }
     const float scroll = ImGui::GetScrollY();
     if (!scroll_.restoring()) {
+        last_scroll_dp_ = scroll / k.u;
+        if (scroll_plain_) {
+            root_scroll_dp_ = last_scroll_dp_;
+        }
         if (const auto kept = scroll_.observe(scroll, k.u, k.dt, scroll_plain_, kMaxLibraryScroll);
             kept && model.app.library_scroll != *kept) {
             model.app.library_scroll = *kept;
@@ -303,6 +405,7 @@ void LibraryScreen::stop_preview(Kit& k, LibraryPort& port) {
     }
     port.stop_preview();
     previewing_ = false;
+    preview_sheet_t_ = 0.0;
 }
 
 void LibraryScreen::draw(Kit& k, UiModel& model, LibraryPort& port, const Frame& f) {
@@ -315,9 +418,24 @@ void LibraryScreen::draw(Kit& k, UiModel& model, LibraryPort& port, const Frame&
     }
     LibraryCatalogue& cat = port.catalogue();
     take_model(model, cat, port.listing());
+    if (pending_back_) {
+        pending_back_ = false;
+        go_back(cat, k.u);
+    }
+    if (refresh_next_) {
+        refresh_next_ = false;
+        cat.refresh_order();
+    }
+    if (await_versions_ && cat.versions_serial() != await_versions_serial_) {
+        await_versions_ = false;
+        cat.refresh_order();
+    }
     query_.reserve(static_cast<std::size_t>(osk_tok::kTextMax) + 8);
     cat.set_order(model.app.library);
     cat.set_query(query_);
+    // Hold the visible list order steady while background scans or downloads finish once a list
+    // has been shown.
+    cat.set_order_frozen(open_ && !cat.shown().empty());
     // What a move or a delete did, long enough to read where a song went.
     while (const std::optional<std::string> notice = port.take_files_notice()) {
         k.say_free(*notice);
@@ -339,11 +457,16 @@ void LibraryScreen::draw(Kit& k, UiModel& model, LibraryPort& port, const Frame&
         picks_.prune(cat);
         targets_version_ = ~std::uint64_t{0};
     }
-    // A group that was shown and is gone (deleted): the whole library again.
+    // Drop deleted groups from the back stack, and leave a deleted group for Songs.
+    std::erase_if(back_stack_, [&](const PlaceEntry& entry) {
+        return entry.scope.kind == LibraryScope::Kind::Group &&
+               !cat.group_index(entry.scope.group).has_value();
+    });
     if (cat.scope().kind == LibraryScope::Kind::Group &&
         !cat.group_index(cat.scope().group).has_value()) {
-        set_scope(cat, {});
+        apply_scope(cat, {}, root_scroll_dp_, places_x_, 0.0f);
     }
+    scoped_ = cat.scope().kind != LibraryScope::Kind::All;
     // The song the actions, the details or a name field are about, found again by its name; gone
     // from the library, they close.
     const bool about_one = over_ == Over::Actions || over_ == Over::Details ||
@@ -399,6 +522,10 @@ void LibraryScreen::draw(Kit& k, UiModel& model, LibraryPort& port, const Frame&
             ImGui::BeginDisabled(!open_);
             if (progress_.draw(k, port, area, model.app)) {
                 progress_.close();
+                if (progress_from_browse_) {
+                    progress_from_browse_ = false;
+                    scroll_.begin_restore(progress_return_scroll_dp_);
+                }
             }
             ImGui::EndDisabled();
         } else {
@@ -428,6 +555,12 @@ void LibraryScreen::draw_row_buttons(Kit& k, UiModel& model, const LibraryFrame&
         // The row holds the field and the results while the keyboard is up on a short screen: the
         // buttons wait for it to close (a pick's way out and its instruction stay, `draw_join_strip`).
     } else {
+        // Progress: the player's practice summary, separate from folders and Inbox.
+        if (round_button(k, "##library-progress-page", icon::kGauge,
+                         {lay.progress.cx(), lay.progress.cy()}, false, Idle::Fill)) {
+            open_progress_from_browse();
+        }
+        long_press_tip(k, "Progress");
         // The free catalogues: their credits and the switch that lets the app reach them.
         catalogue_sweep::drawn(Setting::GetSongsOnline);
         if (round_button(k, "##library-get", lib_icon::kGlobe, {lay.get.cx(), lay.get.cy()},
@@ -468,6 +601,7 @@ void LibraryScreen::draw_browse(Kit& k, UiModel& model, LibraryPort& port, const
     const bool frozen = over_ != Over::None || !open_;
     audit::set_quiet(frozen);
     ImGui::BeginDisabled(frozen);
+    side_seen_ = false;
     draw_search(k, cat, lay.search);
     draw_row_buttons(k, model, lay);
     if (lay.strip) {
@@ -487,7 +621,14 @@ void LibraryScreen::draw_browse(Kit& k, UiModel& model, LibraryPort& port, const
             draw_chips(k, model, cat, lay.chips);
         }
     }
+    if (!lay.strip && lay.places.h() >= 1.0f) {
+        draw_places(k, port, lay.places);
+    }
     draw_results(k, model, port, lay.results, lay.strip);
+    if (side_touch_ >= 0 && !side_seen_) {
+        side_drag_.cancel(); // its row went out of view
+        side_touch_ = -1;
+    }
     results_box_ = lay.results;
     if (clear_filters_) {
         clear_filters_ = false;

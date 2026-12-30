@@ -37,7 +37,8 @@ inline constexpr float kRowPadY = tok::kS2;
 // Popovers and the details card.
 inline constexpr float kPopoverW = 272.0f;
 inline constexpr float kDetailsW = 560.0f;
-inline constexpr float kDetailsH = 540.0f;
+inline constexpr float kDetailsH =
+    640.0f; // fits version chips, facts, score and the always-open preview
 inline constexpr float kDetailsStackW = 156.0f;   // the details' actions, stacked on the right
 inline constexpr float kDetailsLeastLeftW = 240.0f; // what the stack leaves the left, at least
 inline constexpr float kShortScreen = 560.0f;     // a screen under this many points tall is short

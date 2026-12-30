@@ -130,10 +130,39 @@ make_sources(const WindowOptions& opt, const std::filesystem::path& write_dir) {
     if (!opt.fake_volume.empty()) {
         options.roots.pretend = opt.fake_volume;
     }
+#if !defined(__APPLE__)
+    if (!developer_run(opt)) {
+        const std::filesystem::path exe = etude::app::running_executable();
+        if (!exe.empty()) {
+            options.share.update_dir = etude::app::update_dir_for(exe);
+        }
+    }
+#endif
     if (opt.fake_share == "running") {
-        options.share.forced = etude::app::ui::ShareState::Shared;
+        options.share.forced =
+            etude::app::ui::NetworkView{etude::app::ui::ShareState::Shared, "etude", {}, {}, true};
+    } else if (opt.fake_share == "running-password") {
+        options.share.forced = etude::app::ui::NetworkView{
+            etude::app::ui::ShareState::Shared, "etude", "K7mP9xQ2vR4w", {}, true};
     } else if (opt.fake_share == "none") {
-        options.share.forced = etude::app::ui::ShareState::NotSetUp;
+        options.share.forced = etude::app::ui::NetworkView{
+            etude::app::ui::ShareState::NotSetUp, "etude", {}, {}, true};
+    } else if (opt.fake_share == "setting-up") {
+        options.share.forced = etude::app::ui::NetworkView{
+            etude::app::ui::ShareState::SettingUp, "etude", {}, {}, true};
+    } else if (opt.fake_share == "failed") {
+        options.share.forced =
+            etude::app::ui::NetworkView{etude::app::ui::ShareState::Failed,
+                                        "etude",
+                                        {},
+                                        "Connect the Pi to your home network and try again",
+                                        true};
+    } else if (opt.fake_share == "unavailable") {
+        options.share.forced = etude::app::ui::NetworkView{etude::app::ui::ShareState::Unavailable,
+                                                           "etude",
+                                                           {},
+                                                           "Run Pi setup with --share to enable",
+                                                           false};
     }
     auto sources = std::make_unique<etude::app::SourcesController>(std::move(options));
     if (opt.sources_open == "network") {
@@ -157,6 +186,7 @@ std::unique_ptr<etude::app::ui::AboutPort> make_about_port(const WindowOptions& 
         etude::app::UpdateOptions options;
         options.fetcher = std::make_unique<etude::app::CurlFetcher>();
         options.current_version = std::string(etude::app_version());
+        options.dev_build = etude::app_is_dev_build();
         options.machine = etude::app::read_machine_os();
         options.key_ready = etude::update_key_ready();
 #if defined(__APPLE__)

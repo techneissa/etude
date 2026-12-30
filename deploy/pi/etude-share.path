@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Starts etude-share.service when the app drops a network-folder request. @PREFIX@/update is owned
+# by the app's user: anything in it is treated as untrusted text by the helper, which opens it by
+# name without following links and removes it before doing anything else (helper/share.cpp).
+# deploy/pi/setup.sh fills in @PREFIX@ and installs it as /etc/systemd/system/etude-share.path.
+[Unit]
+Description=etude: a network folder request is waiting
+ConditionPathExists=/etc/etude-update.conf
+StartLimitIntervalSec=60
+StartLimitBurst=30
+
+[Path]
+PathExists=@PREFIX@/update/share-request
+Unit=etude-share.service
+
+[Install]
+WantedBy=multi-user.target

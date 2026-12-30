@@ -160,6 +160,7 @@ void on_page_visit(SourcesPort& sources) {
     if (frame - last_frame > 1) {
         sources.recheck();
         if (visited) {
+            sources.clear_network_password();
             sources.set_open(SourcesSheet::None);
         }
         visited = true;

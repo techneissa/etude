@@ -53,6 +53,9 @@ class LivePreview {
     void draw(Kit& k, const LookSettings& look, float width);
     // The same with the `loop`, `width` by `height` points.
     void draw(Kit& k, const LookSettings& look, float width, float height, PreviewLoop loop);
+    // Draws the last rendered frame again at `width` by `height` points without advancing the loop
+    // or striking notes (used while a newly chosen version loads). False when no frame exists yet.
+    bool draw_held(Kit& k, float width, float height) const;
 
     // The frame of the loop at `now_s` (seconds on the clock the loop runs on), rendered into the
     // preview's own target: `w` by `visible_h` output pixels show, under `crop` (the share of the
@@ -76,7 +79,8 @@ class LivePreview {
     // different song starts the loop again over its own keys.
     // `keys`: the keyboard it falls onto, fixed for the whole preview (the player's, so it never
     // zooms with the notes; a note off it shows as an arrow at that edge).
-    void set_opening(const SongOpening* opening, KeyRange keys);
+    // `serial` distinguishes a newly loaded song stored at the same address as the previous one.
+    void set_opening(const SongOpening* opening, KeyRange keys, std::uint64_t serial = 0);
     // The keys the loop pressed (velocity > 0) and let go (0) since the caller last cleared them,
     // for a caller that sounds them (at most a frame's worth is kept).
     struct Struck {
@@ -93,6 +97,11 @@ class LivePreview {
     double run_opening(double now_s);
     // Lets go of every key the loop holds (reported as struck), as when it stops.
     void release_all() { reset(0); }
+    // Lets go of every key, as above, and plays the Opening loop again from its first note.
+    void restart() {
+        reset(0);
+        start_ = -1.0;
+    }
 
   private:
     void feed(double t, std::int64_t now_ns);
@@ -107,6 +116,7 @@ class LivePreview {
     SDL_Texture* target_ = nullptr;
     int target_w_ = 0;
     int target_h_ = 0;
+    float last_crop_ = 0.0f;
     KeyboardLayout layout_{KeyRange{48, 76}};
     KeyViewFrame view_; // the whole layout, never moving
     KeyState keys_;
@@ -123,8 +133,9 @@ class LivePreview {
     double last_t_ = -1.0;
     double last_drawn_ = -1.0;
     const SongOpening* opening_ = nullptr;
-    std::vector<SongBar> opening_bars_; // as many as the opening has notes, twice
-    std::array<Struck, 64> struck_{};
+    std::uint64_t opening_serial_ = 0;
+    std::vector<SongBar> opening_bars_; // room for the most that can fall at once
+    std::array<Struck, 256> struck_{};
     std::size_t struck_count_ = 0;
     std::bitset<128> sounding_; // pressed by the loop and not let go yet
 };

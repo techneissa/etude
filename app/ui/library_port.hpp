@@ -119,6 +119,12 @@ class LibraryPort {
     virtual void stop_preview() = 0;
     virtual const SongOpening* preview() const = 0;
     virtual bool preview_failed() const = 0;
+    // A new preview song is being read off the frame thread (the previous song's opening may still
+    // be held so switching versions does not flash).
+    virtual bool preview_loading() const { return false; }
+    // Bumped each time a newly read preview song takes over, so the player restarts even when the
+    // opening lives at the same address.
+    virtual std::uint64_t preview_serial() const { return 0; }
     // The preview's sound: a key pressed (velocity > 0) or let go (0) as a note of the opening
     // lands or ends, played on the piano the player hears, while the sound is on.
     virtual void preview_note(std::uint8_t key, std::uint8_t velocity) = 0;

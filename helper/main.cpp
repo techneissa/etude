@@ -32,6 +32,7 @@
 #include "safe_io.hpp"
 #include "sandbox.hpp"
 #include "settle.hpp"
+#include "share.hpp"
 
 #include "etude/update_conf.hpp"
 
@@ -87,7 +88,8 @@ bool load_conf(const std::string& path, UpdateConf& out, std::string& error) {
 }
 
 int usage() {
-    std::fprintf(stderr, "usage: etude-update-helper [--config FILE] apply | count | crashed | resume | idle | sandboxed MODE\n");
+    std::fprintf(stderr, "usage: etude-update-helper [--config FILE] apply | share | count | "
+                         "crashed | resume | idle | sandboxed MODE\n");
     return 2;
 }
 
@@ -161,7 +163,8 @@ int main(int argc, char** argv) {
         return usage();
     }
     const bool gating_mode = mode == "count" || mode == "crashed" || mode == "idle";
-    if (sandboxed ? !gating_mode : !(gating_mode || mode == "apply" || mode == "resume")) {
+    if (sandboxed ? !gating_mode
+                  : !(gating_mode || mode == "apply" || mode == "resume" || mode == "share")) {
         return usage();
     }
     // `count` runs before every start of the app, `crashed` and `idle` before the crash screen: their own
@@ -199,6 +202,9 @@ int main(int argc, char** argv) {
     }
     if (mode == "apply") {
         return apply_update(c);
+    }
+    if (mode == "share") {
+        return apply_share(c);
     }
     if (mode == "idle") {
         const int busy = update_idle(c);

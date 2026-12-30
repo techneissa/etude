@@ -15,6 +15,7 @@ void LibraryCatalogue::set_group_versions(bool on) {
     group_versions_ = on;
     ++versions_serial_;
     versions_dirty_ = true;
+    user_view_dirty_ = true;
     view_changed();
 }
 

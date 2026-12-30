@@ -145,14 +145,21 @@ int compare_semver(const SemVer& a, const SemVer& b) {
     return compare_prerelease(a.prerelease, b.prerelease);
 }
 
-VersionOrder compare_versions(std::string_view offered, std::string_view installed) {
+VersionOrder compare_versions(std::string_view offered, std::string_view installed,
+                              bool installed_dev) {
     const std::optional<SemVer> a = parse_semver(offered);
     const std::optional<SemVer> b = parse_semver(installed);
     if (!a || !b) {
         return VersionOrder::Malformed;
     }
     const int c = compare_semver(*a, *b);
-    return c > 0 ? VersionOrder::Newer : (c < 0 ? VersionOrder::Older : VersionOrder::Same);
+    if (c > 0) {
+        return VersionOrder::Newer;
+    }
+    if (c < 0) {
+        return VersionOrder::Older;
+    }
+    return installed_dev ? VersionOrder::Newer : VersionOrder::Same;
 }
 
 } // namespace etude

@@ -20,7 +20,7 @@ fine for reading output. `display-spike` ends with `== Summary ==`, then `RESULT
   sudo deploy/pi/setup.sh
   ```
   Log out and in (new `video`, `render`, `input` groups).
-  **Expect:** `Nothing was started. Next:`, and the binaries in `/opt/etude/current/bin` (`current`
+  **Expect:** `Etude was not started. Next:`, and the binaries in `/opt/etude/current/bin` (`current`
   points into `/opt/etude/versions/`).
 - [ ] **3. What SDL sees**
   ```
@@ -81,20 +81,20 @@ fine for reading output. `display-spike` ends with `== Summary ==`, then `RESULT
   ```
   **Expect:** the app appears after the reboot without a login.
   Undo later with `sudo systemctl disable etude.service`.
-- [ ] **9. Network folder (untested):** `tests/share_setup_script_test.cpp` covers only the script;
-  check what Samba does with the file.
+- [ ] **9. Network folder (untested):** `setup.sh` sets this up by default (and installs
+  `etude-share.path` so the app can turn it on or make a new password without sudo). Check what
+  Samba does with the file:
   ```
-  sudo deploy/pi/setup.sh --share-only --dry-run   # read the plan first
-  sudo deploy/pi/setup.sh --share-only             # asks for the password (or prints one)
   testparm -s                                      # the [etude] share is listed, no warnings
-  smbclient -L localhost -U etude                # the share is there
+  smbclient -L localhost -U etude                  # the share is there (use your login user in desktop mode)
   ```
   From a home-network computer open `\\etude.local\etude` (Windows) or `smb://etude.local/etude` (Mac,
   Linux) and drop in a song. Try as a guest (no password), and from another subnet or a VPN. Open
-  Settings, Add songs, Network folder; run `sudo systemctl stop smbd`, leave the page and open it again
-  (it is read once a visit).
-  **Expect:** it asks for user `etude` and the password; the song and a "1 new song" toast within a few
-  seconds; no answer to guest, other subnet or VPN; "Shared as etude", then "Set up with the Pi".
+  Settings, Add songs, Network folder; tap **New password** and check the new password works; run
+  `sudo systemctl stop smbd`, leave the page, open it again, and tap **Turn on**.
+  **Expect:** it asks for the share user and password; the song and a "1 new song" toast within a few
+  seconds; no answer to guest, other subnet or VPN; "Shared as Etude", then "Not set up", then
+  "Setting up..." and back to "Shared as Etude" with no terminal command.
 - [ ] **10. USB stick (untested):** plug in one with `.mid` files. Lite has no automounter: install
   `udisks2` and `udiskie`, or mount by hand:
   ```

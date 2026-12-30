@@ -77,6 +77,7 @@ struct UpdateOptions {
     std::function<void()> close; // asks the app to quit as the window's close does; empty: none
     std::unique_ptr<Fetcher> fetcher;
     std::string current_version;  // app_version()
+    bool dev_build = false;       // app_is_dev_build(): unreleased build of current_version
     MachineOsText machine;        // read once at start
     bool key_ready = false;       // update_key_ready(): else nothing is offered
     bool installs = false;        // this machine installs an update itself (needs `update_dir`)

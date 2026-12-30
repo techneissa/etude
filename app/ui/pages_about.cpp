@@ -491,7 +491,7 @@ void updates_boxes(Kit& k, UiModel& model, AboutPort& port, const UpdateView& v,
 void about_header(Kit& k, UiModel& model, AboutPort& port) {
     const ImVec2 origin = ImGui::GetCursorScreenPos();
     const float w = ImGui::GetContentRegionAvail().x;
-    static const std::string version = "Version " + std::string(app_version());
+    static const std::string version = "Version " + app_version_label();
     const float name_w = label_width(k.regular, k.s(tok::kBody), kGithubName);
     // A pixel or two over what the words measure, so wrapping them to their box never breaks one.
     const float text_w = std::max(label_width(k.bold, k.s(tok::kTitle), "Etude"),

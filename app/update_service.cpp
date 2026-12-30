@@ -121,16 +121,21 @@ bool UpdateService::Shared::stopping() {
     return quit;
 }
 
+std::string UpdateService::Shared::state_version() const {
+    return options.dev_build ? options.current_version + " (dev)" : options.current_version;
+}
+
 void UpdateService::Shared::save_state() const {
     if (options.state_file.empty() || !options.writes_state) {
         return;
     }
+    const std::string version = state_version();
     std::string text = "last_checked=" + std::to_string(last_ok_s) + "\n" +
                        "last_tried=" + std::to_string(last_try_s) + "\n";
     if (last_was_current) {
-        text += "up_to_date_for=" + options.current_version + "\n";
+        text += "up_to_date_for=" + version + "\n";
     } else if (last_was_available) {
-        text += "available_for=" + options.current_version + "\n";
+        text += "available_for=" + version + "\n";
     }
     (void)write_file_atomic(options.state_file, text);
 }
@@ -141,6 +146,7 @@ void UpdateService::Shared::load_state() {
     if (options.state_file.empty()) {
         return;
     }
+    const std::string version = state_version();
     std::istringstream in(read_file_start(options.state_file, 1024));
     std::string line;
     while (std::getline(in, line)) {
@@ -148,9 +154,9 @@ void UpdateService::Shared::load_state() {
             last_ok_s = std::atoll(line.c_str() + 13);
         } else if (line.rfind("last_tried=", 0) == 0) {
             last_try_s = std::atoll(line.c_str() + 11);
-        } else if (line == "up_to_date_for=" + options.current_version) {
+        } else if (line == "up_to_date_for=" + version) {
             last_was_current = true;
-        } else if (line == "available_for=" + options.current_version) {
+        } else if (line == "available_for=" + version) {
             last_was_available = true;
         }
     }
@@ -192,6 +198,11 @@ UpdateService::Shared::Offer UpdateService::Shared::attach_offer(const LatestRel
         next.detail.clear();
         if (!options.mac.blocked.empty()) {
             next.detail = "Can't install here: " + options.mac.blocked + ". Update opens the release page";
+        } else if (options.dev_build && options.mac.bundle.empty() &&
+                   release.version == options.current_version && next.installable) {
+            next.installable = false;
+            next.detail =
+                "This build shares the release's version folder. Update opens the release page";
         }
         UpdateOffer offer{true, release, info.info, pick, {}};
         if (going_back) { // the way back from a beta: an older version, with the data rule of one
@@ -249,10 +260,12 @@ void UpdateService::Shared::run_check() {
         fail({"GitHub's answer could not be read", "Unreadable answer"});
         return;
     }
-    const LatestRelease* offered = release_to_offer(releases, options.current_version, with_betas);
+    const LatestRelease* offered =
+        release_to_offer(releases, options.current_version, with_betas, options.dev_build);
     // A beta that "Beta versions", turned off, no longer follows: the stable version below it is the way back.
     const bool going_back = offered == nullptr && !with_betas &&
-                            (offered = release_to_leave_beta(releases, options.current_version)) != nullptr;
+                            (offered = release_to_leave_beta(releases, options.current_version,
+                                                             options.dev_build)) != nullptr;
     const std::int64_t now = options.clock();
     next = ui::UpdateView{};
     next.versions = before.versions;

@@ -51,6 +51,18 @@ TEST_CASE("release pack mac: a build of another version than the tag is refused"
     CHECK(packed.status != 0);
     CHECK(packed.out.find("9.9.9 was expected") != std::string::npos);
     CHECK_FALSE(fs::exists(dir.path / "out/etude-1.2.3-macos-arm64.zip"));
+
+    // A dev build is refused when --expect-version demands a tagged release, and packed under its
+    // version when --expect-version is omitted.
+    const fs::path dev_build = fake_build(dir.path / "dev-build", "1.2.3 (dev)");
+    const ShellRun dev_tagged =
+        shell(pack_command(dev_build, dir.path / "out-tagged", "--expect-version 1.2.3"));
+    CHECK(dev_tagged.status != 0);
+    CHECK_FALSE(fs::exists(dir.path / "out-tagged/etude-1.2.3-macos-arm64.zip"));
+    const ShellRun dev_local = shell(pack_command(dev_build, dir.path / "out-local"));
+    INFO(dev_local.out);
+    CHECK(dev_local.status == 0);
+    CHECK(fs::exists(dir.path / "out-local/etude-1.2.3-macos-arm64.zip"));
 }
 
 TEST_CASE("release pack mac: the zip, signed with a test key by release-sign.sh, passes the app's check") {

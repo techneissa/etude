@@ -590,6 +590,11 @@ TEST_CASE("version compare: only a newer plain release is offered") {
     CHECK(compare_versions("1.2.2", "1.2.3") == VersionOrder::Older);
     CHECK(compare_versions("1.0.0", "1.0.0-rc.1") == VersionOrder::Newer);
     CHECK(compare_versions("1.0.0-rc.1", "1.0.0") == VersionOrder::Older);
+    CHECK(compare_versions("0.2.2", "0.2.3", true) == VersionOrder::Older);
+    CHECK(compare_versions("0.2.3", "0.2.3", true) == VersionOrder::Newer);
+    CHECK(compare_versions("0.2.3-beta.1", "0.2.3", true) == VersionOrder::Older);
+    CHECK(compare_versions("0.2.3-beta.1", "0.2.3-beta.1", true) == VersionOrder::Newer);
+    CHECK(compare_versions("0.2.4", "0.2.3", true) == VersionOrder::Newer);
     for (const char* bad : {"v1.2.4", "1.2", "01.2.3", "1.2.3-", ""}) {
         CAPTURE(bad);
         CHECK(compare_versions(bad, "1.2.3") == VersionOrder::Malformed); // never newer
@@ -620,31 +625,45 @@ TEST_CASE("beta versions: only X.Y.Z and X.Y.Z-beta.N are releases, and a beta i
     struct Case {
         const char* installed;
         bool betas;
+        bool dev;
         std::vector<std::string> published;
         const char* offered; // "": nothing
     };
     const Case cases[] = {
-        {"0.2.0", false, {"0.3.0-beta.1", "0.2.1", "0.2.0"}, "0.2.1"},
-        {"0.2.0", true, {"0.3.0-beta.1", "0.2.1", "0.2.0"}, "0.3.0-beta.1"},
-        {"0.3.0-beta.9", true, {"0.3.0-beta.9", "0.3.0-beta.10", "0.2.0"}, "0.3.0-beta.10"},
-        {"0.3.0-beta.2", true, {"0.3.0-beta.2", "0.3.0"}, "0.3.0"},
-        {"0.3.0-beta.2", true, {"0.4.0-beta.1", "0.3.0"}, "0.4.0-beta.1"},
-        {"0.3.0-beta.2", false, {"0.3.0-beta.3", "0.3.0"}, "0.3.0"},
-        {"0.3.0-beta.2", false, {"0.3.0-beta.3", "0.2.0"}, ""}, // switched off: no beta, and never back
-        {"0.3.0", true, {"0.3.0-beta.3", "0.3.0"}, ""},
-        {"0.2.0", true, {"0.2.1!", "1.0.0-rc.1"}, ""},
+        {"0.2.0", false, false, {"0.3.0-beta.1", "0.2.1", "0.2.0"}, "0.2.1"},
+        {"0.2.0", true, false, {"0.3.0-beta.1", "0.2.1", "0.2.0"}, "0.3.0-beta.1"},
+        {"0.3.0-beta.9", true, false, {"0.3.0-beta.9", "0.3.0-beta.10", "0.2.0"}, "0.3.0-beta.10"},
+        {"0.3.0-beta.2", true, false, {"0.3.0-beta.2", "0.3.0"}, "0.3.0"},
+        {"0.3.0-beta.2", true, false, {"0.4.0-beta.1", "0.3.0"}, "0.4.0-beta.1"},
+        {"0.3.0-beta.2", false, false, {"0.3.0-beta.3", "0.3.0"}, "0.3.0"},
+        {"0.3.0-beta.2",
+         false,
+         false,
+         {"0.3.0-beta.3", "0.2.0"},
+         ""}, // switched off: no beta, and never back
+        {"0.3.0", true, false, {"0.3.0-beta.3", "0.3.0"}, ""},
+        {"0.2.0", true, false, {"0.2.1!", "1.0.0-rc.1"}, ""},
+        {"0.2.3", false, true, {"0.2.2", "0.2.1"}, ""},       // dev never offers an older release
+        {"0.2.3", false, true, {"0.2.3", "0.2.2"}, "0.2.3"},  // dev is offered the finished release
+        {"0.2.3", true, true, {"0.2.3-beta.1", "0.2.2"}, ""}, // dev of stable is past its beta
+        {"0.2.3-beta.1", true, true, {"0.2.3-beta.1", "0.2.2"}, "0.2.3-beta.1"},
+        {"0.2.3-beta.1", false, true, {"0.2.3-beta.1", "0.2.2"}, ""}, // betas off on a dev beta
     };
     for (const Case& c : cases) {
         CAPTURE(c.installed);
         CAPTURE(c.betas);
+        CAPTURE(c.dev);
         std::string json = "[";
         for (const std::string& version : c.published) {
             json += (json.size() > 1 ? "," : "") + listed(version);
         }
         const ReleaseListResult list = parse_release_list(json + "]");
         REQUIRE(list.ok());
-        const LatestRelease* offer = release_to_offer(list.releases, c.installed, c.betas);
+        const LatestRelease* offer = release_to_offer(list.releases, c.installed, c.betas, c.dev);
         CHECK((offer != nullptr ? offer->version : std::string()) == c.offered);
+        if (c.dev) {
+            CHECK(release_to_leave_beta(list.releases, c.installed, true) == nullptr);
+        }
     }
     CHECK(parse_release_list(feed("")).error == FeedError::NotJson); // one release is not a list
 }

@@ -29,16 +29,18 @@ namespace etude::app::ui {
 
 struct LibraryFrame {
     Box search;                 // the search field
+    Box progress;               // the Progress page button
     Box get;                    // the free catalogues' button (their credits and the online switch)
     Box select;                 // the Select button (picks songs for the actions on many)
     Box view;                   // the view button: Grid, List or Shelves
     Box chips;                  // the chips row; empty while it steps aside
+    Box places;                 // fixed places row: Back, My songs/Inbox/Folders | Groups
     Box results;                // the cards
     Box keyboard;               // the on-screen keyboard, empty while it is down
     float keyboard_full = 0.0f; // its height once it is all the way up
-    // The results are one compact row beside the field, in the search row: get, select and view are
-    // empty then, but for a pick of "Same piece as another song" (`keep_chips`), whose way out takes the view's
-    // place.
+    // The results are one compact row beside the field, in the search row: progress, get, select
+    // and view are empty then, but for a pick of "Same piece as another song" (`keep_chips`), whose
+    // way out takes the view's place.
     bool strip = false;
     Box hint; // in the strip with a pick of "Same piece as another song": its instruction, left of the way out
 };
@@ -58,7 +60,9 @@ inline LibraryFrame library_frame(const Box& area, float u, float keyboard,
     const float hit = tok::kHit * u;
     const float gap = tok::kS2 * u;
     float y = area.y0 + gap;
-    f.search = {area.x0 + pad, y, area.x1 - pad - 3.0f * hit - 3.0f * gap, y + hit};
+    f.search = {area.x0 + pad, y, area.x1 - pad - 4.0f * hit - 4.0f * gap, y + hit};
+    f.progress = {area.x1 - pad - 4.0f * hit - 3.0f * gap, y,
+                  area.x1 - pad - 3.0f * hit - 3.0f * gap, y + hit};
     f.get = {area.x1 - pad - 3.0f * hit - 2.0f * gap, y, area.x1 - pad - 2.0f * hit - 2.0f * gap,
              y + hit};
     f.select = {area.x1 - pad - 2.0f * hit - gap, y, area.x1 - pad - hit - gap, y + hit};
@@ -83,7 +87,7 @@ inline LibraryFrame library_frame(const Box& area, float u, float keyboard,
         const float field_w = std::max(4.0f * hit, inner * kStripFieldShare);
         const float right = area.x1 - pad;
         f.search = {area.x0 + pad, y, area.x0 + pad + field_w, y + hit};
-        f.get = f.select = {right, y, right, y};
+        f.progress = f.get = f.select = {right, y, right, y};
         f.view = keep_chips ? Box{right - hit, y, right, y + hit} : Box{right, y, right, y};
         float strip_x1 = right;
         if (keep_chips) {
@@ -93,20 +97,30 @@ inline LibraryFrame library_frame(const Box& area, float u, float keyboard,
         }
         f.results = {f.search.x1 + gap, y, strip_x1, y + hit};
         f.chips = {area.x0 + pad, y + hit, area.x1 - pad, y + hit};
+        f.places = {area.x0, y + hit, area.x1, y + hit};
         f.keyboard_full = keyboard_height(area.w(), u, area.y1 - (y + hit));
         const float kb_h = f.keyboard_full * std::clamp(keyboard, 0.0f, 1.0f);
         f.keyboard = {area.x0, area.y1 - kb_h, area.x1, area.y1};
         return f;
     }
     y += hit + gap;
-    const float kb_room = area.y1 - y - (chips_aside ? 0.0f : hit + gap) - least_results;
+    const bool hide_bars = chips_aside && keyboard > 0.0f;
+    const bool hide_places = short_screen && keyboard > 0.0f;
+    const float bars_h = (hide_bars ? 0.0f : hit + gap) + (hide_places ? 0.0f : hit + gap);
+    const float kb_room = area.y1 - y - bars_h - least_results;
     f.keyboard_full = keyboard_height(area.w(), u, kb_room);
     const float kb_h = f.keyboard_full * std::clamp(keyboard, 0.0f, 1.0f);
-    if (!(chips_aside && keyboard > 0.0f)) {
+    if (!hide_bars) {
         f.chips = {area.x0 + pad, y, area.x1 - pad, y + hit};
         y += hit + gap;
     } else {
         f.chips = {area.x0 + pad, y, area.x1 - pad, y};
+    }
+    if (!hide_places) {
+        f.places = {area.x0, y, area.x1, y + hit};
+        y += hit + gap;
+    } else {
+        f.places = {area.x0, y, area.x1, y};
     }
     f.keyboard = {area.x0, area.y1 - kb_h, area.x1, area.y1};
     f.results = {area.x0, y, area.x1, std::max(y, area.y1 - kb_h)};
@@ -355,11 +369,11 @@ struct ScrollKeeper {
     }
     // After asking for `want_px`: `got_px` and `max_px` are what the scroll area says now.
     void restore_frame(float got_px, float max_px, float want_px, bool filling, bool finger,
-                       bool plain, float dt) {
+                       float dt) {
         restore_left_s -= dt;
         const bool reached = std::abs(got_px - want_px) < 1.0f;
         const bool cannot = max_px + 1.0f < want_px && !filling; // the list is whole and too short
-        if (finger || !plain || reached || cannot || restore_left_s <= 0.0f) {
+        if (finger || reached || cannot || restore_left_s <= 0.0f) {
             restore_left_s = 0.0f;
         }
     }

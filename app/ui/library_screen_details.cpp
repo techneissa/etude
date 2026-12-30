@@ -285,13 +285,18 @@ void LibraryScreen::draw_details(Kit& k, UiModel& model, LibraryPort& port, cons
         over_ = Over::None;
         return;
     }
+    if (!previewing_) {
+        previewing_ = true;
+        preview_sheet_t_ = 0.0;
+        port.request_preview(over_song_);
+    }
     const CatalogueSong& s = port.catalogue().song(over_song_);
     const float margin = k.s(lib_tok::kSidePad);
     const float w = std::min(k.s(lib_tok::kDetailsW), area.w() - 2.0f * margin);
     const float pad = k.s(tok::kS5);
     const float hit = k.s(tok::kHit);
-    float title_size = k.s(tok::kTitle);
     const float gap = k.s(tok::kS2);
+    const float label = k.s(tok::kLabel);
     const float most_h = std::min(k.s(lib_tok::kDetailsH), area.h() - 2.0f * margin);
     // The actions (Favourite, Groups, Rename, Composer, Add to Melodies) stack on the right, under
     // the close button, while the left keeps room for the song and the card is tall enough; else
@@ -303,54 +308,105 @@ void LibraryScreen::draw_details(Kit& k, UiModel& model, LibraryPort& port, cons
     const float stack_w = k.s(lib_tok::kDetailsStackW);
     const float stack_h = 2.0f * gap + static_cast<float>(kInStack + 1) * hit +
                           static_cast<float>(kInStack - 1) * k.s(tok::kHitGap) + pad;
-    // While the preview plays, the stack leaves it its full height or goes into the row.
-    const float preview_full = previewing_ ? k.s(tok::kS4) + k.s(lib_tok::kPreviewH) : 0.0f;
+    // The preview's height is always reserved so opening details or switching versions never jumps.
+    const float preview_full = k.s(tok::kS4) + k.s(lib_tok::kPreviewH);
     const bool side = w - 2.0f * pad - stack_w - k.s(tok::kS4) >= k.s(lib_tok::kDetailsLeastLeftW) &&
                       stack_h + preview_full <= most_h;
     const float left_w = side ? w - 2.0f * pad - stack_w - k.s(tok::kS4) : w - 2.0f * pad;
     // Without the stack the title's first line stops before the close button. A title of more
     // than three lines is set smaller, so the card keeps its room for the rest.
     const float first_w = side ? left_w : w - 2.0f * pad - hit;
-    // The lines that start beside the close button's face are the narrow ones.
-    const auto title_lines_of = [&](float size) -> const std::vector<std::string>& {
+    const auto title_lines_of = [&](const std::string& text,
+                                    float size) -> const std::vector<std::string>& {
         const float beside = gap + (hit + k.s(tok::kFace)) * 0.5f - pad;
         const float narrow = std::ceil(beside / (size * 1.25f) - 0.01f);
-        return wrapped_lines(k.bold, size, s.title, left_w, first_w,
+        return wrapped_lines(k.bold, size, text, left_w, first_w,
                              static_cast<std::size_t>(std::max(1.0f, narrow)));
     };
-    const std::vector<std::string>* title = &title_lines_of(title_size);
-    if (title->size() > 3) {
-        title_size = k.s(tok::kBody);
-        title = &title_lines_of(title_size);
+    const auto head_height_of = [&](std::size_t idx, float& out_title_size,
+                                    float& out_origin_h) -> float {
+        const CatalogueSong& song = port.catalogue().song(idx);
+        out_title_size = k.s(tok::kTitle);
+        const std::vector<std::string>* t = &title_lines_of(song.title, out_title_size);
+        if (t->size() > 3) {
+            out_title_size = k.s(tok::kBody);
+            t = &title_lines_of(song.title, out_title_size);
+        }
+        const float th = out_title_size * 1.25f * static_cast<float>(t->size());
+        by_line_.assign(song.composer.empty() ? std::string_view("Composer not known")
+                                              : std::string_view(song.composer));
+        by_line_ += " \xC2\xB7 ";
+        by_line_ += song.genre.empty() ? std::string_view("Other") : std::string_view(song.genre);
+        const std::vector<std::string>& comp = wrapped_lines(k.regular, label, by_line_, left_w);
+        const float ch = label * 1.4f + lines_height(label, comp.size() - 1);
+        origin_line(port.origin(idx), from_line_);
+        out_origin_h = from_line_.empty()
+                           ? 0.0f
+                           : wrapped_height(k, left_w, k.s(tok::kCaption), from_line_.c_str()) +
+                                 k.s(tok::kCaption) * 0.4f;
+        return th + ch + out_origin_h + gap;
+    };
+    if (piece_w_.unit != k.u) {
+        piece_w_.unit = k.u;
+        piece_w_.not_version = chip_width(k, icon::kClose, "Not a version of this piece", nullptr);
+        piece_w_.again = chip_width(k, icon::kUndo, "Group automatically again", nullptr);
+        piece_w_.same = chip_width(k, icon::kMerge, "Same piece as another song", nullptr);
     }
-    const std::vector<std::string>& lines = *title;
-    by_line_.assign(s.composer.empty() ? std::string_view("Composer not known")
-                                       : std::string_view(s.composer));
-    by_line_ += " \xC2\xB7 ";
-    by_line_ += s.genre.empty() ? std::string_view("Other") : std::string_view(s.genre);
+    const auto piece_rows_of = [&](std::size_t idx, bool is_versioned) -> int {
+        const CatalogueSong& song = port.catalogue().song(idx);
+        if (song.hash == 0) {
+            return 0;
+        }
+        const LibraryPort::VersionSaid vs = port.version_said(idx);
+        const float nw =
+            vs == LibraryPort::VersionSaid::Split || vs == LibraryPort::VersionSaid::Joined
+                ? piece_w_.again
+            : is_versioned ? piece_w_.not_version
+                           : 0.0f;
+        return nw > 0.0f && nw + gap + piece_w_.same > left_w ? 2 : 1;
+    };
+    const auto rows_height = [&](int count) -> float {
+        return count > 0 ? static_cast<float>(count) * hit +
+                               static_cast<float>(count - 1) * k.s(tok::kHitGap) + gap
+                         : 0.0f;
+    };
+    // Measure sibling versions first so `over_song_`'s wrapped lines and `from_line_` stay live
+    // after measuring, and the card's height and preview slot stay identical across versions.
+    const std::span<const std::uint32_t> versions = port.catalogue().versions_of(over_song_);
+    const bool versioned = !versions.empty();
+    float slot_head_h = 0.0f;
+    int slot_piece_rows = 0;
+    float slot_duet_h = 0.0f;
+    for (const std::uint32_t v : versions) {
+        if (v == over_song_) {
+            continue;
+        }
+        float sibling_ts = 0.0f;
+        float sibling_oh = 0.0f;
+        slot_head_h = std::max(slot_head_h, head_height_of(v, sibling_ts, sibling_oh));
+        slot_piece_rows = std::max(slot_piece_rows, piece_rows_of(v, true));
+        const CatalogueSong& vs = port.catalogue().song(v);
+        if (vs.duet && vs.hash != 0) {
+            slot_duet_h = hit + gap;
+        }
+    }
+    float title_size = k.s(tok::kTitle);
+    float origin_h = 0.0f;
+    const float own_head_h = head_height_of(over_song_, title_size, origin_h);
+    slot_head_h = std::max(slot_head_h, own_head_h);
+    const std::vector<std::string>& lines = title_lines_of(s.title, title_size);
     const std::vector<std::string>& composer_lines =
-        wrapped_lines(k.regular, k.s(tok::kLabel), by_line_, left_w);
-    // As tall as what it holds: the title, the composer line, the facts, the score, Play (and the
-    // row of actions beside it), the preview while it plays and the best runs (as many as fit);
-    // with the stack, at least that.
-    const float label = k.s(tok::kLabel);
+        wrapped_lines(k.regular, label, by_line_, left_w);
+    const std::string& from = from_line_;
     // The facts row and the score row; a card too short for them and the preview (800x480 at a
-    // large scale) leaves them out while the preview plays.
+    // large scale) leaves them out.
     const float facts_h = label * 1.4f + k.s(tok::kS4);
     // The player's practice choices for the song (its hands and speed), one row under the facts
     // when the history holds any.
     const SongPractice& practice = port.practice(over_song_);
     const float practice_h = label * 1.4f + k.s(tok::kS3);
     const float score_h = k.s(tok::kFace) + k.s(tok::kS4);
-    // A song downloaded from a catalogue: where from, its licence and the credit it asks for.
-    origin_line(port.origin(over_song_), from_line_);
-    const std::string& from = from_line_;
-    const float origin_h = from.empty()
-                               ? 0.0f
-                               : wrapped_height(k, left_w, k.s(tok::kCaption), from.c_str()) +
-                                     k.s(tok::kCaption) * 0.4f;
     // The versions of the piece, as chips on as many rows as they need.
-    const bool versioned = !port.catalogue().versions_of(over_song_).empty();
     const auto vchips =
         measure_version_chips(chip_widths_, k, port.catalogue(), over_song_, left_w, true);
     const auto vrows = static_cast<float>(vchips.plan.rows); // a dead gap apart, then the gap under
@@ -358,62 +414,71 @@ void LibraryScreen::draw_details(Kit& k, UiModel& model, LibraryPort& port, cons
     // The two actions about the piece (#213): taking the song out of its piece, or having the
     // files group it again, and "Same piece as another song". Chips in a row (two when they do not fit).
     const LibraryPort::VersionSaid said = port.version_said(over_song_);
-    const bool piece_actions = s.hash != 0;
     const char* not_text = said == LibraryPort::VersionSaid::Split ? "Group automatically again"
                            : versioned                               ? "Not a version of this piece"
                            : said == LibraryPort::VersionSaid::Joined ? "Group automatically again"
                                                                       : nullptr;
     const char* not_glyph = not_text != nullptr && not_text[0] == 'G' ? icon::kUndo : icon::kClose;
-    if (piece_w_.unit != k.u) {
-        piece_w_.unit = k.u;
-        piece_w_.not_version = chip_width(k, icon::kClose, "Not a version of this piece", nullptr);
-        piece_w_.again = chip_width(k, icon::kUndo, "Group automatically again", nullptr);
-        piece_w_.same = chip_width(k, icon::kMerge, "Same piece as another song", nullptr);
-    }
     const float not_w = not_text == nullptr ? 0.0f
                         : not_text[0] == 'G' ? piece_w_.again
                                              : piece_w_.not_version;
-    const int piece_rows =
-        !piece_actions ? 0
-                       : (not_text != nullptr && not_w + gap + piece_w_.same > left_w ? 2 : 1);
-    // Two rows of chips stand a dead gap apart.
-    const float piece_h = piece_rows > 0 ? static_cast<float>(piece_rows) * hit +
-                                               static_cast<float>(piece_rows - 1) * k.s(tok::kHitGap) + gap
-                                         : 0.0f;
+    const int piece_rows = piece_rows_of(over_song_, versioned);
+    slot_piece_rows = std::max(slot_piece_rows, piece_rows);
+    float slot_piece_h = rows_height(slot_piece_rows);
     // A duet: which player is practised, a row of its own that a short card keeps.
     const float duet_h = s.duet && s.hash != 0 ? hit + gap : 0.0f;
-    float fixed = pad * 2.0f + title_size * 1.25f * static_cast<float>(lines.size()) +
-                  label * 1.4f + lines_height(label, composer_lines.size() - 1) + origin_h + gap +
-                  versions_h + piece_h + duet_h + facts_h + practice_h + score_h + hit;
-    const float preview_want = previewing_ ? k.s(tok::kS4) + k.s(lib_tok::kPreviewH) : 0.0f;
+    slot_duet_h = std::max(slot_duet_h, duet_h);
+    float fixed = pad * 2.0f + slot_head_h + versions_h + slot_piece_h + slot_duet_h + facts_h +
+                  practice_h + score_h + hit;
     // A card too tall for the window (the small windows at a large scale, with the chips of
     // several versions) leaves out the facts and the score; if it is still too tall, the version
     // chips too (the card holds them): Play and the actions must stay on it.
-    const bool squeeze = (previewing_ && std::max(fixed, side ? stack_h : 0.0f) + k.s(tok::kS4) +
-                                                 k.s(lib_tok::kPreviewLeastH) >
-                                             most_h) ||
-                         fixed > most_h;
+    const bool squeeze =
+        (std::max(fixed, side ? stack_h : 0.0f) + k.s(tok::kS4) + k.s(lib_tok::kPreviewLeastH) >
+         most_h) ||
+        fixed > most_h;
     if (squeeze) {
         fixed -= facts_h + practice_h + score_h;
     }
     const bool chips_hidden = versioned && squeeze && fixed > most_h;
     if (chips_hidden) {
-        fixed -= versions_h;
+        // Without version chips on screen, drop sibling-version padding too so a small screen keeps
+        // room for the preview.
+        slot_head_h = own_head_h;
+        slot_piece_h = rows_height(piece_rows);
+        slot_duet_h = duet_h;
+        fixed = pad * 2.0f + slot_head_h + slot_piece_h + slot_duet_h + hit;
     }
-    const float runs_h = bests_.empty() ? 0.0f
-                                        : k.s(tok::kS4) + k.s(tok::kCaption) * 1.6f +
-                                              static_cast<float>(bests_.size()) * label * 1.7f;
+    const float top_h = std::max(fixed, side ? stack_h : 0.0f);
+    const float preview_want = most_h - top_h - k.s(tok::kS4) >= hit ? preview_full : 0.0f;
+    const std::size_t runs_count =
+        versioned && !chips_hidden ? std::max(bests_.size(), piece_bests_max_) : bests_.size();
+    const float runs_h = runs_count == 0 ? 0.0f
+                                         : k.s(tok::kS4) + k.s(tok::kCaption) * 1.6f +
+                                               static_cast<float>(runs_count) * label * 1.7f;
     // The song's sections as chips under Play, in at most kSectionRows rows.
     const SongSections* marked = s.hash != 0 ? model.sections.find(s.hash) : nullptr;
     const SectionChips& chips = section_chips(k, marked, w - 2.0f * pad);
-    const float sections_h =
-        chips.rows == 0 ? 0.0f
-                        : k.s(tok::kS3) + k.s(tok::kCaption) * 1.6f +
-                              static_cast<float>(chips.rows) * hit;
+    int section_rows = chips.rows;
+    if (versioned && !chips_hidden) {
+        for (const std::uint32_t v : versions) {
+            if (v == over_song_) {
+                continue;
+            }
+            const CatalogueSong& vs = port.catalogue().song(v);
+            if (const SongSections* sm = vs.hash != 0 ? model.sections.find(vs.hash) : nullptr) {
+                SectionChips sibling;
+                plan_section_chips(k, sm, w - 2.0f * pad, sibling);
+                section_rows = std::max(section_rows, sibling.rows);
+            }
+        }
+    }
+    const float sections_h = section_rows == 0 ? 0.0f
+                                               : k.s(tok::kS3) + k.s(tok::kCaption) * 1.6f +
+                                                     static_cast<float>(section_rows) * hit;
     // The preview, the sections and the runs go under the taller of the song's column and the
     // stack.
-    const float h = std::min(
-        most_h, std::max(fixed, side ? stack_h : 0.0f) + preview_want + sections_h + runs_h);
+    const float h = std::min(most_h, top_h + preview_want + sections_h + runs_h);
     const float x = area.cx() - w * 0.5f;
     const float y = area.y0 + std::max(margin, (area.h() - h) * 0.5f);
     ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -473,9 +538,11 @@ void LibraryScreen::draw_details(Kit& k, UiModel& model, LibraryPort& port, cons
             }
             break;
         case 4:
-            if (previewing_) {
-                stop_preview(k, port);
-            } else {
+            if (k.library_preview != nullptr) {
+                k.library_preview->restart();
+            }
+            preview_sheet_t_ = 0.0;
+            if (!previewing_) {
                 previewing_ = true; // with the sound as the last preview left it
                 port.request_preview(over_song_);
             }
@@ -514,16 +581,15 @@ void LibraryScreen::draw_details(Kit& k, UiModel& model, LibraryPort& port, cons
     }
     // The title, the composer and the genre.
     draw_details_head(k, dl, composer_lines, from, lines, title_size, tx, right, origin_h, cy);
-    // The versions: a tap on one shows that version here (and the card of the piece opens it).
+    cy = std::max(cy, y + pad + slot_head_h);
+    // The versions: a tap switches in place, keeping the preview open and steady.
     if (versioned && !chips_hidden) {
         const float rows_h = versions_h - gap;
         if (const std::optional<std::size_t> tapped =
                 draw_version_chips(k, port, over_song_, {tx, cy}, left_w, true, true)) {
-            if (previewing_) {
-                stop_preview(k, port); // it played the other version
+            if (*tapped != over_song_) {
+                switch_details_song(k, port, *tapped);
             }
-            open_details(port, *tapped);
-            return;
         }
         cy += rows_h + gap;
     }
@@ -536,9 +602,13 @@ void LibraryScreen::draw_details(Kit& k, UiModel& model, LibraryPort& port, cons
                           false)) {
                 if (not_text[0] == 'G') {
                     port.reset_versions(over_song_);
+                    await_versions_ = true;
+                    await_versions_serial_ = port.catalogue().versions_serial();
                     k.say_free("Grouped by the files again");
                 } else {
                     port.split_version(over_song_);
+                    await_versions_ = true;
+                    await_versions_serial_ = port.catalogue().versions_serial();
                     k.say_free("Taken out of its piece");
                 }
             }
@@ -560,14 +630,16 @@ void LibraryScreen::draw_details(Kit& k, UiModel& model, LibraryPort& port, cons
             query_.clear();
             return;
         }
-        cy += piece_h;
+        cy += slot_piece_h;
+    } else if (slot_piece_h > 0.0f) {
+        cy += slot_piece_h;
     }
     if (duet_h > 0.0f) {
         const float row_y = std::round(cy);
         draw_duet_choice(k, dl, port, over_song_, practice.duet,
                          {tx, row_y, tx + left_w, row_y + hit}, k.s(lib_tok::kPopoverW));
-        cy += duet_h;
     }
+    cy += slot_duet_h;
     // The facts and the practice choices, then the best score and the runs.
     if (!squeeze) {
         draw_details_facts(k, dl, s, practice, tx, cy);
@@ -616,7 +688,7 @@ void LibraryScreen::draw_details(Kit& k, UiModel& model, LibraryPort& port, cons
                       {bx, row_y}, preview_w, preview.on)) {
             act(kPreviewAt, {bx, row_y}, {preview_w, bh});
         }
-        long_press_tip(k, preview.text);
+        long_press_tip(k, "Restart preview");
         bx += preview_w + gap;
         for (int n = 0; n < kStacked && !side && !leave; ++n) {
             if (n == kPreviewAt) {
@@ -685,6 +757,7 @@ void LibraryScreen::draw_preview(Kit& k, UiModel& model, LibraryPort& port, ImVe
     }
     long_press_tip(k, preview_sheet_ ? "Falling notes" : "Sheet music");
     const SongOpening* opening = port.preview();
+    const bool loading = port.preview_loading();
     const float radius = k.s(tok::kRadiusMd);
     const auto message = [&](std::string_view line, bool paper) {
         if (!paper) {
@@ -695,23 +768,48 @@ void LibraryScreen::draw_preview(Kit& k, UiModel& model, LibraryPort& port, ImVe
                     paper ? ImVec4{0.25f, 0.25f, 0.28f, 1.0f} : col::kText2,
                     wrapped_lines(k.regular, ls, line, pw - 2.0f * gap));
     };
+    if (loading) {
+        // Switching versions: keep the previous version's frame on screen with no sound until the
+        // new version finishes loading.
+        if (preview_sheet_ && k.library_sheet != nullptr &&
+            (k.library_sheet->status() == SheetPreview::Status::Ready ||
+             k.library_sheet->holding())) {
+            audit::live(pos, {pos.x + pw, pos.y + h});
+            k.library_sheet->draw(dl, pos, {pos.x + pw, pos.y + h}, preview_sheet_t_, radius,
+                                  1.0f / k.fb_scale);
+            return;
+        }
+        if (!preview_sheet_ && k.library_preview != nullptr && opening != nullptr) {
+            ImGui::SetCursorScreenPos(pos);
+            if (k.library_preview->draw_held(k, pw, h)) {
+                return;
+            }
+        }
+    }
     if (opening == nullptr || k.library_preview == nullptr) {
         message(!waiting.empty()        ? waiting
                 : port.preview_failed() ? std::string_view("No notes to show")
-                                        : std::string_view("Reading the opening\xE2\x80\xA6"),
+                                        : std::string_view("Loading preview\xE2\x80\xA6"),
                 false);
         return;
     }
     LivePreview& lp = *k.library_preview;
-    lp.set_opening(opening, port.preview_keys());
+    lp.set_opening(opening, port.preview_keys(), port.preview_serial());
     if (preview_sheet_ && k.library_sheet != nullptr) {
-        // The loop runs on unseen, for its sound and its place; the score shows where it is.
-        const double t = lp.run_opening(k.now);
         SheetPreview& sheet = *k.library_sheet;
         const float space =
             std::max(k.s(lib_tok::kPreviewSheetLeastSpace), h / lib_tok::kPreviewSheetSpaces);
         sheet.want(port.preview_song(), (pw - 2.0f * gap) * k.fb_scale, space * k.fb_scale);
         sheet.update();
+        // While a newly chosen version's score is engraving, hold the previous score and wait to
+        // start the new version's clock so its cursor and audio begin together at bar 1.
+        double t = preview_sheet_t_;
+        if (sheet.holding()) {
+            lp.restart();
+        } else {
+            t = lp.run_opening(k.now);
+            preview_sheet_t_ = t;
+        }
         audit::live(pos, {pos.x + pw, pos.y + h});
         sheet.draw(dl, pos, {pos.x + pw, pos.y + h}, t, radius, 1.0f / k.fb_scale);
         if (sheet.status() == SheetPreview::Status::NoSheet) {
@@ -719,7 +817,7 @@ void LibraryScreen::draw_preview(Kit& k, UiModel& model, LibraryPort& port, ImVe
             why.format("No sheet music: %.*s", static_cast<int>(sheet.reason().size()),
                        sheet.reason().data());
             message(why.view(), true);
-        } else if (sheet.status() != SheetPreview::Status::Ready) {
+        } else if (sheet.status() != SheetPreview::Status::Ready && !sheet.holding()) {
             message("Engraving the score\xE2\x80\xA6", true);
         }
     } else {

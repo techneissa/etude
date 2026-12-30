@@ -68,11 +68,13 @@ void LibraryBinding::update_catalogues() {
         const CatalogueFile f = entry ? catalogues_->file(*entry) : CatalogueFile{};
         if (f.state == CatalogueFile::State::Ready || f.state == CatalogueFile::State::Kept) {
             preview_entry_key_ = 0;
+            preview_loading_ = true;
             SongLoadOptions o;
             o.abc_chords = library_.abc_chords();
             preview_opener_.request(catalogues_->file_path(*entry), std::move(o));
         } else if (f.state == CatalogueFile::State::Failed || f.state == CatalogueFile::State::None) {
             preview_entry_key_ = 0;
+            preview_loading_ = false;
             preview_failed_ = true;
         }
     }
@@ -244,6 +246,7 @@ void LibraryBinding::request_catalogue_preview(std::uint32_t entry) {
     preview_.reset();
     preview_song_.reset();
     preview_failed_ = false;
+    preview_loading_ = true;
     preview_entry_key_ = snap->keys[entry];
     catalogues_->preview(entry);
 }

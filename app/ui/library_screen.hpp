@@ -178,14 +178,12 @@ class LibraryScreen {
     void draw_chips(Kit& k, UiModel& model, LibraryCatalogue& cat, const Box& box);
     void draw_selection_bar(Kit& k, LibraryPort& port, const Box& box);
     void draw_results(Kit& k, UiModel& model, LibraryPort& port, const Box& box, bool compact);
-    // The places row at the top of the results: crumbs, the Inbox, collections and groups. Its
-    // height (0 when there is nothing to show).
-    float places_height(const Kit& k, const LibraryCatalogue& cat, BrowseView view) const;
-    void draw_places(Kit& k, LibraryPort& port, ImVec2 at, float width);
-    using PlaceChip = std::function<bool(const char* id, const char* glyph_text, std::string_view text,
-                                         const char* trail, bool on)>;
-    void draw_place_crumbs(Kit& k, LibraryCatalogue& cat, const PlaceChip& chip,
-                           std::optional<LibraryScope>& go, const float& x, float y);
+    // The fixed places bar (pinned Back on the left, My songs/Inbox/Folders | Groups in the middle)
+    // and the subfolder strip drawn inside a parent/nested folder's content.
+    void draw_places(Kit& k, LibraryPort& port, const Box& box);
+    float sub_places_height(const Kit& k, const LibraryCatalogue& cat) const;
+    void draw_sub_places(Kit& k, LibraryPort& port, ImVec2 at, float width);
+    void refresh_places_cache(const LibraryCatalogue& cat);
     // The buttons beside the search field: Get songs, Select and View (none while the strip is up).
     void draw_row_buttons(Kit& k, UiModel& model, const LibraryFrame& lay);
     // Grid and List. With `compact_results_` it is the one row beside the search field while the
@@ -327,6 +325,9 @@ class LibraryScreen {
     // Finds that song's index again; false when it has left the library.
     bool find_held_song(LibraryPort& port);
     void open_details(LibraryPort& port, std::size_t song);
+    // Switches to another version inside an open details card without closing or flashing the
+    // preview.
+    void switch_details_song(Kit& k, LibraryPort& port, std::size_t song);
     void start_name(LibraryPort& port, std::size_t song, Edit what);
     void start_text(Edit what, std::string_view text, Over back_to);
 
@@ -348,7 +349,18 @@ class LibraryScreen {
     const std::vector<std::size_t>& piece_of(LibraryPort& port, std::span<const std::size_t> cards);
     // Favourite for one card: sets or clears every version of its piece.
     void toggle_favourite(Kit& k, LibraryPort& port, std::size_t card);
-    void set_scope(LibraryCatalogue& cat, const LibraryScope& scope);
+    // Navigation stack: keeps the exact scope and scroll position to return to on Back.
+    struct PlaceEntry {
+        LibraryScope scope;
+        float scroll_dp = 0.0f;
+        float places_x_dp = 0.0f;
+        float sub_places_x_dp = 0.0f;
+    };
+    void apply_scope(LibraryCatalogue& cat, const LibraryScope& scope, float target_scroll_dp,
+                     float target_places_x, float target_sub_x);
+    void navigate_to(LibraryCatalogue& cat, const LibraryScope& scope, float unit);
+    void go_back(LibraryCatalogue& cat, float unit);
+    void open_progress_from_browse();
 
     bool open_ = false;
     ProgressPage progress_;
@@ -390,6 +402,8 @@ class LibraryScreen {
     MelodyAdded melody_added_;  // the settings' added list, parsed, and the text it was parsed from
     std::string melody_added_text_;
     std::vector<BestEntry> bests_;
+    std::size_t piece_bests_max_ =
+        0; // max bests across a piece's versions so switching keeps height
     ChipWidthCache chip_widths_;
     // The song waiting to be joined to another (its place and content hash, to find it again).
     std::optional<std::size_t> joining_;
@@ -436,6 +450,20 @@ class LibraryScreen {
     bool confirm_group_ = false;      // the confirmation deletes a group, not songs
     std::vector<std::string> folders_; // MoveTo's list, read as it opens
     std::vector<Crumb> crumbs_;
+    std::vector<PlaceEntry> back_stack_;
+    float last_scroll_dp_ = 0.0f;
+    float root_scroll_dp_ = 0.0f;
+    float progress_return_scroll_dp_ = 0.0f;
+    bool progress_from_browse_ = false;
+    bool scoped_ = false;         // last frame's scope was not All (for back())
+    bool pending_back_ = false;   // back() requested popping a folder/Inbox/group scope
+    bool refresh_next_ = false;   // apply a player edit or reopen on the next draw
+    bool await_versions_ = false; // wait for manual join/split/reset version pass
+    std::uint64_t await_versions_serial_ = 0;
+    std::vector<LibraryPlace> places_cache_;
+    std::uint64_t places_cache_version_ = ~std::uint64_t{0};
+    std::size_t places_cache_inbox_ = ~std::size_t{0};
+    std::size_t places_cache_groups_ = ~std::size_t{0};
     float list_scroll_ = 0.0f; // a long popover list's scroll
     std::vector<float> list_tops_; // and the top of each of its rows
     // `words_extra`'s answers, by song.
@@ -468,9 +496,11 @@ class LibraryScreen {
     };
     std::vector<Sideways> sideways_;
     float places_x_ = 0.0f;
+    float sub_places_x_ = 0.0f;
     ScrollDrag side_drag_;
-    int side_touch_ = -1; // the shelf being dragged (kPlacesRow: the places row), -1 none
+    int side_touch_ = -1; // the shelf being dragged (kPlacesRow / kSubPlacesRow), -1 none
     static constexpr int kPlacesRow = 1 << 20;
+    static constexpr int kSubPlacesRow = (1 << 20) + 1;
     // The Filters popover's rows count down from here: below 0, so the results (drawn before the
     // popover) do not drop their drag.
     static constexpr int kFilterRow = -2;
@@ -484,10 +514,11 @@ class LibraryScreen {
     // The A to Z index.
     int alpha_slot_ = -1; // the letter under the finger while it is held
 
-    // The preview of the opening bars in the details.
+    // The preview of the song in the details.
     bool previewing_ = false;
     bool preview_sound_ = false; // off until turned on; kept from one preview to the next
     bool preview_sheet_ = false; // shown as sheet music, not falling notes
+    double preview_sheet_t_ = 0.0; // last sheet cursor position, held while switching versions
 
     // Get songs: the catalogue song the details are about (by its key, found again each frame),
     // and where the credits go back to.

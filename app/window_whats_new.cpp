@@ -41,7 +41,7 @@ void WindowState::start_whats_new() {
         show_when_idle(kWhatsNewDemoVersion, whats_new_demo_notes(opt.whats_new_demo));
         return;
     }
-    if (!saved_demo && developer_run(opt)) {
+    if (!saved_demo && (developer_run(opt) || etude::app_is_dev_build())) {
         return;
     }
     const std::string current(saved_demo ? "0.1.2" : etude::app_version());

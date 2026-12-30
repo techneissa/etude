@@ -90,23 +90,27 @@ struct ReleaseListResult {
 // that would be refused alone is left out.
 ReleaseListResult parse_release_list(std::string_view json);
 
-// The release to offer a player who runs `installed`: the newest of `releases` that is newer than it,
-// a beta only with `betas` on. Null when there is none; a player who turned betas off while running one
-// is offered the way back to a stable release by release_to_leave_beta.
+// The release to offer a player who runs `installed`: the newest of `releases` that is newer than
+// it, a beta only with `betas` on. Null when there is none; a player who turned betas off while
+// running one is offered the way back to a stable release by release_to_leave_beta. With
+// `installed_dev`, `installed` is an unreleased build of that version, so the finished release of
+// the same version is offered once out, while older versions never are.
 const LatestRelease* release_to_offer(std::span<const LatestRelease> releases,
-                                      std::string_view installed, bool betas);
+                                      std::string_view installed, bool betas,
+                                      bool installed_dev = false);
 
-// For a player who runs a beta with "Beta versions" off and has no newer stable release to move to: the
-// newest stable release older than the beta, the way back to stable. Null for a stable `installed`, or
-// when no stable release is older.
+// For a player who runs a beta with "Beta versions" off and has no newer stable release to move to:
+// the newest stable release older than the beta, the way back to stable. Null for a stable or
+// unreleased dev `installed`, or when no stable release is older.
 const LatestRelease* release_to_leave_beta(std::span<const LatestRelease> releases,
-                                           std::string_view installed);
+                                           std::string_view installed, bool installed_dev = false);
 
 // The releases to list for a player who runs `installed`, newest first, at most `max`: stable ones,
-// betas too with `betas` on, and the installed one whatever it is. A version is listed once.
+// betas too with `betas` on, and the installed one whatever it is (not when `installed_dev`). A
+// version is listed once.
 std::vector<const LatestRelease*> release_choices(std::span<const LatestRelease> releases,
                                                   std::string_view installed, bool betas,
-                                                  std::size_t max);
+                                                  std::size_t max, bool installed_dev = false);
 
 // The asset called `name`, or null.
 const ReleaseAsset* find_release_asset(const LatestRelease& release, std::string_view name);

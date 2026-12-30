@@ -81,13 +81,19 @@ std::string network_tile_detail(Kit& k, const NetworkView& view, float room) {
     switch (view.state) {
     case ShareState::Checking:
         return "Checking";
+    case ShareState::SettingUp:
+        return "Setting up...";
     case ShareState::NotSetUp:
-        return "Set up with the Pi";
+        return "Not set up";
+    case ShareState::Failed:
+        return view.reason.empty() ? "Could not set up" : view.reason;
+    case ShareState::Unavailable:
+        return view.reason.empty() ? "Only on a Raspberry Pi" : view.reason;
     case ShareState::Shared:
         break;
     }
-    const std::string full = "Shared as etude \u00b7 " + share_windows_address();
-    return label_width(k.regular, k.s(tok::kBody), full.c_str()) <= room ? full : "Shared as etude";
+    const std::string full = "Shared as Etude \u00b7 " + share_windows_address();
+    return label_width(k.regular, k.s(tok::kBody), full.c_str()) <= room ? full : "Shared as Etude";
 }
 
 std::string usb_tile_detail(const UsbView& v) {
@@ -115,31 +121,60 @@ float network_sheet_text(Kit& k, ImDrawList* dl, const NetworkView& v, ImVec2 at
                  LabelAlign::Left, ink, text);
         at.y += title_h + k.s(tok::kS2);
     };
-    if (v.state == ShareState::Shared) {
-        title("Shared as etude", col::kAccent);
+    const std::string user = v.user.empty() ? std::string(kShareName) : v.user;
+    switch (v.state) {
+    case ShareState::Shared:
+        title("Shared as Etude", col::kAccent);
         at.y += labelled_line(k, dl, at, room, "Windows", share_windows_address());
         at.y += labelled_line(k, dl, at, room, "Mac and Linux", share_smb_address());
+        if (!v.password.empty()) {
+            at.y += labelled_line(k, dl, at, room, "Password (shown once)", v.password);
+            const std::string note =
+                "Sign in as " + user +
+                " with this password. Write it down; it is shown only once. Songs you drop "
+                "in appear in the library.";
+            at.y += wrapped_text(k, dl, at, room, size, col::kText2, note.c_str());
+        } else {
+            const std::string note =
+                "Sign in as " + user +
+                " with the share password. Songs you drop in appear in the library.";
+            at.y += wrapped_text(k, dl, at, room, size, col::kText2, note.c_str());
+        }
+        break;
+    case ShareState::SettingUp:
+        title("Setting up...", col::kText);
+        at.y += wrapped_text(
+            k, dl, at, room, size, col::kText2,
+            "Turning on the network folder for your home network. This takes a few seconds.");
+        break;
+    case ShareState::NotSetUp:
+        title("Not set up", col::kText);
+        at.y += wrapped_text(
+            k, dl, at, room, size, col::kText2,
+            "Share your Songs folder on your home network so you can copy songs from a computer. "
+            "Only your home network can reach it, with a password.");
+        break;
+    case ShareState::Failed:
+        title("Could not set up", col::kWarning);
+        at.y += wrapped_text(k, dl, at, room, size, col::kText,
+                             v.reason.empty() ? "The network folder could not be set up."
+                                              : v.reason.c_str());
+        if (v.can_setup) {
+            at.y += k.s(tok::kS2);
+            at.y += wrapped_text(k, dl, at, room, size, col::kText2,
+                                 "Tap Try again once the problem is fixed.");
+        }
+        break;
+    case ShareState::Unavailable:
+        title("Network folder", col::kText);
         at.y += wrapped_text(k, dl, at, room, size, col::kText2,
-                             "Sign in as etude with the password the setup gave. Songs you drop "
-                             "in appear in the library.");
-    } else if (v.state == ShareState::Checking) {
+                             v.reason.empty()
+                                 ? "The network folder is shared by a Raspberry Pi running Etude."
+                                 : v.reason.c_str());
+        break;
+    case ShareState::Checking:
         title("Checking", col::kText);
-    } else {
-        title("Set up with the Pi", col::kText);
-        at.y += wrapped_text(k, dl, at, room, size, col::kText2,
-                             "On the Pi, in the etude folder, run this one command. It asks "
-                             "for a password. Then songs you drop into the shared folder appear "
-                             "in the library.") +
-                k.s(tok::kS3);
-        const float inset = k.s(tok::kS3);
-        const std::vector<std::string>& command =
-            wrapped_lines(k.bold, size, kShareSetupCommand, room - 2.0f * inset);
-        const float box_h = std::max(k.s(tok::kHit), lines_height(size, command.size()) + inset);
-        dl->AddRectFilled({at.x, at.y}, {at.x + room, at.y + box_h}, u32(col::kRaised),
-                          k.s(tok::kRadiusControl));
-        label_lines(k, dl, k.bold, size, {at.x + inset, at.y, at.x + room - inset, at.y + box_h},
-                    LabelAlign::Left, col::kText, command);
-        at.y += box_h;
+        break;
     }
     return at.y - top;
 }
@@ -148,22 +183,58 @@ float network_sheet_text(Kit& k, ImDrawList* dl, const NetworkView& v, ImVec2 at
 
 void draw_network_sheet(Kit& k, SourcesPort& port, ImVec2 origin, float w, float body_h) {
     ImDrawList* dl = ImGui::GetWindowDrawList();
+    const NetworkView& v = port.network();
+    const bool has_action =
+        v.can_setup && (v.state == ShareState::Shared || v.state == ShareState::NotSetUp ||
+                        v.state == ShareState::Failed);
     const SubviewGeometry g =
-        titled_view(k, dl, origin, w, body_h, false, "Network folder", col::kText);
+        titled_view(k, dl, origin, w, body_h, has_action, "Network folder", col::kText);
     if (back_chip(k, origin, g)) {
+        port.clear_network_password();
         port.set_open(SourcesSheet::None);
+    }
+    if (has_action) {
+        const char* label = v.state == ShareState::Shared     ? "New password"
+                            : v.state == ShareState::NotSetUp ? "Turn on"
+                                                              : "Try again";
+        const char* icon_name = v.state == ShareState::NotSetUp ? icon::kDrive : icon::kReset;
+        const float action_w = std::max(g.action.w, chip_width(k, icon_name, label));
+        const float lift = (g.action.h - k.s(tok::kHit)) * 0.5f;
+        ChipOpts action;
+        action.icon = icon_name;
+        action.width = action_w;
+        action.on = v.state != ShareState::Shared;
+        if (chip(k, "##network_action", label,
+                 {origin.x + w - action_w, origin.y + g.action.y + lift}, action)) {
+            if (v.state == ShareState::Shared) {
+                port.reset_network_password();
+            } else {
+                port.setup_network_share();
+            }
+        }
     }
     const Box body = box_at(origin, g.body);
     const float pad = k.s(tok::kS4);
+    ImGui::SetCursorScreenPos({body.x0, body.y0});
+    ImGui::BeginChild("##network-body", {body.w(), body.h()}, ImGuiChildFlags_None,
+                      ImGuiWindowFlags_NoBackground);
+    ImDrawList* cdl = ImGui::GetWindowDrawList();
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    const float card_w = ImGui::GetContentRegionAvail().x;
     // The words go on the front channel and the card behind them, as tall as they came out.
-    dl->ChannelsSplit(2);
-    dl->ChannelsSetCurrent(1);
-    const float text_h = network_sheet_text(k, dl, port.network(), {body.x0 + pad, body.y0 + pad},
-                                            body.w() - 2.0f * pad);
-    dl->ChannelsSetCurrent(0);
-    card(k, dl, {body.x0, body.y0}, {body.x1, std::min(body.y1, body.y0 + text_h + 2.0f * pad)},
-         k.s(tok::kRadiusCard), col::kFill, ImDrawFlags_RoundCornersAll, 0.0f);
-    dl->ChannelsMerge();
+    cdl->ChannelsSplit(2);
+    cdl->ChannelsSetCurrent(1);
+    const float text_h =
+        network_sheet_text(k, cdl, v, {at.x + pad, at.y + pad}, card_w - 2.0f * pad);
+    const float card_h = text_h + 2.0f * pad;
+    cdl->ChannelsSetCurrent(0);
+    card(k, cdl, at, {at.x + card_w, at.y + card_h}, k.s(tok::kRadiusCard), col::kFill,
+         ImDrawFlags_RoundCornersAll, 0.0f);
+    cdl->ChannelsMerge();
+    ImGui::SetCursorScreenPos(at);
+    ImGui::Dummy({card_w, card_h});
+    drag_scroll(k);
+    ImGui::EndChild();
 }
 
 namespace {

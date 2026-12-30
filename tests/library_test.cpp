@@ -1062,3 +1062,61 @@ TEST_CASE("play summariser: sliced rebuild and incremental runs match summarise_
     CHECK(s.caught_up(other.size()));
     check_matches(s.plays(), other);
 }
+
+TEST_CASE("library places: Main, Inbox, folders (folded) and groups stay in one fixed order") {
+    std::vector<LibraryPlace> places{
+        {LibraryPlaceKind::Group, "Zebra", {}, 20, 3, 1},
+        {LibraryPlaceKind::Folder, "Traditional Songs", "Traditional Songs", 0, 66, 0},
+        {LibraryPlaceKind::Inbox, "Inbox", {}, 0, 0, 0},
+        {LibraryPlaceKind::Folder, "classical", "classical", 0, 4, 0},
+        {LibraryPlaceKind::Main, "My songs", {}, 0, 0, 0},
+        {LibraryPlaceKind::Group, "Alpha", {}, 10, 5, 0},
+        {LibraryPlaceKind::Folder, "Études", "Études", 0, 2, 0},
+    };
+    sort_library_places(places);
+    std::vector<std::string> got;
+    for (const LibraryPlace& p : places) {
+        got.push_back(p.name);
+    }
+    CHECK(got == std::vector<std::string>{"My songs", "Inbox", "classical", "Études",
+                                          "Traditional Songs", "Alpha", "Zebra"});
+
+    std::vector<std::string> folders{"Traditional Songs", "Folk/Dutch", "Inbox", "classical", ""};
+    sort_folder_paths(folders);
+    CHECK(folders ==
+          std::vector<std::string>{"", "Inbox", "classical", "Folk/Dutch", "Traditional Songs"});
+
+    CHECK(in_inbox("Inbox", false));
+    CHECK(in_inbox("Inbox/Sub", false));
+    CHECK(in_inbox("Classical", true));
+    CHECK_FALSE(in_inbox("Classical", false));
+}
+
+TEST_CASE("library view: a background scan or download does not reorder a frozen list") {
+    Fixture f;
+    f.library.items = {song(1, "Bravo", 3, false, 8), song(2, "Delta", 3, false, 8)};
+    f.cat.library_changed();
+    REQUIRE(f.cat.sync(f.library, f.runs, f.prefs));
+    f.cat.update_view(20000, 1.0);
+    REQUIRE(f.cat.shown().size() == 2);
+    CHECK(f.cat.song(f.cat.shown()[0]).title == "Bravo");
+    CHECK(f.cat.song(f.cat.shown()[1]).title == "Delta");
+
+    f.cat.set_order_frozen(true);
+    // A new song lands alphabetically before Bravo during a rescan/download.
+    f.library.items.insert(f.library.items.begin(), song(3, "Alpha", 3, false, 8));
+    f.cat.library_changed();
+    REQUIRE(f.cat.sync(f.library, f.runs, f.prefs));
+    f.cat.update_view(20000, 2.0);
+    REQUIRE(f.cat.shown().size() == 2);
+    CHECK(f.cat.song(f.cat.shown()[0]).title == "Bravo");
+    CHECK(f.cat.song(f.cat.shown()[1]).title == "Delta");
+
+    // A player-initiated refresh brings the new song into its sorted place.
+    f.cat.refresh_order();
+    f.cat.update_view(20000, 3.0);
+    REQUIRE(f.cat.shown().size() == 3);
+    CHECK(f.cat.song(f.cat.shown()[0]).title == "Alpha");
+    CHECK(f.cat.song(f.cat.shown()[1]).title == "Bravo");
+    CHECK(f.cat.song(f.cat.shown()[2]).title == "Delta");
+}
