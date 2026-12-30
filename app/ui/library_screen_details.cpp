@@ -476,8 +476,7 @@ void LibraryScreen::draw_details(Kit& k, UiModel& model, LibraryPort& port, cons
             if (previewing_) {
                 stop_preview(k, port);
             } else {
-                previewing_ = true;
-                preview_sound_ = false; // muted until asked
+                previewing_ = true; // with the sound as the last preview left it
                 port.request_preview(over_song_);
             }
             break;
@@ -660,8 +659,8 @@ void LibraryScreen::draw_preview(Kit& k, UiModel& model, LibraryPort& port, ImVe
     const float hit = k.s(tok::kHit);
     const float gap = k.s(tok::kS2);
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    // The sound (off at first) and the sheet music switch beside the picture: one over the other
-    // where it is tall enough, else side by side.
+    // The sound (off until turned on, then as the last preview left it) and the sheet music switch
+    // beside the picture: one over the other where it is tall enough, else side by side.
     const bool stacked = h >= 2.0f * hit + gap;
     const float pw = w - (stacked ? hit + gap : 2.0f * (hit + gap));
     const ImVec2 sound_c{pos.x + w - hit * 0.5f, pos.y + hit * 0.5f};

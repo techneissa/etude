@@ -486,7 +486,7 @@ class LibraryScreen {
 
     // The preview of the opening bars in the details.
     bool previewing_ = false;
-    bool preview_sound_ = false;
+    bool preview_sound_ = false; // off until turned on; kept from one preview to the next
     bool preview_sheet_ = false; // shown as sheet music, not falling notes
 
     // Get songs: the catalogue song the details are about (by its key, found again each frame),

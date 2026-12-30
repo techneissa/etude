@@ -65,9 +65,8 @@ void LibraryScreen::open_get(LibraryPort& port, std::uint32_t entry) {
     get_key_ = snap->keys[entry];
     get_entry_ = entry;
     over_ = Over::Get;
-    // The preview plays at once, silent until its sound is turned on.
+    // The preview plays at once, with the sound as the last preview left it (off at first).
     previewing_ = true;
-    preview_sound_ = false;
     port.request_catalogue_preview(entry);
 }
 
