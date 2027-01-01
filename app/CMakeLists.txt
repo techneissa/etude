@@ -144,9 +144,9 @@ endforeach()
 set(brand_github_source ${CMAKE_CURRENT_BINARY_DIR}/embedded_brand_github.cpp)
 etude_embed_file(${CMAKE_CURRENT_SOURCE_DIR}/assets/brands/github-mark.svg embedded_brand_github
                    ${brand_github_source})
-set(brand_coffee_source ${CMAKE_CURRENT_BINARY_DIR}/embedded_brand_coffee.cpp)
-etude_embed_file(${CMAKE_CURRENT_SOURCE_DIR}/assets/brands/bmc-logo-yellow.png embedded_brand_coffee
-                   ${brand_coffee_source})
+set(brand_kofi_source ${CMAKE_CURRENT_BINARY_DIR}/embedded_brand_kofi.cpp)
+etude_embed_file(${CMAKE_CURRENT_SOURCE_DIR}/assets/brands/kofi-mark.svg embedded_brand_kofi
+                   ${brand_kofi_source})
 # The song sources' and song sites' own logos (assets/brands/README.md), for the Song Sources and
 # Find Songs on the Web pages.
 set(source_logo_sources)
@@ -168,7 +168,7 @@ etude_embed_melodies(${CMAKE_CURRENT_SOURCE_DIR}/assets/melodies ${melodies_sour
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${ETUDE_FONT_FILE}
                                        ${CMAKE_CURRENT_SOURCE_DIR}/assets/upload/index.html
                                        ${CMAKE_CURRENT_SOURCE_DIR}/assets/brands/github-mark.svg
-                                       ${CMAKE_CURRENT_SOURCE_DIR}/assets/brands/bmc-logo-yellow.png
+                                       ${CMAKE_CURRENT_SOURCE_DIR}/assets/brands/kofi-mark.svg
                                        ${icon_inputs}
                                                                ${ETUDE_FONT_REGULAR_FILE}
                                                                ${ETUDE_FONT_MUSIC_FILE}
@@ -484,7 +484,7 @@ endif()
 # Generated, so kept out of the warning flags.
 add_library(etude_font OBJECT ${font_source} ${font_regular_source} ${music_font_source}
   ${script_font_source} ${arabic_font_source} ${icons_source}
-  ${icon_sources} ${brand_github_source} ${brand_coffee_source} ${source_logo_sources}
+  ${icon_sources} ${brand_github_source} ${brand_kofi_source} ${source_logo_sources}
   ${melodies_source})
 target_compile_features(etude_font PRIVATE cxx_std_20)
 target_sources(etude PRIVATE $<TARGET_OBJECTS:etude_font>)

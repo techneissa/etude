@@ -19,7 +19,7 @@
 
 namespace etude::app {
 std::span<const unsigned char> embedded_brand_github();
-std::span<const unsigned char> embedded_brand_coffee();
+std::span<const unsigned char> embedded_brand_kofi();
 std::span<const unsigned char> embedded_logo_mutopia(); // SVG
 std::span<const unsigned char> embedded_logo_openscore();
 std::span<const unsigned char> embedded_logo_dcmlab();
@@ -34,9 +34,7 @@ namespace etude::app::ui {
 
 namespace {
 
-// The Buy Me a Coffee tile's corners, as a share of its side (the app's own links to it round it
-// the same way).
-constexpr float kCoffeeRound = 0.22f;
+// Brand texture cache (one per Brand value).
 
 struct Cached {
     SDL_Texture* texture = nullptr;
@@ -118,11 +116,34 @@ Picture fitted(Picture p, int px) {
     return p;
 }
 
+// Full-colour SVG rendered into a square of `px` pixels on a transparent background.
+Picture render_colour_mark(std::span<const unsigned char> svg, int px) {
+    Picture out;
+    const auto doc = lunasvg::Document::loadFromData(
+        reinterpret_cast<const char*>(svg.data()), svg.size());
+    if (!doc) {
+        return out;
+    }
+    const lunasvg::Bitmap bitmap = doc->renderToBitmap(px, px, 0x00000000u);
+    if (bitmap.isNull()) {
+        return out;
+    }
+    out.w = px;
+    out.h = px;
+    out.pixels.resize(static_cast<std::size_t>(px) * static_cast<std::size_t>(px));
+    for (int row = 0; row < px; ++row) {
+        std::copy_n(bitmap.data() + row * bitmap.stride(), static_cast<std::size_t>(px) * 4,
+                    reinterpret_cast<std::uint8_t*>(out.pixels.data()) +
+                        static_cast<std::size_t>(row) * static_cast<std::size_t>(px) * 4);
+    }
+    return out;
+}
+
 Picture picture_for(Brand brand, int px) {
     if (brand == Brand::GitHub) {
         return render_mark(embedded_brand_github(), px);
     }
-    return fitted(decode_png(embedded_brand_coffee()), px);
+    return render_colour_mark(embedded_brand_kofi(), px);
 }
 
 Picture icon_picture(etude::IconColour colour, int px) {
@@ -310,12 +331,7 @@ void draw_brand(const Kit& k, ImDrawList* dl, Brand brand, ImVec2 centre, float 
     const float y0 = std::round((centre.y - edge * 0.5f) * fb) / fb;
     const ImTextureRef ref(static_cast<ImTextureID>(reinterpret_cast<std::intptr_t>(tex)));
     const ImU32 colour = brand == Brand::GitHub ? u32(tint) : u32({1, 1, 1, 1});
-    if (brand == Brand::BuyMeACoffee) {
-        dl->AddImageRounded(ref, {x0, y0}, {x0 + edge, y0 + edge}, {0, 0}, {1, 1}, colour,
-                            edge * kCoffeeRound);
-    } else {
-        dl->AddImage(ref, {x0, y0}, {x0 + edge, y0 + edge}, {0, 0}, {1, 1}, colour);
-    }
+    dl->AddImage(ref, {x0, y0}, {x0 + edge, y0 + edge}, {0, 0}, {1, 1}, colour);
 }
 
 void draw_app_icon(const Kit& k, ImDrawList* dl, etude::IconColour colour, IconSlot slot,

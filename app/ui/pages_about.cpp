@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The About page: one row with the app's icon, its name and version and the links (GitHub and Buy
-// Me a Coffee), the Updates in two boxes, and the row of icon colours. The Updates are the status
+// The About page: one row with the app's icon, its name and version and the links (GitHub and
+// Ko-fi), the Updates in two boxes, and the row of icon colours. The Updates are the status
 // box (one status line, what is new in an update that is out and its button, a failure's short line
 // with its (!) for the whole reason) and the settings box (the switches for the daily check and for
 // beta versions, "Check now" and when the last check was); side by side in a wide window, else one
@@ -203,11 +203,11 @@ std::string draw_links(Kit& k, ImVec2 origin, const AboutTop& g) {
     const Box coffee_face{coffee.cx() - face_h * 0.5f, coffee.cy() - face_h * 0.5f,
                           coffee.cx() + face_h * 0.5f, coffee.cy() + face_h * 0.5f};
     if (link_area(k, "##about_coffee", coffee, coffee_face, &st)) {
-        tapped_url = std::string(kBuyMeACoffeeUrl);
+        tapped_url = std::string(kKoFiUrl);
     }
     audit::note("##about_coffee", {coffee_face.x0, coffee_face.y0},
                 {coffee_face.x1, coffee_face.y1});
-    draw_brand(k, dl, Brand::BuyMeACoffee, centre_of(coffee_face), k.s(about_tok::kCup), col::kText);
+    draw_brand(k, dl, Brand::KoFi, centre_of(coffee_face), k.s(about_tok::kCup), col::kText);
     return tapped_url;
 }
 

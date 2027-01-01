@@ -4,7 +4,7 @@
 //
 // Rules:
 // - From the top, at every window size: one row with the app's icon, its name and its version line
-//   at the left and the links (the GitHub mark with its owner's name, and the Buy Me a Coffee cup)
+//   at the left and the links (the GitHub mark with its owner's name, and the Ko-fi cup)
 //   at the right end; then the Updates card. Where the words do not fit whole beside the links, the
 //   links go under the icon and the words, centred.
 // - Every link is at least `tok::kHit` wide and tall, with at least `tok::kHitGap` between them,
@@ -45,7 +45,7 @@ inline constexpr float kTop = tok::kS2;     // above the icon
 inline constexpr float kNameH = tok::kTitle * phone_tok::kLineRatio;
 inline constexpr float kVersionH = tok::kBody * phone_tok::kLineRatio;
 inline constexpr float kMark = 22.0f;       // the GitHub mark drawn in its link
-inline constexpr float kCup = 28.0f;        // the Buy Me a Coffee tile drawn in its link
+inline constexpr float kCup = 28.0f;        // the Ko-fi mark drawn in its link
 inline constexpr float kLinkGap = tok::kS3; // between the links (past the dead gap)
 inline constexpr float kStatusH = tok::kHit + tok::kS2;
 inline constexpr float kBarH = 6.0f;        // a download's bar

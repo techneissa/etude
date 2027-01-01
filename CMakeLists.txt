@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 # Always the next release's version: bumped right after a release (or on the first change after it),
 # so every build tested before a release shows the same number the release tag gets.
-project(etude VERSION 0.3.0 LANGUAGES C CXX)
+project(etude VERSION 0.3.1 LANGUAGES C CXX)
 # "" for a stable release, "-beta.N" (N from 1) for a beta. The app's version, and the release tag
 # after its "v", is the project version followed by this.
 set(ETUDE_VERSION_SUFFIX "")

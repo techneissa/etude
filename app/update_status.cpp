@@ -237,8 +237,8 @@ std::string link_title(std::string_view url) {
     if (url == kRepositoryUrl) {
         return "Etude on GitHub";
     }
-    if (url == kBuyMeACoffeeUrl) {
-        return "Buy Me a Coffee";
+    if (url == kKoFiUrl) {
+        return "Ko-fi";
     }
     if (url.find("/releases/") != std::string_view::npos) {
         return "Release notes";

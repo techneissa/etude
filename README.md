@@ -17,7 +17,6 @@ Free and open source. Made for touch first; a touch screen of 15 inches or large
 [![release](https://img.shields.io/github/v/release/techneissa/etude)](https://github.com/techneissa/etude/releases)
 [![stars](https://img.shields.io/github/stars/techneissa/etude)](https://github.com/techneissa/etude/stargazers)
 
-<a href="https://buymeacoffee.com/techneissa"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee" height="40"></a>
 <a href="https://ko-fi.com/P3E528MZS0"><img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Support me on Ko-fi" height="40"></a>
 
 </div>

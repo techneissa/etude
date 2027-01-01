@@ -241,7 +241,7 @@ std::unique_ptr<etude::app::ui::AboutPort> make_about_port(const WindowOptions& 
     if (opt.about_link == "github") {
         port->set_link_sheet(std::string(etude::kRepositoryUrl));
     } else if (opt.about_link == "coffee") {
-        port->set_link_sheet(std::string(etude::kBuyMeACoffeeUrl));
+        port->set_link_sheet(std::string(etude::kKoFiUrl));
     } else if (opt.about_link == "release") {
         port->set_link_sheet(port->update().release_page.empty()
                                  ? "https://github.com/techneissa/etude/releases/tag/v1.1.0"

@@ -21,7 +21,7 @@
 namespace etude {
 
 inline constexpr std::string_view kRepositoryUrl = "https://github.com/techneissa/etude";
-inline constexpr std::string_view kBuyMeACoffeeUrl = "https://buymeacoffee.com/techneissa";
+inline constexpr std::string_view kKoFiUrl = "https://ko-fi.com/P3E528MZS0";
 inline constexpr std::string_view kLatestReleaseUrl =
     "https://api.github.com/repos/techneissa/etude/releases/latest";
 // The newest releases, pre-releases among them, which `releases/latest` never answers with.

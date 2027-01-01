@@ -1,7 +1,7 @@
 # Brand marks
 
 The marks of other projects, shown to name them and link to them: two beside the About page's links
-to the project's GitHub page and its Buy Me a Coffee page, and eight on the Song Sources and Find
+to the project's GitHub page and its Ko-fi page, and eight on the Song Sources and Find
 Songs on the Web pages. Each
 is its owner's own artwork, kept byte for byte as the owner publishes it, and is not part of
 Etude's GPL-3.0 licence: each stays under its owner's terms.
@@ -9,7 +9,7 @@ Etude's GPL-3.0 licence: each stays under its owner's terms.
 | File | What it is | Source |
 | --- | --- | --- |
 | `github-mark.svg` | The GitHub mark (Octicons `mark-github`, 24x24 outline). Drawn in one colour, the text colour of the page. | https://github.com/logos |
-| `bmc-logo-yellow.png` | The Buy Me a Coffee cup on its yellow tile, 88x88 (the 2x file of the brand's yellow logo). Drawn as it is, with its corners rounded. | https://buymeacoffee.com/brand |
+| `kofi-mark.svg` | The Ko-fi cup symbol, drawn in coral and white on a transparent background. | https://more.ko-fi.com/brand-assets |
 
 ## Song sources and song sites
 
@@ -34,7 +34,7 @@ SHA-256:
 
 ```
 github-mark.svg      bce494189797623c34e39a41c2c38a132bdca23ce4e6ac06b70116ed7e91ce26
-bmc-logo-yellow.png  810883aad21838f3ea52d3fb186f4771fb5d3dbafaad69ff7ab39f80dbb4920f
+kofi-mark.svg        3376637a0853fb1ea1bbeed0c9b83e76cc7670f3a97d5f83293bab9afabca484
 mutopia-logo.svg     da508e5a98af4b558419839bcbedf9de08afeb4866b06c35b8e9691a79c51174
 openscore-logo.png   a31d767f837af6454c967d2f3378a5af2d294ef07e379d8c1070a33db22593cb
 dcmlab-logo.png      beaf3384c93e725e400154d488aa645b6bf9a18ff2bf8ee284f149e04a8fb95c

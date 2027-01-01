@@ -56,7 +56,7 @@ terms: [`app/assets/brands/README.md`](app/assets/brands/README.md).
 | [IMSLP](https://imslp.org), from https://imslp.org/imslp.png | logo of IMSLP, used only to name and link to the site; no stated licence |
 | [CPDL](https://www.cpdl.org): "CPDL logo" by Susan Partlan, from https://commons.wikimedia.org/wiki/File:CPDL_logo.png | [CC BY-SA 3.0](http://creativecommons.org/licenses/by-sa/3.0/), unchanged |
 | [MuseScore.com](https://musescore.com), from https://commons.wikimedia.org/wiki/File:MuseScore_Logo_2024.svg | marked public domain; a trademark of its owner, used only to name and link to the site |
-| GitHub, Buy Me a Coffee | each brand's own terms for its mark |
+| GitHub, Ko-fi | each brand's own terms for its mark |
 
 ## Music and sound
 

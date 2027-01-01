@@ -77,7 +77,7 @@ bool auto_check_due(bool enabled, std::int64_t now_s, std::int64_t last_ok_s,
 // install is on, and not in a build without the update key.
 bool can_check_now(const ui::UpdateView& view);
 
-// A name for the address a link sheet shows: "Etude on GitHub", "Buy Me a Coffee", "Release
+// A name for the address a link sheet shows: "Etude on GitHub", "Ko-fi", "Release
 // notes"; the address itself for any other.
 std::string link_title(std::string_view url);
 

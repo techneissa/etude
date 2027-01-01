@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The pictures of the About page: etude's own icon in each of its colours, the two brand marks
-// beside its links (the GitHub mark and the Buy Me a Coffee cup) and the logos of the song sources
+// beside its links (the GitHub mark and the Ko-fi cup) and the logos of the song sources
 // and of the sites on Find Songs on the Web (all in app/assets/brands/). Each is decoded once, made as large as the pixels it covers (so it
 // is as sharp as the text beside it) into a texture. The GitHub mark is one colour and takes the
 // colour it is drawn in; the others are drawn as published.
@@ -20,7 +20,7 @@ namespace etude::app::ui {
 
 struct Kit;
 
-enum class Brand : std::uint8_t { GitHub, BuyMeACoffee };
+enum class Brand : std::uint8_t { GitHub, KoFi };
 
 enum class SourceLogo : std::uint8_t {
     Mutopia,
